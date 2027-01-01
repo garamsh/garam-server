@@ -661,8 +661,18 @@ them.
   before it locks a turn, which holds both switches, so a stop pressed
   meanwhile waits and then reaches the run. Turning one off tells the
   open runs that nobody's turn began to stop, and writes the stop on
-  their turns. Who may give a bot work (decision 12) is not built:
-  `updateBotWork` answers 503 to `giving`.
+  their turns.
+- **Who may give a bot work is the rule on `iam:bot.chat`** (decision
+  12). A choice of members and teams is one guardrail of the bot, written
+  through the policy service as the person who chose, so the service
+  decides what they may change: taking it away or rewriting it is a
+  loosening (ADR-0473), which an administrator it leaves out cannot make.
+  `bot_work_settings.guardrail_grn` says which policy it is, and the
+  choice is stored nowhere else. `getBotWork` reads it, and the other
+  rules that bear on a chat with the bot, for who may read policies. A
+  rule it cannot say as a choice, its own text changed by hand included,
+  is answered as written and `updateBotWork` leaves it. One choice is
+  made for a bot at a time, and from what was last read of it.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose

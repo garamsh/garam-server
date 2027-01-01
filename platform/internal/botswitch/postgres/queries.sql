@@ -32,3 +32,17 @@ WHERE NOT @switched_on::boolean OR EXISTS (SELECT 1 FROM bot_work_settings WHERE
 ON CONFLICT (bot_grn) DO UPDATE SET
     switched_on = excluded.switched_on, changed_by = excluded.changed_by, changed_at = now()
 WHERE bot_work_settings.switched_on <> excluded.switched_on;
+
+-- name: BotGuardrail :one
+SELECT coalesce(guardrail_grn, '')::text FROM bot_work_settings WHERE org_grn = @org_grn AND bot_grn = @bot_grn;
+
+-- name: KeepBotGuardrail :exec
+-- A row made here holds a switch nobody touched, which is on.
+INSERT INTO bot_work_settings (org_grn, bot_grn, switched_on, guardrail_grn, changed_at)
+VALUES (@org_grn, @bot_grn, true, nullif(@guardrail_grn::text, ''), NULL)
+ON CONFLICT (bot_grn) DO UPDATE SET guardrail_grn = excluded.guardrail_grn;
+
+-- name: TryLockChoosing :one
+-- Holds the choice of who may give one bot work until the transaction
+-- ends, and answers false where another holds it.
+SELECT pg_try_advisory_xact_lock(hashtextextended('bot_work_givers ' || @bot_grn::text, 0));

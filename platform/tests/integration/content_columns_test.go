@@ -180,7 +180,7 @@ org_services: org_grn name changed_by
 org_trust_policies: org_grn policy
 org_work_items: org_grn assignee_grn given_by_grn state
 orgs: grn name cowork_default_role bot_internet bot_hosts bot_work_changed_by
-bot_work_settings: org_grn bot_grn changed_by
+bot_work_settings: org_grn bot_grn changed_by guardrail_grn
 password_attempts: attempt_id client network holder name
 password_credentials: user_grn verifier
 personal_bots: grn owner_grn name pc pc_name display_name look ai_engine ai_model

@@ -27,13 +27,17 @@ var errNoOrg = errorx.New(errorx.KindNotFound, "organization not found")
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
+	// choosing holds one place for each choice being made. A choice
+	// keeps a connection for its lock while it uses others, so at most
+	// half of the pool's may be kept so.
+	choosing chan struct{}
 }
 
 var _ botswitch.Store = (*Store)(nil)
 
 // New constructs a Postgres-backed store.
 func New(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool, q: db.New(pool)}
+	return &Store{pool: pool, q: db.New(pool), choosing: make(chan struct{}, max(1, int(pool.Config().MaxConns)/2))}
 }
 
 // Held answers which switch keeps given work from starting a cluster's
@@ -152,4 +156,41 @@ func (s *Store) SetOrg(ctx context.Context, org grn.GRN, on bool, by grn.GRN) er
 // Running implements botswitch.Store.
 func (s *Store) Running(ctx context.Context, org, bot grn.GRN) (int, error) {
 	return botrunpg.CountByThemselves(ctx, s.pool, org, bot)
+}
+
+// Guardrail implements botswitch.Store.
+func (s *Store) Guardrail(ctx context.Context, org, bot grn.GRN) (string, error) {
+	kept, err := s.q.BotGuardrail(ctx, db.BotGuardrailParams{OrgGrn: org.String(), BotGrn: bot.String()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return kept, pgxerr.Classify(err, "read the bot's guardrail", nil, nil)
+}
+
+// KeepGuardrail implements botswitch.Store.
+func (s *Store) KeepGuardrail(ctx context.Context, org, bot grn.GRN, guardrail string) error {
+	err := s.q.KeepBotGuardrail(ctx, db.KeepBotGuardrailParams{
+		OrgGrn: org.String(), BotGrn: bot.String(), GuardrailGrn: guardrail,
+	})
+	return pgxerr.Classify(err, "keep the bot's guardrail", nil, nil)
+}
+
+// Choosing implements botswitch.Store.
+func (s *Store) Choosing(ctx context.Context, bot grn.GRN, change func() error) error {
+	select {
+	case s.choosing <- struct{}{}:
+		defer func() { <-s.choosing }()
+	default:
+		return botswitch.ErrChoosing
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		held, err := s.q.WithTx(tx).TryLockChoosing(ctx, bot.String())
+		if err != nil {
+			return pgxerr.Classify(err, "lock who may give a bot work", nil, nil)
+		}
+		if !held {
+			return botswitch.ErrChoosing
+		}
+		return change()
+	})
 }

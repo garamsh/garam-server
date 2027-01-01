@@ -18,7 +18,6 @@ var (
 	errSwitchByPerson = errorx.New(errorx.KindPermissionDenied, "only a person switches what a bot starts by itself")
 	errOneOfBotWork   = errorx.New(errorx.KindInvalidArgument, "a change is one of startsItself and giving")
 	errNoStopped      = errorx.New(errorx.KindInvalidArgument, "stopped is true or false")
-	errNoGivingYet    = errorx.New(errorx.KindUnavailable, "choosing who may give a bot work is not built yet")
 	errBySubscription = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: "bot.subscription"},
 		"a bot on a subscription is turned on by who signed in with it alone")
 )
@@ -111,7 +110,10 @@ func (s *Server) UpdateBotWork(w http.ResponseWriter, r *http.Request, orgSlug a
 	case (body.StartsItself == nil) == (body.Giving == nil):
 		err = errOneOfBotWork
 	case body.Giving != nil:
-		err = errNoGivingYet
+		err = s.chooseGivers(r, c, b.grn, givingChange{
+			who: string(body.Giving.Who), revision: body.Giving.Revision,
+			people: listed(body.Giving.People), teams: listed(body.Giving.Teams),
+		})
 	case *body.StartsItself && b.subscription:
 		err = errBySubscription
 	default:
@@ -170,6 +172,10 @@ func (s *Server) writeBotWork(w http.ResponseWriter, r *http.Request, c *caller,
 	if !of.On {
 		stopped := true
 		out.OrgStopped = &stopped
+	}
+	if out.Giving, err = s.giversAnswered(probe, c, b.grn); err != nil {
+		writeError(w, err)
+		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)
