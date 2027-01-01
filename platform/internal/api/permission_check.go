@@ -69,9 +69,11 @@ type actionRule struct {
 // the operations that enforce it. An action with no rule
 // pairs with nothing, so every pair naming it is refused.
 var actionRules = map[string]actionRule{
-	org.ActionOrgRead:       {on: []apigen.PermissionResourceType{onOrg}},
-	org.ActionOrgUpdate:     {on: []apigen.PermissionResourceType{onOrg}},
-	org.ActionOrgDelete:     {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionOrgRead:   {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionOrgUpdate: {on: []apigen.PermissionResourceType{onOrg}},
+	// What is the owner's is asked with the permits left out (ADR-0473
+	// decision 3).
+	org.ActionOrgDelete:     {on: []apigen.PermissionResourceType{onOrg}, withoutPermits: true},
 	org.ActionOrgMemberList: {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionOrgInvite:     {on: []apigen.PermissionResourceType{onOrg}},
 

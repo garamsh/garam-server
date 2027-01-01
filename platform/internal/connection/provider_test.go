@@ -49,6 +49,15 @@ func TestLoadProviders_ReadsTheDeploymentsProvidersAndRefusesAnyNotOverHTTPS(t *
 	require.NoError(t, err)
 	assert.Equal(t, "https://mcp.t.example/mcp", both.List[0].MCP.URL)
 	assert.Nil(t, both.List[1].MCP)
+	assert.False(t, both.List[0].PersonOnly)
+	assert.False(t, both.List[0].EveryScope)
+
+	marked, err := connection.LoadProviders(write(`{"redirectUrl":"https://garam.example/cb","providers":[{` +
+		provider + `,"issuer":"https://t.example","mcpServer":{"url":"https://mcp.t.example/mcp"},
+		"personOnly":true,"everyScope":true}]}`))
+	require.NoError(t, err)
+	assert.True(t, marked.List[0].PersonOnly)
+	assert.True(t, marked.List[0].EveryScope)
 
 	for name, body := range map[string]string{
 		"an http endpoint": `{"redirectUrl":"https://garam.example/cb","providers":[{"id":"t",
@@ -70,9 +79,60 @@ func TestLoadProviders_ReadsTheDeploymentsProvidersAndRefusesAnyNotOverHTTPS(t *
 			`,"hosts":["t.example"],"sameServiceAs":["u"]}]}`,
 		"a same service that does not name it back": `{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
 			`,"hosts":["t.example"],"sameServiceAs":["u"]},{` + strings.Replace(provider, `"t"`, `"u"`, 1) + `,"hosts":["t.example"]}]}`,
+		"personOnly beside a way to the service that is not": `{"redirectUrl":"https://garam.example/cb","providers":[{` +
+			provider + `,"mcpServer":{"url":"https://mcp.example/mcp"},"issuer":"https://as.example","personOnly":true,` +
+			`"sameServiceAs":["u"]},{` + strings.Replace(provider, `"t"`, `"u"`, 1) +
+			`,"hosts":["t.example"],"sameServiceAs":["t"]}]}`,
+		"personOnly with no mcpServer": `{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
+			`,"hosts":["t.example"],"personOnly":true}]}`,
 		"an unknown field": `{"redirectUrl":"https://garam.example/cb","providers":[],"clientSecret":"x"}`,
 	} {
 		_, err := connection.LoadProviders(write(body))
 		assert.Error(t, err, name)
 	}
+}
+
+// A provider that is garam's own Slack app names its ID and its signing
+// secrets in files, beside a client and the permissions it was registered
+// with, and its token has no host to go to (ADR-0478 decision 1).
+func TestLoadProviders_ReadsGaramsSlackApp(t *testing.T) {
+	dir := t.TempDir()
+	file := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		return path
+	}
+	client, old, next, empty := file("client", "client-secret"), file("old", "signing\n"), file("next", "signing-next"), file("empty", "\n")
+	redirect := "https://garam.example/api/v1/connections/callback"
+	load := func(id, slackApp, more string) (connection.Providers, error) {
+		return connection.LoadProviders(file("providers.json", `{"redirectUrl":"`+redirect+`","providers":[{"id":"`+id+`",
+			"authorizationEndpoint":"https://slack.example/a","tokenEndpoint":"https://slack.example/t","clientId":"c",
+			"clientSecretFile":"`+client+`","scopes":["chat:write"],"slackApp":`+slackApp+`}`+more+`]}`))
+	}
+
+	got, err := load("slack", `{"appId":"A1","signingSecretFile":"`+old+`","nextSigningSecretFile":"`+next+`"}`, "")
+	require.NoError(t, err)
+	assert.Equal(t, &connection.SlackApp{ID: "A1", SigningSecrets: [][]byte{[]byte("signing"), []byte("signing-next")}}, got.List[0].SlackApp)
+	assert.True(t, got.List[0].Called(), "its token is handed to no gateway")
+
+	assert.Equal(t, "https://garam.example/api/v1/slack/link/callback", got.SlackLinkURL())
+
+	one := `{"appId":"A1","signingSecretFile":"` + old + `"}`
+	for name, c := range map[string][2]string{
+		"no app's ID":                  {`{"signingSecretFile":"` + old + `"}`, ""},
+		"what is no app's ID":          {`{"appId":"garam","signingSecretFile":"` + old + `"}`, ""},
+		"no signing secret":            {`{"appId":"A1"}`, ""},
+		"an empty signing secret":      {`{"appId":"A1","signingSecretFile":"` + empty + `"}`, ""},
+		"a file that is not there":     {`{"appId":"A1","signingSecretFile":"` + old + `-gone"}`, ""},
+		"hosts beside it":              {one + `,"hosts":["slack.example"]`, ""},
+		"no permissions":               {one + `,"scopes":[]`, ""},
+		"no client secret":             {one + `,"clientSecretFile":""`, ""},
+		"a second provider that is it": {one, `,{"id":"other","authorizationEndpoint":"https://slack.example/a","tokenEndpoint":"https://slack.example/t","clientId":"c","clientSecretFile":"` + client + `","scopes":["a"],"slackApp":` + one + `}`},
+	} {
+		_, err := load("slack", c[0], c[1])
+		assert.Error(t, err, name)
+	}
+	redirect = "https://garam.example/cb"
+	_, err = load("slack", one, "")
+	assert.Error(t, err, "garam cannot tell its other address")
 }

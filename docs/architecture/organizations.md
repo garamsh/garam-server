@@ -989,6 +989,14 @@ page nothing narrows, and that what a page says is sealed
   keeps what its bot read. Each change of a task leaves who made it,
   when and to which parts, without its words
   ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
+- **Cowork tells the Inbox by events** (ADR-0467 decision 13), once an
+  organization's tasks are moved; nothing moves them yet, and until then
+  the old notices are written. A mention, a reply or a share is an event
+  of one reader and a link, and a comment deleted or a share taken back
+  sends one that takes the row back. A comment asks who may read before
+  it writes. A mention in a page's body and a share are asked about as
+  the Inbox takes them, and a share tells those it names and no team
+  ([ADR-0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)).
 - **An organization turns Cowork off and on** (ADR-0467 decision 14,
   garam ADR-0475 decision 16). `org_services` keeps who changed it and
   when, and one nobody changed is on. `iam:org.edit` changes it by
@@ -1190,6 +1198,23 @@ page nothing narrows, and that what a page says is sealed
   page; it mails nobody and wakes no bot
   ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md),
   `platform/migrations/000188_cowork_comments.up.sql`).
+
+**A task of the base given to its assignee's own bot** (ADR-0467
+decision 16, garam ADR-0475 decision 18). `giveTaskToMyBot` and
+`takeTaskFromMyBot` take the assignee's own session, and an errand is a
+row of `task_errands`, one live on a task and 50 for a person. The
+routes under `/v1/me/errands` serve it beside a page's errand, and its
+run reads the task, its comments and moves, and moves and comments on it
+as its bot, by the errand's closed list. An errand whose owner reads
+the organization's tasks no more ends as `unreadable`: at its run's next
+request, as they try to take it back or act on it, and as they give
+another past the 50. Its bot asks its owner and hands back, and the
+owner answers. What a run writes bears the mark of outside words (garam
+ADR-0481 decision 17) unless its PC said at the take that none are in
+it, no later word of the run raised that, and nothing of the task bears
+the mark. Not yet: reading or writing a page under it, so a run of it is
+refused each. What was read and let have stays the Cowork's
+([ADR-0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)).
 
 **A task given to its assignee's own bot**
 ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)

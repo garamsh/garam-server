@@ -340,7 +340,7 @@ func (q *Queries) DeleteConnect(ctx context.Context, id pgtype.UUID) error {
 }
 
 const deleteUnreadRows = `-- name: DeleteUnreadRows :exec
-DELETE FROM inbox_rows WHERE org_grn = $1 AND of_type = 'unread' AND of_id = $2
+DELETE FROM inbox_rows WHERE org_grn = $1::text AND of_type = 'unread' AND of_id = $2::uuid
 `
 
 type DeleteUnreadRowsParams struct {
@@ -1002,7 +1002,7 @@ func (q *Queries) InsertEmail(ctx context.Context, arg InsertEmailParams) error 
 
 const insertEmailRow = `-- name: InsertEmailRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
-VALUES ($1, $2, 'mail', $3, $4, 'email', $5) ON CONFLICT DO NOTHING
+VALUES ($1, $2::text, 'mail', $3, $4, 'email', $5) ON CONFLICT DO NOTHING
 `
 
 type InsertEmailRowParams struct {
@@ -1047,9 +1047,9 @@ func (q *Queries) InsertThread(ctx context.Context, arg InsertThreadParams) erro
 
 const insertUnreadRow = `-- name: InsertUnreadRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-SELECT $1, $2, 'mail', $3, 'unread', $4
+SELECT $1, $2::text, 'mail', $3, 'unread', $4
 WHERE (SELECT count(*) FROM inbox_rows r
-       WHERE r.owner_grn = $1 AND r.org_grn = $2 AND r.of_type = 'unread') < $5::integer
+       WHERE r.owner_grn = $1 AND r.org_grn = $2::text AND r.of_type = 'unread') < $5::integer
 ON CONFLICT DO NOTHING
 `
 

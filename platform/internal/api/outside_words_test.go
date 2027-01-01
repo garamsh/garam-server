@@ -528,6 +528,10 @@ type runTasks struct {
 
 func (*runTasks) Open(context.Context, grn.GRN) error { return nil }
 
+func (*runTasks) ErrandBots(context.Context, grn.GRN, []string) (map[string]task.ErrandBot, error) {
+	return nil, nil
+}
+
 func (s *runTasks) Read(context.Context, grn.GRN, string, string) (task.State, error) {
 	return s.now, nil
 }
@@ -549,7 +553,11 @@ func (s *runTasks) Work(_ context.Context, _ grn.GRN, l task.WorkListing) (task.
 	return task.WorkListed{Work: slices.Clone(s.work)}, nil
 }
 
-func (s *runTasks) Inbox(context.Context, grn.GRN, task.InboxListing) (task.InboxPage, error) {
+func (s *runTasks) Inbox(_ context.Context, org grn.GRN, _ task.InboxListing) (task.InboxPage, error) {
+	// The rows of no organization are apart, and this world has none.
+	if org.IsZero() {
+		return task.InboxPage{}, nil
+	}
 	return task.InboxPage{Groups: slices.Clone(s.inbox)}, nil
 }
 

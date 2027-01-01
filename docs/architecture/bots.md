@@ -21,7 +21,7 @@ connector is `garamsh/garam-bot-operator`'s interface
 | `DeclaredObject` | an object DECL-7 to DECL-9 admit, kept to DECL-7's members, with the kind, namespace and name two live declarations never share |
 | `Declaration` | one declaration placed on an instance: its identifier, generation and object, or none once tombstoned |
 | `DeclarationStore` | places, tombstones, reads and lists an instance's declarations, and answers a page of its log after a cursor; `Declare` checks a write before it reaches the store |
-| `Wakes` | the polls a process holds, by instance, which a write wakes |
+| `Wakes` | the polls a process holds, by the instance or the bot they are for, which a write wakes |
 | `Report` | a connector's report as garam keeps it: the members the interface names, every `spec` and `status` kept as sent and read only for a Bot's condition `Available` and `connector.contactInterval` (ADR-0197) |
 | `ReportStore` | which identifiers an instance's declarations hold, and the instance's kept report, the one accepted last |
 | `KeptReport` | what garam holds of an instance's reports: its latest, absent where there is none |

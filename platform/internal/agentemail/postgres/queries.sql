@@ -391,18 +391,18 @@ VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: InsertEmailRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
-VALUES ($1, $2, 'mail', $3, $4, 'email', $5) ON CONFLICT DO NOTHING;
+VALUES (@owner_grn, @org_grn::text, 'mail', @link, @thread_id, 'email', @of_id) ON CONFLICT DO NOTHING;
 
 -- An owner has at most @most rows of email that could not be read.
 -- name: InsertUnreadRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-SELECT @owner_grn, @org_grn, 'mail', @link, 'unread', @of_id
+SELECT @owner_grn, @org_grn::text, 'mail', @link, 'unread', @of_id
 WHERE (SELECT count(*) FROM inbox_rows r
-       WHERE r.owner_grn = @owner_grn AND r.org_grn = @org_grn AND r.of_type = 'unread') < @most::integer
+       WHERE r.owner_grn = @owner_grn AND r.org_grn = @org_grn::text AND r.of_type = 'unread') < @most::integer
 ON CONFLICT DO NOTHING;
 
 -- name: DeleteUnreadRows :exec
-DELETE FROM inbox_rows WHERE org_grn = $1 AND of_type = 'unread' AND of_id = $2;
+DELETE FROM inbox_rows WHERE org_grn = @org_grn::text AND of_type = 'unread' AND of_id = @of_id::uuid;
 
 -- ListForDeletion names objects to delete from a time on.
 -- name: ListForDeletion :exec

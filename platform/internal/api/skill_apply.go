@@ -64,9 +64,26 @@ func (s *Server) skillManager(r *http.Request, orgSlug apigen.Org, who func(*htt
 	return c, nil
 }
 
-// mayApply asks what skillManager does, to say it and not to refuse.
+// authorizeSkillWrite is what a skill's text or its switch takes beside
+// skillManager: bots follow the text, so it asks the evidence of the
+// administrator's role (ADR-0473 decision 4).
+func (s *Server) authorizeSkillWrite(r *http.Request, c *caller) error {
+	return s.authorizeByRole(r, c.org, c.user, roleHeldBy[org.RoleAdmin])
+}
+
+// mayApply asks what skillManager and authorizeSkillWrite do, to say it
+// and not to refuse.
 func (s *Server) mayApply(r *http.Request, c *caller) (bool, error) {
-	return s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, c.org, org.ActionBotConfigure)
+	probe := r.WithContext(policydecision.AsProbe(r.Context()))
+	may, err := s.allows(probe, c, c.org, org.ActionBotConfigure)
+	if err != nil || !may {
+		return false, err
+	}
+	err = s.authorizeSkillWrite(probe, c)
+	if errorx.IsKind(err, errorx.KindPermissionDenied) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // readableSkills answers which of the pages of entries the caller
@@ -375,6 +392,9 @@ func (s *Server) applySkill(r *http.Request, orgSlug apigen.Org, id string) (api
 	if err != nil {
 		return none, err
 	}
+	if err := s.authorizeSkillWrite(r, c); err != nil {
+		return none, err
+	}
 	var body apigen.OrgSkillApplication
 	if err := decodeJSON(r, &body); err != nil {
 		return none, err
@@ -431,6 +451,9 @@ func (s *Server) changeSkill(r *http.Request, orgSlug apigen.Org, id string) (ap
 	var none apigen.OrgSkill
 	c, err := s.skillManager(r, orgSlug, s.managingActor)
 	if err != nil {
+		return none, err
+	}
+	if err := s.authorizeSkillWrite(r, c); err != nil {
 		return none, err
 	}
 	var body apigen.OrgSkillChange

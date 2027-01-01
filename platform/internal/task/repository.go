@@ -17,6 +17,8 @@ import (
 // act on the organization's tasks, and that a new task's ID is not a
 // page's.
 type Repository interface {
+	ErrandStore
+
 	// Open refuses an organization whose tasks are not here: [ErrNotFound]
 	// where they are not moved, and [ErrMoving] while they are.
 	Open(ctx context.Context, org grn.GRN) error
@@ -52,6 +54,9 @@ type Repository interface {
 	// Inbox answers l.Who's rows of the organization's tasks, which are
 	// none for whoever is no longer a member or an active bot of it.
 	Inbox(ctx context.Context, org grn.GRN, l InboxListing) (InboxPage, error)
+	// ActiveOf answers those of whom that are active members or bots of
+	// the organization.
+	ActiveOf(ctx context.Context, org grn.GRN, whom []string) ([]string, error)
 	// InboxOrgs answers the organizations of who's rows among ids.
 	InboxOrgs(ctx context.Context, who string, ids []string) ([]grn.GRN, error)
 	// Mark sets m on the rows of who among ids, of the organization or,

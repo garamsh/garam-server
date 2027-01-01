@@ -12,6 +12,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 )
@@ -37,6 +38,9 @@ type Store struct {
 	// answered runs in the transaction that keeps the answer of a
 	// task's question (Store.OnAnswered).
 	answered Answered
+
+	// notices says whether notices are events (Store.WithNotices).
+	notices orgservice.Notices
 }
 
 // New constructs a Postgres-backed store whose live editing runs on
@@ -62,7 +66,7 @@ func (s *Store) reads() *queries { return newQueries(db.New(s.pool), s.Reads()) 
 func (s *Store) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *queries) error) error {
 	return s.Transact(ctx, what, func(t pgx.Tx, keys *sealpg.Keys) error {
 		q := newQueries(db.New(t), keys)
-		q.t = t
+		q.t, q.notices = t, s.notices
 		return fn(t, q)
 	})
 }
