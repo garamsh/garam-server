@@ -315,6 +315,8 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	asks := appconn.NewAsks(connections, appconnpg.NewCalls(pool, documents),
+		appconn.PolicyRules{Policy: decisions})
 	publicSkills, err := skillCatalog()
 	if err != nil {
 		return err
@@ -428,6 +430,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
+		WithConnectionAsks(asks).
 		// No adapter of a mail service yet, so no domain connects.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), nil).
 		WithAccounts(accountpg.New(pool)).
@@ -460,6 +463,11 @@ func serveAPI(cmd *cobra.Command) error {
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
+	// A connection's call handed over too long is unclear, and an ask
+	// lapses (ADR-0477 decisions 7 and 11).
+	go asks.Sweep(ctx, appconn.CallSweep, func(err error) {
+		obs.logger.Warn("connection calls were not swept", slog.String("error", err.Error()))
+	})
 	// A page's updates are kept for thirty days (ADR-0380).
 	go documents.ForgetHistory(ctx, historyForgottenEvery)
 	// The output of a bot's steps is kept for seven days (ADR-0418).

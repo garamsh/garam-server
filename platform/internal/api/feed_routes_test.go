@@ -317,6 +317,7 @@ var feedClassification = map[string]string{
 	"setBotConnection":                  "writes connection_bots, which feeds nothing",
 	"removeBotConnection":               "writes connection_bots, which feeds nothing",
 	"setBotAnswerer":                    "writes bot_answerers, which feeds nothing",
+	"answerConnectionCall":              "writes connection_calls, which feeds nothing",
 	"issueRegisteredBotConnectionToken": "writes audit_connection_tokens and, renewing, connections and audit_connection_events, which feed nothing",
 	"putTrustPolicy":                    "writes org_trust_policies, which feeds nothing",
 	"deleteTrustPolicy":                 "writes org_trust_policies, which feeds nothing",
