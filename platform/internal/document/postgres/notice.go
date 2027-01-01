@@ -71,6 +71,15 @@ func (s *Store) Notices(ctx context.Context, ask document.NoticeQuery) ([]docume
 			if n.Org, err = grn.Parse(r.OrgGrn); err != nil {
 				return nil, errorx.Wrap(err, "stored notice", errorx.KindInternal)
 			}
+			if r.BaseErrand.Valid {
+				signed, err := q.taskErrandAuthor(ctx, ofOrg(n.Org), r.ByGrn, uuidString(r.BaseErrand))
+				if err != nil {
+					return nil, err
+				}
+				if signed != nil {
+					n.ByName, n.ByLook = signed.BotName, signed.BotLook
+				}
+			}
 			n.Title, err = q.nodeTitle(ctx, n.Org, r.NodeID, r.KeyVersion, r.Title, r.TitleSealed)
 		} else {
 			if r.CopyOwner == ask.Who.String() {

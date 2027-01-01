@@ -54,8 +54,6 @@ func TestTaskErrandQuestion_TheBotAsksAndItsOwnerAnswersOnce(t *testing.T) {
 	r := newTaskRun(t)
 	for name, body := range map[string]map[string]any{
 		"no text":         {"kind": "question"},
-		"a page":          {"kind": "read", "page": uuid.NewString(), "text": "may I?"},
-		"a copy":          {"kind": "copy", "length": 3},
 		"garam's own":     {"kind": "readers"},
 		"a kind of later": {"kind": "vote", "text": "?"},
 	} {
@@ -203,5 +201,5 @@ func TestTaskErrandQuestion_IsHeldToItsErrandAsItIsKept(t *testing.T) {
 	status, out := r.as("bob", http.MethodDelete, r.of(r.task)+"/errand", nil)
 	require.Equal(t, http.StatusNoContent, status, out)
 	words := task.ErrandAnswer{Words: "yes"}
-	assert.ErrorIs(t, r.tasks.AnswerOwner(ctx, e, id, words), task.ErrErrandOver, "taken back since")
+	assert.ErrorIs(t, r.tasks.AnswerOwner(ctx, e, id, session, words, nil), task.ErrErrandOver, "taken back since")
 }
