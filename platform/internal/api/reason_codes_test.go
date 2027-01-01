@@ -26,7 +26,7 @@ import (
 var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../bot/plugin_support.go", "../bot/route.go",
 	"../livechannel", "../preview", "../mail/mail.go", "../authn", "../user",
 	"../bot/agent_auth.go", "../bot/cluster_release.go", "../orgexport", "other_site.go", "app_session.go",
-	"../agentemail/unconfigured.go", "../slackapp", "../connection"}
+	"../agentemail/unconfigured.go", "../slackapp", "../connection/connection.go"}
 
 // reasonConstants reads every `Reason*` string constant the reason
 // packages declare, from their source, so a code added there is in this
