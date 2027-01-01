@@ -60,6 +60,11 @@ RETURNING id;
 -- name: RunAskers :many
 SELECT who_grn FROM bot_run_askers WHERE run_id = @run_id;
 
+-- name: AskersOfBotRun :many
+-- Nobody for a run that is not the bot's.
+SELECT a.who_grn FROM bot_run_askers a JOIN bot_runs r ON r.id = a.run_id
+WHERE r.id = @run_id AND r.bot_grn = @bot_grn;
+
 -- name: RunOfRequest :one
 SELECT id, after_id, outside, by_person FROM bot_runs
 WHERE session_id = @session_id::uuid AND bot_grn = @bot_grn AND request_id = @request_id::uuid;

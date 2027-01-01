@@ -13,14 +13,14 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 )
 
-// AskedIn answers, in tx, who asked in the run id, which is nobody for
-// an ID that names none.
-func AskedIn(ctx context.Context, tx pgx.Tx, id string) ([]string, error) {
+// AskedIn answers, in tx, who asked in the run id of bot, which is
+// nobody for an ID that names no run of it.
+func AskedIn(ctx context.Context, tx pgx.Tx, id, bot string) ([]string, error) {
 	run, ok := parse(id)
 	if !ok {
 		return nil, nil
 	}
-	who, err := db.New(tx).RunAskers(ctx, run)
+	who, err := db.New(tx).AskersOfBotRun(ctx, db.AskersOfBotRunParams{RunID: run, BotGrn: bot})
 	return who, pgxerr.Classify(err, "read who asked in a bot run", nil, nil)
 }
 

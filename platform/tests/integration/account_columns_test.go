@@ -189,7 +189,7 @@ store_order_messages: author_grn body
 store_orders: placed_by_grn for_grn title request result
 team_mail: team_name body body_sealed
 task_answers: by_grn said
-task_changes: by_grn
+task_changes: by_grn asked_for
 task_comments: by_grn said
 task_errand_answers: said
 task_errand_events: owner_grn bot_grn let_readers
@@ -198,7 +198,7 @@ task_errands: owner_grn bot_grn
 task_moves: by_grn said
 task_people: who_grn
 task_questions: by_grn said
-tasks: head text
+tasks: head text confirmed_by
 org_changes: actor_grn owner_grn asked_by item member_grn made
 connections: account
 email_domains: connected_by

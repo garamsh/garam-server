@@ -25,6 +25,37 @@ func (q *Queries) AddAsker(ctx context.Context, arg AddAskerParams) error {
 	return err
 }
 
+const askersOfBotRun = `-- name: AskersOfBotRun :many
+SELECT a.who_grn FROM bot_run_askers a JOIN bot_runs r ON r.id = a.run_id
+WHERE r.id = $1 AND r.bot_grn = $2
+`
+
+type AskersOfBotRunParams struct {
+	RunID  pgtype.UUID
+	BotGrn string
+}
+
+// Nobody for a run that is not the bot's.
+func (q *Queries) AskersOfBotRun(ctx context.Context, arg AskersOfBotRunParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, askersOfBotRun, arg.RunID, arg.BotGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var who_grn string
+		if err := rows.Scan(&who_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, who_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const beginRun = `-- name: BeginRun :one
 INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, task_id, renewed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())

@@ -324,7 +324,10 @@ var tableOwners = map[string]map[string]companyData{
 		"task_gone_comments":    out(outBook),
 		"task_people":           in(partTasks),
 		"task_questions":        in(partTasks).keeping("said"),
-		"tasks":                 in(partTasks).keeping("head", "text"),
+		"tasks": in(partTasks).keeping("head", "text").leaving(map[string]string{
+			"confirmed_by":      "who let a bot go on with it, which is no part of the task as it is read",
+			"confirmed_version": "the version they saw, which says nothing without them",
+		}),
 	},
 	"teammail": {
 		"team_mail": out(outChat),

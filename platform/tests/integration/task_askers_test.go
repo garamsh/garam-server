@@ -68,7 +68,7 @@ func (w askedWorld) askers(run string) (who []string, stopped, over bool) {
 	return who, stopped, over
 }
 
-func (w askedWorld) retitle(by task.Actor, title string) {
+func (w *askedWorld) retitle(by task.Actor, title string) {
 	w.t.Helper()
 	cur, err := w.tasks.Read(w.t.Context(), w.org, w.ada.ID, w.made.ID)
 	require.NoError(w.t, err)
@@ -123,9 +123,9 @@ func TestTaskAskers_GivingATaskAddsTheGiver(t *testing.T) {
 
 func TestTaskAskers_AnAnswerAddsWhoAnswered(t *testing.T) {
 	w := newAskedWorld(t, "askedanswer")
-	w.made = w.move(t, w.ada, w.made, task.Step{Move: rules.MoveAsk, To: w.bob.ID, Ask: &rules.Question{Text: "Where?"}})
-	on := w.run(w.made.ID, w.ada.ID)
-	_, err := w.tasks.Answer(t.Context(), w.org, w.bob, w.made.ID, w.made.Questions[0].ID, nil, "Here")
+	w.made = w.move(t, w.bob, w.made, task.Step{Move: rules.MoveAsk, To: w.ada.ID, Ask: &rules.Question{Text: "Where?"}})
+	on := w.run(w.made.ID, w.bob.ID)
+	_, err := w.tasks.Answer(t.Context(), w.org, w.ada, w.made.ID, w.made.Questions[0].ID, nil, "Here")
 	require.NoError(t, err)
 	who, _, _ := w.askers(on)
 	assert.Equal(t, sorted(w.ada.ID, w.bob.ID), who)
@@ -244,7 +244,7 @@ func TestTaskConfirm_APartyConfirmsTheVersionTheySaw(t *testing.T) {
 	assert.Equal(t, w.ada.ID, by)
 	assert.Equal(t, version, at)
 
-	w.retitle(w.bob, "Count the boxes")
+	w.retitle(w.ada, "Count the boxes")
 	may = false
 	require.NoError(t, confirm(w.ada, version), "what they confirmed before is answered as it is")
 	_, at = confirmed()

@@ -164,6 +164,7 @@ var seededWith = map[string]map[string]string{
 	"store_orders":                {"deleted_maker": "'x'"},
 	"task_answers":                {"said": sealedAtOne, "key_version": "1"},
 	"task_changes":                {"parts": "ARRAY['made']"},
+	"tasks.confirmed_by":          {"confirmed_version": "1", "head": sealedAtOne, "text": sealedAtOne, "key_version": "1"},
 	"task_comments":               {"said": sealedAtOne, "key_version": "1"},
 	"task_errand_answers":         {"said": sealedAtOne, "key_version": "1"},
 	"task_errand_questions":       {"said": sealedAtOne, "key_version": "1"},
@@ -272,7 +273,7 @@ func (w erasingWorld) holding(t *testing.T, table, column string, who grn.GRN) i
 // namesAPerson reports whether a listed column holds the GRN of a person.
 func namesAPerson(column string) bool {
 	switch column {
-	case "actor", "cause_principal", "conversation", "entity_id", "let_readers", "member_grns", "note_taker", "readers", "who":
+	case "actor", "asked_for", "cause_principal", "conversation", "entity_id", "let_readers", "member_grns", "note_taker", "readers", "who":
 		return true
 	case "bot_grn", "from_bot_grn", "grn":
 		return false

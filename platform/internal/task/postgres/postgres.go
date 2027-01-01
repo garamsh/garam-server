@@ -492,7 +492,7 @@ func (t onTask) askedFor(ctx context.Context, by task.Actor) (askers, kept []str
 	if !by.Bot {
 		return []string{by.ID}, nil, nil
 	}
-	asked, err := botrunpg.AskedIn(ctx, t.tx, by.Run)
+	asked, err := botrunpg.AskedIn(ctx, t.tx, by.Run, by.ID)
 	if err != nil || len(asked) == 0 {
 		return nil, nil, err
 	}
