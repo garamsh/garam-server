@@ -424,3 +424,21 @@ func TestAgentEmailTake_AsksBothThatTheSenderIsKnownAndTheHeaderCovered(t *testi
 	keep("both", true, covered)
 	assert.Equal(t, 3, w.count(`email_threads`))
 }
+
+// The address was the bot's and the domain was not yet the
+// organization's: what came then was for whoever had it.
+func TestAgentEmailTake_ShowsNothingReceivedBeforeTheDomainWasTheOrganizations(t *testing.T) {
+	w := newTakeWorld(t)
+	connected := w.clock.Add(10 * time.Second)
+	execSQL(t, w.pool, `UPDATE email_domains
+		SET changes = jsonb_build_array(jsonb_build_object('state', 'connected', 'at', $1::timestamptz))`, connected)
+	w.deliver(rawEmail("before", "s", "t"))
+	w.take()
+	assert.Equal(t, 1, w.unaddressed)
+	assert.Zero(t, w.count(`emails`))
+
+	w.clock = connected.Add(time.Second)
+	w.deliver(rawEmail("after", "s", "t"))
+	w.take()
+	assert.Equal(t, 1, w.count(`emails`))
+}
