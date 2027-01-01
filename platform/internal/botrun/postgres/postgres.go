@@ -247,6 +247,16 @@ func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, requ
 	return keep(ctx, q, botrun.Place{Session: b.Session})
 }
 
+// Askers implements botrun.Holder.
+func (s *Store) Askers(ctx context.Context, id string) ([]string, error) {
+	run, ok := parse(id)
+	if !ok {
+		return nil, nil
+	}
+	who, err := s.q.RunAskers(ctx, run)
+	return who, pgxerr.Classify(err, "read who asked in a bot run", nil, nil)
+}
+
 // Mark implements botrun.Holder.
 func (s *Store) Mark(ctx context.Context, id string) error {
 	run, ok := parse(id)

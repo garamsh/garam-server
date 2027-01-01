@@ -435,6 +435,21 @@ connector is `garamsh/garam-bot-operator`'s interface
   swept every 30 seconds. The PC's side is
   [desktop-hub.md](./desktop-hub.md) §Connectors, automations and
   documents.
+- **What the organization's bots finished and what waits is read by every
+  member, and which task it is by who is in it** (garam ADR-0490).
+  `listWorkBots`, `listWorkWaiting` and `listBotFinishedTasks`
+  (`platform/internal/api/bot_work.go`) ask `iam:bot.read` and are of the
+  bots the caller may read, those an operator runs and those declared on
+  the organization's clusters (`bot.Store.ListOwn`). A registered bot is
+  in none of them. Who a task's assignee is and where it stands are in
+  its sealed head, so a read opens the head of each open task a bot is a
+  party of, or of each it finished in 30 days, and the words of one page.
+  A bot is named a task only where it is in the task itself and so is
+  everyone who asked it: those of its run, and its owner. Outside a run
+  they are the one person whose turns it holds, where it holds any, and
+  its owner. Where there is neither, or it holds the turns of more than
+  one person, it is named none. The console shows the three
+  on Work and on a bot's Overview.
 
 ## Rationale
 
