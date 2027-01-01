@@ -193,7 +193,7 @@ DELETE FROM org_export_object_deletions WHERE object_id = ANY(@object_ids::uuid[
 -- (orgexport.FormatVersion).
 -- No secret, and no client's ID, is among them.
 -- name: ExportConnections :many
-SELECT c.name AS key, json_build_object('name', c.name, 'provider', c.provider, 'scopes', c.scopes, 'connectedBy', c.connected_by,
+SELECT c.name AS key, json_build_object('name', c.name, 'provider', c.provider, 'scopes', c.scopes, 'account', c.account, 'connectedBy', c.connected_by,
     'connectedAt', c.connected_at, 'status', c.status, 'allBots', c.allow_all_bots, 'createdAt', c.created_at, 'updatedAt', c.updated_at,
     'bots', ARRAY(SELECT b.bot_grn FROM connection_allowed_bots b WHERE b.org_grn = c.org_grn AND b.name = c.name ORDER BY b.bot_grn)) AS value
 FROM connections c

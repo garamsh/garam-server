@@ -273,7 +273,9 @@ func (s *Store) RolesDue(ctx context.Context, bot grn.GRN) ([]seat.Role, error) 
 }
 
 // RoleTold implements seat.RightStore. The row is held while take runs,
-// so a replica that was given the role meanwhile finds it left out.
+// so a replica that was given the role meanwhile finds it left out. take
+// waits for the organization's lock (orgfence.Counted), whose holder may
+// want this row: takeWait ends that, and the role is taken a while later.
 func (s *Store) RoleTold(ctx context.Context, role seat.Role, given bool, take func(context.Context) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

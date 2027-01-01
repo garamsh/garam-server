@@ -29,7 +29,7 @@ var roleHeldBy = map[org.Role]string{
 // What the policy service holds of the bot that left last is read the
 // first time somebody asks.
 func (s *Server) ListBotSeatRights(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.reader, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -87,7 +87,7 @@ func (s *Server) readLeft(ctx context.Context, orgGRN, address, bot grn.GRN) err
 // AddBotSeatRight puts an entry on a seat's list. What the caller may not
 // read is not found, as what is not there.
 func (s *Server) AddBotSeatRight(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.manager, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -128,7 +128,7 @@ func (s *Server) AddBotSeatRight(w http.ResponseWriter, r *http.Request, orgSlug
 
 // RemoveBotSeatRight takes an entry off a seat's list.
 func (s *Server) RemoveBotSeatRight(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug, right apigen.SeatRightID) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.manager, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -163,6 +163,9 @@ func (s *Server) mayConfirm(r *http.Request, c *caller, address grn.GRN, ids []s
 			return seat.ErrPolicyRight
 		}
 	}
+	if err := s.restsOnRights(r, named); err != nil {
+		return err
+	}
 	may, err := s.givable(r.Context(), c.org, c.user.GRN, named)
 	if err != nil {
 		return err
@@ -177,6 +180,33 @@ func (s *Server) mayConfirm(r *http.Request, c *caller, address grn.GRN, ids []s
 		return seat.ErrRightsRefused(refused)
 	}
 	return nil
+}
+
+// restsOnRights says that what is asked next rests on what rights are of
+// and on others.
+func (s *Server) restsOnRights(r *http.Request, rights []seat.Right, others ...grn.GRN) error {
+	if err := s.restsOn(r, append(givenOn(rights), others...)...); err != nil {
+		return err
+	}
+	var pages []string
+	for _, right := range rights {
+		if right.Kind == seat.RightPage {
+			pages = append(pages, right.Resource)
+		}
+	}
+	return s.restsOnPages(r, pages...)
+}
+
+// givenOn are the teams and the projects rights are of.
+func givenOn(rights []seat.Right) []grn.GRN {
+	var out []grn.GRN
+	for _, right := range rights {
+		of, err := grn.Parse(right.Resource)
+		if err == nil && (of.ServiceType == org.ServiceTypeGroup || of.ServiceType == org.ServiceTypeProject) {
+			out = append(out, of)
+		}
+	}
+	return out
 }
 
 // givable answers, for each of rights, whether giver may give it now, by

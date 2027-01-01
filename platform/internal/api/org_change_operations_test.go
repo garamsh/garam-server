@@ -16,6 +16,7 @@ import (
 // unrecordedOperations is each write under an organization that is no row
 // of org_changes, and why.
 var unrecordedOperations = map[string]string{
+	"checkEmailDomain":                  "looks at the DNS and sets nothing of the organization",
 	"createIamPolicy":                   "a rule's write, which the policy service records",
 	"renameIamPolicy":                   "a rule's write, which the policy service records",
 	"deleteIamPolicy":                   "a rule's write, which the policy service records",
@@ -131,6 +132,7 @@ var unrecordedOperations = map[string]string{
 	"giveWork":                          "the organization's pages and tasks, which keep their own history",
 	"changeWorkItem":                    "the organization's pages and tasks, which keep their own history",
 	"createTask":                        "the organization's pages and tasks, which keep their own history",
+	"markBotInbox":                      "a bot's marks on its own Inbox change nothing of the organization",
 	"changeTask":                        "the organization's pages and tasks, which keep their own history",
 	"deleteTask":                        "the organization's pages and tasks, which keep their own history",
 	"setTaskReaders":                    "the organization's pages and tasks, which keep their own history",

@@ -18,6 +18,8 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	accesslogpg "github.com/garamsh/garam-server/platform/internal/accesslog/postgres"
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
@@ -34,6 +36,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
+	appconnmcp "github.com/garamsh/garam-server/platform/internal/connection/mcp"
 	appconnpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
@@ -55,9 +58,11 @@ import (
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	photopg "github.com/garamsh/garam-server/platform/internal/photo/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -306,7 +311,7 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	connections, err := connectionService(pool, connectionKey, obs.logger)
+	connections, err := connectionService(ctx, pool, connectionKey, obs.logger)
 	if err != nil {
 		return err
 	}
@@ -359,6 +364,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return errorx.Wrap(err, string(envAppDeployments))
 	}
+	fence := orgfence.New(newOrgFences(pool), policyfeed.Bound).WithPages(documents)
+	if err := fence.RegisterMetrics(obs.registry); err != nil {
+		return err
+	}
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool).WithKeys(documents),
@@ -392,7 +401,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
-		WithPolicyRelay(relay).
+		WithPolicyRelay(countedRelay(relay, pool)).
+		WithFence(fence).
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
 		WithBotUsage(bots).
@@ -422,6 +432,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
+		// No adapter of a mail service yet, so no domain connects.
+		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), nil).
 		WithAccounts(accountpg.New(pool)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
@@ -585,7 +597,8 @@ func pluginService(pool *pgxpool.Pool) (*botplugin.Service, error) {
 // registry credentials'. Without the providers file there is no
 // service and the routes answer unavailable; without the key a
 // connection is listed and none is made or used.
-func connectionService(pool *pgxpool.Pool, sealer ca.Sealer, logger *slog.Logger) (*appconn.Service, error) {
+func connectionService(ctx context.Context, pool *pgxpool.Pool, sealer ca.Sealer,
+	logger *slog.Logger) (*appconn.Service, error) {
 	path := envOr(envConnectionProvidersFile, "")
 	if path == "" {
 		return nil, nil
@@ -594,11 +607,20 @@ func connectionService(pool *pgxpool.Pool, sealer ca.Sealer, logger *slog.Logger
 	if err != nil {
 		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
 	}
-	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool)}
+	calls, err := connectionCallLimit()
+	if err != nil {
+		return nil, err
+	}
+	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool),
+		Caller: appconnmcp.New(), CallsPerMinute: calls}
 	if sealer != nil {
 		cfg.Sealer = sealer
 	}
-	return appconn.NewService(appconnpg.New(pool), cfg), nil
+	service := appconn.NewService(appconnpg.New(pool), cfg)
+	if err := service.CheckForms(ctx); err != nil {
+		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
+	}
+	return service, nil
 }
 
 // connectionSealer seals what garam keeps to reach other services as a
@@ -707,7 +729,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),
-		Middlewares: APIMiddlewares(o.logRequests),
+		Middlewares: append([]apigen.MiddlewareFunc{managingOf(srv)}, APIMiddlewares(o.logRequests)...),
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.
@@ -729,6 +751,15 @@ func routerOf(srv apigen.ServerInterface, mux *http.ServeMux) apigen.ServeMux {
 		return s.Router(mux)
 	}
 	return mux
+}
+
+// managingOf holds the operations that manage an organization to what
+// was asked about them (ADR-0473).
+func managingOf(srv apigen.ServerInterface) apigen.MiddlewareFunc {
+	if s, ok := srv.(*api.Server); ok {
+		return s.Managing
+	}
+	return func(next http.Handler) http.Handler { return next }
 }
 
 // bindingErrorOf is how srv answers a parameter it cannot bind.

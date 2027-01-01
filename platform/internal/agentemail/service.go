@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -112,13 +113,18 @@ func (s *Service) Press(ctx context.Context, org grn.GRN, id uuid.UUID) (Domain,
 	return s.look(ctx, d)
 }
 
-// Disconnect ends a domain at a person's word.
+// Disconnect ends a domain at a person's word. The domain has ended once
+// the row says so: a name the mail service does not give up now is left
+// for Sweep, and fails nothing.
 func (s *Service) Disconnect(ctx context.Context, org grn.GRN, id uuid.UUID) error {
 	d, err := s.repo.End(ctx, org, id, s.now())
 	if err != nil {
 		return err
 	}
-	return s.release(ctx, d.Name)
+	if err := s.release(ctx, d.Name); err != nil {
+		slog.ErrorContext(ctx, "an email domain's name is left at the mail service", slog.String("error", err.Error()))
+	}
+	return nil
 }
 
 // Sweep looks at the domains that are due and takes off the service the
@@ -169,4 +175,20 @@ func (s *Service) look(ctx context.Context, d Domain) (Domain, error) {
 	seen, err := s.domains.Seen(ctx, d.Name)
 	f.Seen = err == nil && seen
 	return s.repo.Apply(ctx, d.ID, d.LookedAt, f, s.now())
+}
+
+// Get answers one of an organization's domains.
+func (s *Service) Get(ctx context.Context, org grn.GRN, id uuid.UUID) (Domain, error) {
+	return s.repo.Get(ctx, org, id)
+}
+
+// List answers an organization's domains, the ended ones too, the newest
+// first.
+func (s *Service) List(ctx context.Context, org grn.GRN) ([]Domain, error) {
+	return s.repo.List(ctx, org)
+}
+
+// BotsOn answers the bots that hold an address on a domain.
+func (s *Service) BotsOn(ctx context.Context, org grn.GRN, id uuid.UUID) ([]grn.GRN, error) {
+	return s.repo.BotsOn(ctx, org, id)
 }

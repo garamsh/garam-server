@@ -41,6 +41,8 @@ type Record struct {
 	Type  string `json:"type"`
 	Name  string `json:"name"`
 	Value string `json:"value"`
+	// Priority is an MX record's.
+	Priority int `json:"priority,omitempty"`
 }
 
 // The types a Record has.
@@ -118,6 +120,10 @@ var (
 		errorx.Reason{Code: ReasonLimit}, "no more domains can be connected now")
 	ErrState = errorx.NewWithReason(errorx.KindFailedPrecondition,
 		errorx.Reason{Code: ReasonState}, "this domain's connection has ended")
+	// ErrConnecting refuses a second row of a name the organization
+	// still has.
+	ErrConnecting = errorx.NewWithReason(errorx.KindFailedPrecondition,
+		errorx.Reason{Code: ReasonState}, "the organization has this domain already")
 	ErrLookedRecently = errorx.NewWithReason(errorx.KindResourceExhausted,
 		errorx.Reason{Code: ReasonLookedRecently}, "this domain was looked at within the last minute")
 	ErrNotFound = errorx.New(errorx.KindNotFound, "no such email domain")

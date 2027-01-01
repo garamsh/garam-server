@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,6 +33,8 @@ type memConnections struct {
 	records map[string]connection.Record
 	sealed  map[string]connection.Sealed
 	issued  []connection.IssueEvent
+	// toolReads are the connections a reading of tools was claimed for.
+	toolReads []string
 }
 
 func newMemConnections() *memConnections {
@@ -96,15 +99,16 @@ func (m *memConnections) Get(_ context.Context, org grn.GRN, name string) (conne
 	return r, m.sealed[connectionKey(org, name)], nil
 }
 
-func (m *memConnections) Delete(_ context.Context, org grn.GRN, name string, _ grn.GRN) error {
+func (m *memConnections) Delete(_ context.Context, org grn.GRN, name string, _ grn.GRN) (connection.Taken, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	taken := connection.Taken{Record: m.records[connectionKey(org, name)], Sealed: m.sealed[connectionKey(org, name)]}
 	if _, ok := m.records[connectionKey(org, name)]; !ok {
-		return connection.ErrNotFound
+		return connection.Taken{}, connection.ErrNotFound
 	}
 	delete(m.records, connectionKey(org, name))
 	delete(m.sealed, connectionKey(org, name))
-	return nil
+	return taken, nil
 }
 
 func (m *memConnections) SetAllowList(_ context.Context, org grn.GRN, name string, list connection.AllowList, _ grn.GRN) (connection.Record, error) {
@@ -141,6 +145,28 @@ func (m *memConnections) Renew(_ context.Context, org grn.GRN, name string,
 	m.records[connectionKey(org, name)], m.sealed[connectionKey(org, name)] = r, s
 	return r, s, nil
 }
+
+// No claim is granted, so nothing is read from a service.
+func (m *memConnections) ToolList(context.Context, grn.GRN, string) (connection.ToolList, error) {
+	return connection.ToolList{}, nil
+}
+
+func (m *memConnections) ClaimToolRead(_ context.Context, _ grn.GRN, name string, _, _, _ time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.toolReads = append(m.toolReads, name)
+	return false, nil
+}
+
+func (m *memConnections) PutToolList(context.Context, grn.GRN, string, int, connection.ToolList) error {
+	return nil
+}
+
+func (m *memConnections) ReleaseToolRead(context.Context, grn.GRN, string, time.Time, time.Time) error {
+	return nil
+}
+
+func (m *memConnections) Forms(context.Context) ([]connection.Form, error) { return nil, nil }
 
 // errNoPlacement answers a cluster's placement, which only the machine
 // listener reads.
@@ -186,7 +212,7 @@ func TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken(t *testing.T) 
 	require.NoError(t, err)
 	provider := tokenProvider(t, "provider-access-token")
 	providers := connection.Providers{RedirectURL: "https://garam.example/api/v1/connections/callback",
-		List: []connection.Provider{{ID: "tracker", DisplayName: "Tracker", Authorization: provider.URL + "/authorize",
+		List: []connection.Provider{{ID: "tracker", DisplayName: "Tracker", Issuer: "https://issuer.example", Authorization: provider.URL + "/authorize",
 			Token: provider.URL + "/token", ClientID: "garam", ClientSecret: "deployment-secret",
 			Scopes: []string{"issues:read"}, Hosts: []string{"api.tracker.example"},
 			Header: connection.Header{Name: "Authorization", Scheme: "Bearer"}}}}
@@ -253,6 +279,16 @@ func TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken(t *testing.T) 
 	require.Equal(t, http.StatusFound, rec.Code)
 	assert.Equal(t, "/console/orgs/"+slug+"/connections?connection=tracker&result=denied", rec.Header().Get("Location"))
 
+	rec = f.do(t, "POST", path, start, owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	location, err = url.Parse(decodeBody[apigen.ConnectionAuthorization](t, rec).AuthorizationUrl)
+	require.NoError(t, err)
+	rec = f.do(t, "GET", "/connections/callback?state="+url.QueryEscape(location.Query().Get("state"))+
+		"&code=the-code&iss="+url.QueryEscape("https://another.example"), "", owner)
+	require.Equal(t, http.StatusFound, rec.Code)
+	assert.Equal(t, "/console/orgs/"+slug+"/connections?connection=tracker&result=failed", rec.Header().Get("Location"),
+		"a redirect of another issuer connects nothing")
+
 	f.server.WithConnections(connection.NewService(newMemConnections(), connection.Config{Providers: providers}))
 	assert.Equal(t, http.StatusServiceUnavailable, f.do(t, "POST", path, start, owner).Code)
 }
@@ -276,4 +312,38 @@ func TestConnections_ListNoneWhereTheDeploymentOffersNone(t *testing.T) {
 	// Making one still needs the deployment to offer connections.
 	assert.Equal(t, http.StatusServiceUnavailable,
 		f.do(t, "POST", path, `{"name":"tracker","provider":"tracker"}`, owner).Code)
+}
+
+// TestConnections_ReadTheToolsOfAServiceAsTheCallbackConnectsIt holds
+// the callback to asking for the tools of a service garam calls, once
+// the connection is kept.
+func TestConnections_ReadTheToolsOfAServiceAsTheCallbackConnectsIt(t *testing.T) {
+	f := newFixture(t)
+	key := make([]byte, ca.KeySize)
+	_, err := rand.Read(key)
+	require.NoError(t, err)
+	sealer, err := ca.NewAESGCMSealer(key)
+	require.NoError(t, err)
+	provider := tokenProvider(t, "provider-access-token")
+	providers := connection.Providers{RedirectURL: "https://garam.example/api/v1/connections/callback",
+		List: []connection.Provider{{ID: "tracker", DisplayName: "Tracker", Issuer: "https://issuer.example", Authorization: provider.URL + "/authorize",
+			Token: provider.URL + "/token", ClientID: "garam", ClientSecret: "deployment-secret",
+			MCP: &connection.MCPServer{URL: "https://mcp.tracker.example/mcp"}}}}
+	store := newMemConnections()
+	f.server.WithConnections(connection.NewService(store, connection.Config{Providers: providers, Sealer: sealer,
+		HTTPClient: provider.Client(), Caller: struct{ connection.Caller }{}}))
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgUpdate})
+
+	rec := f.do(t, "POST", "/orgs/"+slug+"/connections", `{"name":"tracker","provider":"tracker"}`, owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	location, err := url.Parse(decodeBody[apigen.ConnectionAuthorization](t, rec).AuthorizationUrl)
+	require.NoError(t, err)
+	assert.Empty(t, store.toolReads)
+	rec = f.do(t, "GET", "/connections/callback?state="+url.QueryEscape(location.Query().Get("state"))+
+		"&code=the-code&iss="+url.QueryEscape("https://issuer.example"), "", owner)
+	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
+	assert.Equal(t, "/console/orgs/"+slug+"/connections?connection=tracker&result=connected", rec.Header().Get("Location"))
+	assert.Equal(t, []string{"tracker"}, store.toolReads)
 }

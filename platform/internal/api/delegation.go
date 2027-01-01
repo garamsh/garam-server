@@ -18,7 +18,7 @@ func (s *Server) WriteOperatorDelegation(w http.ResponseWriter, r *http.Request,
 	if !contract(w, params.ContractVersion) {
 		return
 	}
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -47,6 +47,18 @@ func (s *Server) WriteOperatorDelegation(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if s.fence != nil {
+		// Whether the operator is being changed is told to who may delegate
+		// alone. WriteGrant asks the same once it was waited for.
+		if err := s.authority.AuthorizeDelegation(r.Context(), u.GRN, orgG); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.restsOn(r, hosted); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	grant, created, err := s.authority.WriteGrant(r.Context(), operator.GrantWrite{
 		Org: orgG, Operator: hosted, RequestID: requestID,
@@ -103,7 +115,7 @@ func (s *Server) EndOperatorDelegation(w http.ResponseWriter, r *http.Request, o
 	if !contract(w, params.ContractVersion) {
 		return
 	}
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -161,7 +173,7 @@ func (s *Server) ClearOperatorControlEndpoint(w http.ResponseWriter, r *http.Req
 }
 
 func (s *Server) setControlEndpoint(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, operatorSlug apigen.OperatorSlug, endpoint *operator.ControlEndpoint) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return

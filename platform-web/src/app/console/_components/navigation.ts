@@ -109,10 +109,12 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     items: {},
   },
   {
+    // Its one page below the list is the add member form.
     segment: "members",
     label: "nav.members",
     icon: UserRound,
     reads: ["iam:org.member-list"],
+    items: {},
   },
   {
     // The mail an administrator sent to every member (ADR-0282). Reading

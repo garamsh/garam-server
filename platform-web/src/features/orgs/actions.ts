@@ -56,6 +56,7 @@ export {
   type SuspendOrgMemberState,
 } from "./api/suspend-org-member";
 export { declareBot, type DeclareBotState } from "./api/declare-bot";
+export { giveBotParts, type BotParts } from "./api/give-bot-parts";
 export { editBot, type EditBotState } from "./api/edit-bot";
 export { removeBotTool, type RemoveBotToolState } from "./api/remove-bot-tool";
 export { setBotLook, type SetBotLookState } from "./api/declared-bot-look";

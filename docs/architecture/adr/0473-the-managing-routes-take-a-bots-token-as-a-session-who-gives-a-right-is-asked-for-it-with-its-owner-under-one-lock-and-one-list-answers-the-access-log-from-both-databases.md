@@ -1,8 +1,12 @@
 # ADR 0473: The managing routes take a bot's token as a session, who gives a right is asked for it with its owner under one lock, and one list answers the access log from both databases
 
-> Status: accepted, built in part: of decision 7 the lock on members,
-> teams, projects and invitations, and of decisions 9 and 11 to 16 the
-> access log; garam-server's part of garam's ADR-0480;
+> Status: accepted, built in part: of decision 6 the policy service's one
+> transaction, of decision 7 the platform's side, for
+> members, teams, projects, invitations, clusters' declarations, bots'
+> switches, connections, the trusted signers, apps, installations,
+> instances, operators, seats, registered bots and skills, and of
+> decisions 9 and 11 to 16 the access log; garam-server's part of garam's
+> ADR-0480;
 > supersedes
 > [ADR-0471](./0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)
 > whole; amends

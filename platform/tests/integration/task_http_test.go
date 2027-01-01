@@ -74,6 +74,14 @@ func TestTaskHTTP_ATaskIsMadeAnsweredAndSpokenOfByThoseInIt(t *testing.T) {
 	status, _, list := h.do("ada", http.MethodGet, one+"/comments", nil)
 	require.Equal(t, http.StatusOK, status, list)
 	assert.Len(t, list["comments"], 1)
+	assert.NotContains(t, list["comments"].([]any)[0], "unreadable")
+	_, err := h.db.Exec(context.Background(), `UPDATE task_comments SET said = set_byte(said,
+		octet_length(said) - 1, (get_byte(said, octet_length(said) - 1) + 1) % 256)
+		WHERE task_id = $1`, id)
+	require.NoError(t, err)
+	status, _, list = h.do("ada", http.MethodGet, one+"/comments", nil)
+	require.Equal(t, http.StatusOK, status, list)
+	assert.Equal(t, true, list["comments"].([]any)[0].(map[string]any)["unreadable"], list)
 
 	status, _, moves := h.do("ada", http.MethodGet, one+"/moves?pageSize=1", nil)
 	require.Equal(t, http.StatusOK, status, moves)

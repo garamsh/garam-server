@@ -10,7 +10,12 @@ var tableOwners = map[string]map[string]companyData{
 		"org_presence":             out(outRunning),
 	},
 	"agentemail": {
-		"email_domains": in(partOrganization),
+		"email_domains":         in(partOrganization),
+		"email_address_holders": in(partOrganization),
+		"email_addresses":       in(partOrganization).keeping("name_sealed").leaving(map[string]string{"name_digest": "a digest"}),
+		"email_org_states":      out(outKey),
+		"email_readers":         in(partOrganization),
+		"email_settings":        in(partOrganization),
 	},
 	"app": {
 		"app_keys":                     out(outKey),
@@ -78,6 +83,7 @@ var tableOwners = map[string]map[string]companyData{
 		"bot_usage_notices":           out(outRunning),
 		"bots":                        in(partOrganization),
 		"org_trust_policies":          out("signing keys and certificates that a cluster trusts"),
+		"bot_answerers":               in(partOrganization),
 	},
 	"botplugin": {
 		"plugin_references":           in(partOrganization),
@@ -111,6 +117,7 @@ var tableOwners = map[string]map[string]companyData{
 	"connection": {
 		"connection_allowed_bots": in(partOrganization),
 		"connection_flows":        out(outToken),
+		"connection_tools":        out("the tools a connected service lists, read again from it"),
 		"connections":             in(partOrganization).leaving(map[string]string{"sealed_client_secret": "a secret", "sealed_access_token": "a secret", "sealed_refresh_token": "a secret", "client_id": "of the credential the connection signs in with"}),
 	},
 	"contact": {
@@ -221,6 +228,11 @@ var tableOwners = map[string]map[string]companyData{
 		"org_export_passed":           out(outExport),
 		"org_export_pieces":           out(outExport),
 		"org_exports":                 out(outExport),
+	},
+	"orgfence": {
+		"org_fences":        out(outRunning),
+		"org_marks":         out(outRunning),
+		"org_policy_writes": out(outRunning),
 	},
 	"photo": {
 		"user_photos": out(outOwn),

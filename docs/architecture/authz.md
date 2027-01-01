@@ -293,8 +293,10 @@ true of the platform.
   activation, roll-back and removal, and the HTTP binding gains no
   write route. Only the platform calls them; a scoped caller is
   refused whole. The request names the writer and the service
-  evaluates the writer's action on the organization, read current,
-  before it stores: `iam:permit.write` for a `permit`, the policy
+  evaluates the writer's action on the organization in the transaction
+  that stores, which holds the organization's lock as the feed's writes
+  do ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+  decision 6): `iam:permit.write` for a `permit`, the policy
   actions the Iam manifest declares for the rest. A writer links only
   a role it holds, so an admin cannot link `role-owner`. A write with
   no writer is accepted for a role link alone, written or removed from
@@ -1459,10 +1461,9 @@ alone**
 - What is the owner's (`iam:org.delete`) is asked with the permits left
   out and takes a session alone.
 - The question and the write are one step under the organization's lock,
-  with the count of ADR-0392 decision 5. The lock is built for members,
+  with the count of ADR-0392 decision 5. This is built for members,
   teams, projects and invitations
-  ([organizations.md](./organizations.md)), and the count is not. It
-  waits for the marks of the
+  ([organizations.md](./organizations.md)). It waits for the marks of the
   memberships it rests on and for no page's, and what takes a right away
   waits for none.
 

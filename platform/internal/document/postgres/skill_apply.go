@@ -194,7 +194,7 @@ func (s *Store) SkillVersion(ctx context.Context, org grn.GRN, id string, number
 
 // ApplySkill implements skill.Store.
 func (s *Store) ApplySkill(ctx context.Context, org grn.GRN, a skill.Application) error {
-	return s.tx(ctx, org, "apply skill", func(q *queries) error {
+	return s.managing(ctx, org, "apply skill", func(q *queries) error {
 		if _, err := q.LockSkillsOf(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock the organization", nil, nil)
 		}
@@ -307,7 +307,7 @@ func (s *Store) ChangeSkill(ctx context.Context, org grn.GRN, c skill.Change) er
 	if err != nil {
 		return skill.ErrUnknown
 	}
-	return s.tx(ctx, org, "change skill", func(q *queries) error {
+	return s.managing(ctx, org, "change skill", func(q *queries) error {
 		if _, err := q.LockSkillsOf(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock the organization", nil, nil)
 		}
@@ -366,7 +366,7 @@ func (s *Store) DeleteSkill(ctx context.Context, org grn.GRN, id string) error {
 	if err != nil {
 		return skill.ErrUnknown
 	}
-	return s.tx(ctx, org, "delete skill", func(q *queries) error {
+	return s.managing(ctx, org, "delete skill", func(q *queries) error {
 		if _, err := q.LockSkillsOf(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock the organization", nil, nil)
 		}

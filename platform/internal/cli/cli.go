@@ -345,6 +345,7 @@ const (
 	envOrgExportsLimit           envName = "GARAM_ORG_EXPORTS_LIMIT"
 	envBotAccessTokenLifetime    envName = "GARAM_BOT_ACCESS_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
+	envConnectionCallLimit       envName = "GARAM_CONNECTION_CALL_LIMIT"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"
 	envPluginRegistryKeyFile     envName = "GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE"
 	envConnectionProvidersFile   envName = "GARAM_CONNECTION_PROVIDERS_FILE"
@@ -465,6 +466,23 @@ func instanceRegistrationLimit() (int, error) {
 	if err != nil || limit < 1 {
 		return 0, errorx.New(errorx.KindInvalidArgument,
 			string(envInstanceRegistrationLimit)+" is a positive whole number of registrations per minute")
+	}
+	return limit, nil
+}
+
+// connectionCallLimit reads how many calls a minute one bot makes of
+// one app connection; unset is zero, which the connection service takes
+// as its default. A positive integer is required, so a deployment
+// cannot turn the bound off.
+func connectionCallLimit() (int, error) {
+	raw := envOr(envConnectionCallLimit, "")
+	if raw == "" {
+		return 0, nil
+	}
+	limit, err := strconv.Atoi(raw)
+	if err != nil || limit < 1 {
+		return 0, errorx.New(errorx.KindInvalidArgument,
+			string(envConnectionCallLimit)+" is a positive whole number of calls per minute")
 	}
 	return limit, nil
 }

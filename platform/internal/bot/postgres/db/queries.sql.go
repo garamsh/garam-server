@@ -181,6 +181,22 @@ func (q *Queries) DeleteTrustPolicy(ctx context.Context, orgGrn string) error {
 	return err
 }
 
+const getAnswerer = `-- name: GetAnswerer :one
+SELECT person_grn FROM bot_answerers WHERE org_grn = $1 AND bot_grn = $2
+`
+
+type GetAnswererParams struct {
+	OrgGrn string
+	BotGrn string
+}
+
+func (q *Queries) GetAnswerer(ctx context.Context, arg GetAnswererParams) (string, error) {
+	row := q.db.QueryRow(ctx, getAnswerer, arg.OrgGrn, arg.BotGrn)
+	var person_grn string
+	err := row.Scan(&person_grn)
+	return person_grn, err
+}
+
 const getAvailability = `-- name: GetAvailability :one
 SELECT d.instance_grn, a.status, a.reason, a.observed_generation, a.since, a.version, a.reported,
        r.observed_at AS report_observed_at
@@ -1020,24 +1036,12 @@ func (q *Queries) ListReportArrivals(ctx context.Context, instanceGrns []string)
 	return items, nil
 }
 
-const lockInstancePages = `-- name: LockInstancePages :exec
-SELECT pg_advisory_xact_lock(hashtextextended(i.org_grn, 0)) FROM instances i WHERE i.grn = $1::text AND i.org_grn IS NOT NULL
-`
-
-// LockPages in internal/org for the organization of an instance: what is
-// shared with a bot declared on it goes with the declaration, under this
-// lock, which is taken before the instance's row.
-func (q *Queries) LockInstancePages(ctx context.Context, grn string) error {
-	_, err := q.db.Exec(ctx, lockInstancePages, grn)
-	return err
-}
-
 const lockOrgPages = `-- name: LockOrgPages :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
 
-// LockInstancePages by the organization, for a write of all its
-// instances.
+// LockPages in internal/org, for a write of all the instances of the
+// organization. It is taken before their rows.
 func (q *Queries) LockOrgPages(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, lockOrgPages, orgGrn)
 	return err
@@ -1266,6 +1270,22 @@ func (q *Queries) ResolveBotToken(ctx context.Context, tokenHash string) (Resolv
 		&i.ExpiresAt,
 	)
 	return i, err
+}
+
+const setAnswerer = `-- name: SetAnswerer :exec
+INSERT INTO bot_answerers (org_grn, bot_grn, person_grn) VALUES ($1, $2, $3)
+ON CONFLICT (org_grn, bot_grn) DO UPDATE SET person_grn = excluded.person_grn
+`
+
+type SetAnswererParams struct {
+	OrgGrn    string
+	BotGrn    string
+	PersonGrn string
+}
+
+func (q *Queries) SetAnswerer(ctx context.Context, arg SetAnswererParams) error {
+	_, err := q.db.Exec(ctx, setAnswerer, arg.OrgGrn, arg.BotGrn, arg.PersonGrn)
+	return err
 }
 
 const sweepBotTokens = `-- name: SweepBotTokens :exec

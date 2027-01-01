@@ -83,6 +83,8 @@ users: grn nickname preferences policies
 webhook_requests: signature event_sealed body_sealed
 webhooks: bot_grn secret_sealed
 org_changes: session_id item_name before after
+email_readers: reader_grn
+bot_answerers: person_grn
 `
 
 // columnsKept may hold the person's GRN, or words somebody wrote that
@@ -161,6 +163,7 @@ org_mail: sender_grn subject body subject_sealed body_sealed
 org_messages: sender_grn recipient_grn body body_sealed request_id
 org_work_items: assignee_grn given_by_grn title context
 password_attempts: client network holder name
+org_marks: entity_id
 policy_outbox: entity_id
 product_items: title content
 product_moves: actor_grn
@@ -185,6 +188,7 @@ task_people: who_grn
 task_questions: by_grn said
 tasks: head text
 org_changes: actor_grn owner_grn asked_by item member_grn made
+connections: account
 `
 
 // columnsOfNobody say nothing of a person: they name an organization, a
@@ -319,7 +323,10 @@ org_chat_settings: org_grn
 org_deletions: org_grn confirmation
 org_export_passed: kind item_id on_grn
 org_exports: org_grn state file_key
+org_fences: org_grn
 org_mail: org_grn
+org_marks: org_grn entity_type
+org_policy_writes: org_grn
 org_members: org_grn
 org_messages: org_grn
 org_presence: org_grn
@@ -363,5 +370,12 @@ task_questions: org_grn
 tasks: org_grn
 org_changes: org_grn actor_kind operation event kind changed turn_start
     request_id
+connection_tools: org_grn name tools
 email_domains: org_grn name proof records state changes found
+email_org_states: org_grn digest_key_sealed
+email_addresses: org_grn kind name_sealed name_digest
+email_address_holders: org_grn bot_grn
+email_settings: org_grn bot_grn value
+email_readers: org_grn bot_grn
+bot_answerers: org_grn bot_grn
 `
