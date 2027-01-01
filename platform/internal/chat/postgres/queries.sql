@@ -200,7 +200,7 @@ WITH target AS (
 )
 UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
-RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
+RETURNING t.id, t.org_grn, (target.opening AND t.kind = 'chat' AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
 
 -- name: HoldChatTurn :exec
 -- Locks the turn before its run is written, the order every other way a
@@ -217,13 +217,13 @@ WITH target AS (
 )
 UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
-RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
+RETURNING t.id, t.org_grn, (target.opening AND t.kind = 'chat' AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
 
 -- name: SpentChatTurns :many
 -- The bot's turns that spent their attempts, their last hand-out lapsed
 -- and none acknowledged: no poll hands them out again.
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = @bot_grn AND completed_at IS NULL AND stopped_at IS NULL
+WHERE bot_grn = @bot_grn AND kind = 'chat' AND completed_at IS NULL AND stopped_at IS NULL
   AND attempts >= @max_attempts AND claim_expires_at <= now()
 ORDER BY message_seq;
 
@@ -266,6 +266,7 @@ LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.id = t.message_id AND t.id = (
     SELECT r.id FROM bot_chat_turns r
     WHERE r.bot_grn = @bot_grn
+      AND r.kind = 'chat'
       AND r.completed_at IS NULL
       AND r.stopped_at IS NULL
       AND r.attempts < @max_attempts

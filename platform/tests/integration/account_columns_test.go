@@ -199,7 +199,7 @@ store_orders: placed_by_grn for_grn title request result request_sealed result_s
 team_mail: team_name body body_sealed
 task_answers: by_grn said
 task_changes: by_grn asked_for
-task_comments: by_grn said
+task_comments: by_grn said asked_for
 task_errand_answers: said
 task_errand_events: owner_grn bot_grn let_readers
 task_errand_questions: owner_grn said
@@ -242,7 +242,7 @@ bot_chat_cards: org_grn bot_grn kind state revision question_id
 bot_chat_contexts: org_grn bot_grn
 bot_chat_gone_turns: bot_grn
 bot_chat_forgets: org_grn bot_grn
-bot_chat_turns: org_grn bot_grn traceparent claim_holder
+bot_chat_turns: org_grn bot_grn traceparent claim_holder kind
 bot_declaration_changes: instance_grn op declaration_id traceparent
 bot_declaration_heads: instance_grn
 bot_declaration_ids: id
@@ -264,7 +264,7 @@ bot_model_usage: instance_grn source event_id org_grn bot_id route model
 bot_recoveries: bot_grn request_id operation_ref body_sha256
 bot_reports: instance_grn report
 bot_run_places: instance_grn bot_grn
-bot_runs: org_grn bot_grn kind instance_grn ended
+bot_runs: org_grn bot_grn kind instance_grn ended conversation
 bot_work_settings: org_grn bot_grn
 bot_seat_mail: id seat_grn
 bot_seat_moves: seat_grn org_grn what request_id

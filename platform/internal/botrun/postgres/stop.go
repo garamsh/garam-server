@@ -15,10 +15,21 @@ import (
 // tx: those of bot, or with a zero bot those of every bot of org.
 func StopByThemselves(ctx context.Context, tx pgx.Tx, org, bot grn.GRN) error {
 	q := db.New(tx)
+	// What no process began is not lost: its rows wait again, and are
+	// told of once the switch is on.
+	unbegun, err := q.LockUnbegunByThemselves(ctx, db.LockUnbegunByThemselvesParams{OrgGrn: org.String(), BotGrn: oneBot(bot)})
+	if err != nil {
+		return pgxerr.Classify(err, "read the turns that did not begin", nil, nil)
+	}
+	for _, turn := range unbegun {
+		if err := takeBack(ctx, q, turn.ID); err != nil {
+			return err
+		}
+	}
 	if err := q.StopTurnsByThemselves(ctx, db.StopTurnsByThemselvesParams{OrgGrn: org.String(), BotGrn: oneBot(bot)}); err != nil {
 		return pgxerr.Classify(err, "stop the turns of bots", nil, nil)
 	}
-	err := q.StopRunsByThemselves(ctx, db.StopRunsByThemselvesParams{OrgGrn: org.String(), BotGrn: oneBot(bot)})
+	err = q.StopRunsByThemselves(ctx, db.StopRunsByThemselvesParams{OrgGrn: org.String(), BotGrn: oneBot(bot)})
 	return pgxerr.Classify(err, "stop the runs of bots", nil, nil)
 }
 

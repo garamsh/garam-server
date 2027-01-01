@@ -71,7 +71,7 @@ bot_chat_contexts: org_grn bot_grn person_grn
 bot_chat_forgets: org_grn bot_grn
 bot_chat_gone_turns: bot_grn
 bot_chat_steps: step_id parent_id state
-bot_chat_turns: org_grn bot_grn traceparent claim_holder
+bot_chat_turns: org_grn bot_grn traceparent claim_holder kind
 bot_declaration_heads: instance_grn
 bot_declaration_ids: id
 bot_declarations_before_018: declaration_id
@@ -88,7 +88,7 @@ bot_recoveries: bot_grn request_id operation_ref body_sha256
 bot_reports: instance_grn
 bot_run_askers: who_grn
 bot_run_places: instance_grn bot_grn
-bot_runs: org_grn bot_grn kind instance_grn ended
+bot_runs: org_grn bot_grn kind instance_grn ended conversation
 bot_seat_moves: seat_grn org_grn what by_grn about_grn request_id bot_grn
 bot_seat_request_rights: request_id right_id kind resource role
 bot_seat_requests: id seat_grn began member_grn by_grn bot_grn pc_id ended_as
