@@ -220,6 +220,10 @@ type Detail struct {
 	Versions []Version
 }
 
+// ErrBehind answers a write that rests on a change the policy service was
+// not told of yet. Nothing was decided and nothing was written.
+var ErrBehind = errorx.New(errorx.KindFailedPrecondition, "the policy service has yet to be told of a change this write rests on")
+
 // Write names a change to one policy of an organization and who asks
 // for it. Writer is the signed-in user's GRN.
 type Write struct {
@@ -230,6 +234,10 @@ type Write struct {
 	// where a creation, activation or removal is part of one, and empty
 	// otherwise. The access log shows such a write once, as that change.
 	Change string
+	// NeedsCarried is the number of the last change of the writer's rights
+	// that is on its way to the policy service, and 0 for none. What
+	// counts the writes sets it (orgfence.Counted).
+	NeedsCarried int64
 }
 
 // Purge names what a purge takes away.
