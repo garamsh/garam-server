@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -15,6 +17,19 @@ import (
 // and has nowhere else to send it.
 func (s *Server) WithPolicyRelay(relay policyrelay.Service) *Server {
 	s.policyRelay = relay
+	return s
+}
+
+// memberships says what entities would be once a change of who is in
+// what was made.
+type memberships interface {
+	Proposed(ctx context.Context, change policyfeed.Membership, of []policyfeed.Entity) ([]policyfeed.Entry, error)
+}
+
+// WithMemberships sets what reads a change of membership before it is
+// made, which every such change asks the policy service about.
+func (s *Server) WithMemberships(m memberships) *Server {
+	s.memberships = m
 	return s
 }
 

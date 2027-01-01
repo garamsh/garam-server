@@ -51,13 +51,15 @@ func TestLoadProviders_ReadsTheDeploymentsProvidersAndRefusesAnyNotOverHTTPS(t *
 	assert.Nil(t, both.List[1].MCP)
 	assert.False(t, both.List[0].PersonOnly)
 	assert.False(t, both.List[0].EveryScope)
+	assert.False(t, both.List[0].ChosenThereForEveryone)
 
 	marked, err := connection.LoadProviders(write(`{"redirectUrl":"https://garam.example/cb","providers":[{` +
 		provider + `,"issuer":"https://t.example","mcpServer":{"url":"https://mcp.t.example/mcp"},
-		"personOnly":true,"everyScope":true}]}`))
+		"personOnly":true,"everyScope":true,"chosenThereForEveryone":true}]}`))
 	require.NoError(t, err)
 	assert.True(t, marked.List[0].PersonOnly)
 	assert.True(t, marked.List[0].EveryScope)
+	assert.True(t, marked.List[0].ChosenThereForEveryone)
 
 	for name, body := range map[string]string{
 		"an http endpoint": `{"redirectUrl":"https://garam.example/cb","providers":[{"id":"t",

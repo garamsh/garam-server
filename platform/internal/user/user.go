@@ -95,7 +95,10 @@ type Errand struct {
 	// Task is the ID of the task of a task's errand, whose Page is
 	// empty.
 	Task string
-	Bot  grn.GRN
+	// Conversation is the number of the conversation a run of a task's
+	// errand is in.
+	Conversation int
+	Bot          grn.GRN
 	// Run is the number of the run, and Session and Key the session and
 	// the key it is held by.
 	Run          int

@@ -102,16 +102,26 @@ func (c *counted) Deactivate(ctx context.Context, w policyrelay.Write) error {
 	return c.in(ctx, w, func(w policyrelay.Write) error { return c.Service.Deactivate(ctx, w) })
 }
 
-// Purge names no change: the policy service decides nothing of it, since
-// whoever takes the entities away was asked for that.
+// Purge names the actor's last change where it may judge a guardrail,
+// one that names what goes, and none where it keeps them all, which
+// decides nothing and so is not refused for being early.
 func (c *counted) Purge(ctx context.Context, p policyrelay.Purge) ([]string, error) {
-	_, done, err := c.writes.Begin(ctx, p.Org)
+	needs, done, err := c.writes.Begin(ctx, p.Org, p.Actor)
 	if err != nil {
 		return nil, err
+	}
+	if !p.KeepsNaming {
+		p.NeedsCarried = needs
 	}
 	gone, err := c.Service.Purge(ctx, p)
 	if answered(err) {
 		done()
 	}
-	return gone, err
+	if !errors.Is(err, policyrelay.ErrBehind) {
+		return gone, err
+	}
+	if change := In(ctx); change != nil {
+		return nil, change.refuse()
+	}
+	return nil, ErrBusy
 }
