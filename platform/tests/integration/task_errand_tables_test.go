@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
@@ -314,7 +313,7 @@ func TestTaskErrands_GoWithTheirOrganization(t *testing.T) {
 func TestTaskErrands_AnErasedAccountLeavesThemAsItLeavesCoworks(t *testing.T) {
 	ctx := context.Background()
 	w := newErrandRows(t, "terrerased")
-	accounts := accountpg.New(w.w.pool)
+	accounts := accountsOn(w.w.pool)
 	_, _, err := accounts.Request(ctx, w.w.sender)
 	require.NoError(t, err)
 	execSQL(t, w.w.pool, `UPDATE users SET deletion_requested_at = deletion_requested_at - interval '7 days',

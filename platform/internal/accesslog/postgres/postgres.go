@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -134,6 +135,42 @@ func (s *Store) OpeningsFull(ctx context.Context, c accesslog.Conditions) (bool,
 		return false, pgxerr.Classify(err, "read full access records", nil, nil)
 	}
 	return full, nil
+}
+
+// Calls answers at most limit calls of connections under c after bound,
+// newest first.
+func (s *Store) Calls(ctx context.Context, c accesslog.Conditions, bound accesslog.Bound, limit int) ([]accesslog.Call, error) {
+	params := db.ListCallsParams{
+		OrgGrn: c.Org, FromAt: from(c.From), ToAt: pgxtype.Timestamptz(c.To),
+		Who: list(c.Who), Result: c.Result, Connections: []string{},
+		BeforeAt: pgxtype.Timestamptz(bound.At), BeforeAll: bound.All, MaxRows: rows(limit),
+	}
+	params.Searched, params.Found, _, _ = search(c.Search)
+	if c.Search != nil {
+		params.Connections = list(c.Search.Connections)
+	}
+	if !bound.All && bound.ID != "" {
+		id, err := uuid.Parse(bound.ID)
+		if err != nil {
+			return nil, errorx.Wrap(err, "access log position", errorx.KindInternal)
+		}
+		params.BeforeID = pgtype.UUID{Bytes: id, Valid: true}
+	} else {
+		params.BeforeID = pgtype.UUID{Valid: true}
+	}
+	found, err := s.q.ListCalls(ctx, params)
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list calls", nil, nil)
+	}
+	out := make([]accesslog.Call, len(found))
+	for i, r := range found {
+		out[i] = accesslog.Call{
+			ID: uuid.UUID(r.CallID.Bytes).String(), At: r.At.Time, Bot: r.BotGrn, Askers: r.Askers,
+			Connection: r.Connection, Tool: r.Tool, Reads: r.Reads, AllowedBy: r.AllowedBy.String,
+			State: r.Outcome, Denied: r.Denied,
+		}
+	}
+	return out, nil
 }
 
 // from is c's From, NULL where the lines go back as far as they are

@@ -219,6 +219,8 @@ BEGIN
 			EXECUTE format('DELETE FROM %s', t);
 		END IF;
 	END LOOP;
+	-- Its one row is the migration's, so it is put back rather than emptied.
+	UPDATE notice_moving SET moved_at = NULL;
 END $$`
 
 // countRows answers a count query against the test database. A store

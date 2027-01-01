@@ -138,6 +138,11 @@ DELETE FROM kept_secrets WHERE for_grn = $1;
 DELETE FROM inbox_rows WHERE owner_grn = sqlc.arg(user_grn)::text
     OR owner_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = sqlc.arg(user_grn)::text);
 
+-- Who reads as them: the person and each bot of theirs.
+-- name: ReadersOf :many
+SELECT sqlc.arg(user_grn)::text
+UNION ALL SELECT b.grn FROM registered_bots b WHERE b.owner_grn = sqlc.arg(user_grn)::text;
+
 -- name: EraseChatMarksOf :exec
 DELETE FROM org_chat_reads WHERE reader_grn = $1;
 

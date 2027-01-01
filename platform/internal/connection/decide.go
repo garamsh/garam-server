@@ -23,6 +23,8 @@ var (
 		"the bot was not given this connection", nil)
 	ErrBlocked = errorx.NewWithCode(errorx.KindPermissionDenied, "connection.blocked",
 		"a rule of the organization blocks this", nil)
+	ErrPersonOnly = errorx.NewWithCode(errorx.KindPermissionDenied, "connection.person_only",
+		"this connection is used only in work a person asked for", nil)
 	ErrReconnect = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.reconnect_needed",
 		"the connection is to be connected again", nil)
 	ErrArgumentsTooLarge = errorx.NewWithCode(errorx.KindInvalidArgument, "connection.arguments_too_large",
@@ -72,6 +74,8 @@ type asked struct {
 	Connection      string
 	Tool            string
 	Arguments       json.RawMessage
+	// ForPerson is that a person asked for the run that calls.
+	ForPerson bool
 }
 
 // openAsks counts the asks of a bot that wait.
@@ -160,6 +164,9 @@ func (s *Service) permitted(ctx context.Context, rules Rules, a asked) (Record, 
 	record, _, err := s.called(ctx, a.Org, a.Connection)
 	if err != nil {
 		return Record{}, err
+	}
+	if s.providers[record.Provider].PersonOnly && !a.ForPerson {
+		return Record{}, ErrPersonOnly
 	}
 	if record.Status != StatusConnected {
 		return Record{}, ErrReconnect

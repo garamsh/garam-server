@@ -46,6 +46,9 @@ func (s *Store) Overdue(ctx context.Context, past time.Duration) (int, error) {
 // left is taken up from the first.
 func (s *Store) Erase(ctx context.Context, who grn.GRN) error {
 	const op = "erase account"
+	if s.cowork == nil {
+		return errorx.New(errorx.KindInternal, "erasing has no Cowork to erase from")
+	}
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
 		return pgxerr.Classify(err, op, nil, nil)
@@ -146,6 +149,14 @@ func (s *Store) finish(ctx context.Context, who grn.GRN) error {
 		// may have written after it, and an older backup holds what was
 		// there before. The connections' providers were asked then.
 		if _, err := takeConnections(ctx, tx, who); err != nil {
+			return err
+		}
+		// Before their bots go, by which the readers are named.
+		readers, err := q.ReadersOf(ctx, g)
+		if err != nil {
+			return err
+		}
+		if err := s.cowork(ctx, tx, who, readers); err != nil {
 			return err
 		}
 		if err := each(ctx, g, q.EndConnectionFlowsOf, q.EndHeldSignInsOf, q.EndChatSignOutsOf, q.EndPresenceOf, q.EraseSeatMail, q.EraseSkillAcceptances, q.EraseChatMarksOf, q.EraseInboxRows,
