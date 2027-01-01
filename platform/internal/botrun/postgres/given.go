@@ -110,16 +110,19 @@ func within(ctx context.Context, q *db.Queries, g Given, l botrun.Limits) error 
 	if err != nil {
 		return pgxerr.Classify(err, "count the starts", nil, nil)
 	}
-	if org >= int64(l.Org) || bot >= int64(l.Bot) {
-		return botrun.ErrTooMany
+	if org.Many >= int64(l.Org) {
+		return past(botrun.ErrTooMany, org.Oldest.Time)
+	}
+	if bot.Many >= int64(l.Bot) {
+		return past(botrun.ErrTooMany, bot.Oldest.Time)
 	}
 	for _, who := range g.Askers {
 		n, err := q.StartsOfAsker(ctx, db.StartsOfAskerParams{BotGrn: g.Bot.String(), WhoGrn: who})
 		if err != nil {
 			return pgxerr.Classify(err, "count the starts", nil, nil)
 		}
-		if n >= int64(l.Asker) {
-			return botrun.ErrTooMany
+		if n.Many >= int64(l.Asker) {
+			return past(botrun.ErrTooManyAsked, n.Oldest.Time)
 		}
 	}
 	return nil

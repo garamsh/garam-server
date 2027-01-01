@@ -869,6 +869,14 @@ WHERE owner_grn = @who AND org_grn = @org_grn::text AND id = ANY(@ids::uuid[])
 ORDER BY id
 FOR UPDATE;
 
+-- name: InboxRowsByID :many
+-- The rows of tasks in a bot's Inbox that ids names, whether or not they
+-- still wait.
+SELECT id, task_id, of_type, of_id, (done_at IS NOT NULL)::boolean AS put_away,
+    started, (gone_at IS NOT NULL)::boolean AS gone
+FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn::text AND kind = 'task' AND id = ANY(@ids::uuid[]);
+
 -- name: CloseRows :exec
 -- A row that starts nothing any more.
 UPDATE inbox_rows SET started = true WHERE id = ANY(@ids::uuid[]);

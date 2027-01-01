@@ -25,6 +25,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/lapsing"
@@ -273,6 +274,8 @@ type Server struct {
 	// answers their routes unavailable and keeps a registered bot's own
 	// credential accepted, as before there were runs.
 	runs botrun.Holder
+	// desk starts a registered bot on what was given to it.
+	desk *givenwork.Desk
 	// switches turn off what clusters' bots start by themselves.
 	switches botswitch.Store
 	// automations are what people have clusters' bots do at set times.

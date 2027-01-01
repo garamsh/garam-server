@@ -775,14 +775,20 @@ func transitSettings(key envName) (*transit.Settings, error) {
 // clock trails this process's. It moves the start alone.
 const tokenBackdate = time.Minute
 
-// givenWork starts the bots on what was given to them, where no switch
-// holds them.
-func givenWork(pool *pgxpool.Pool, cfg MachineConfig) *givenwork.Service {
+// switchHolds asks the two switches whether they hold what starts by
+// itself for a bot.
+func switchHolds(pool *pgxpool.Pool) botrunpg.Holds {
 	switches := botswitchpg.New(pool)
-	holds := func(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (bool, error) {
+	return func(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (bool, error) {
 		held, err := switches.Held(ctx, tx, keys, org, bot)
 		return held != botswitch.HeldNone, err
 	}
+}
+
+// givenWork starts the bots on what was given to them, where no switch
+// holds them.
+func givenWork(pool *pgxpool.Pool, cfg MachineConfig) *givenwork.Service {
+	holds := switchHolds(pool)
 	return givenwork.New(
 		botrunpg.New(pool).WithHolds(cfg.SpaceKeys, holds),
 		taskpg.New(cfg.SpaceKeys.Scoped(seal.Tasks)).WithHolds(holds),

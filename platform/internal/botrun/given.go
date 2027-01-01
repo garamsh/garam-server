@@ -1,6 +1,10 @@
 package botrun
 
-import "time"
+import (
+	"time"
+
+	"github.com/garamsh/garam/lib/errorx"
+)
 
 // MaxDepth is how long a chain of work starting work may grow (garam
 // ADR-0481 decision 16).
@@ -58,4 +62,38 @@ type Handed struct {
 // GivenStanding is how a turn nobody typed stands as it is begun.
 type GivenStanding struct {
 	Stop, Gone bool
+}
+
+// Why a computer's bot is not started on a row.
+var (
+	// ErrNoRow is a row that the bot's Inbox does not hold.
+	ErrNoRow = errorx.New(errorx.KindNotFound, "the bot's Inbox has no such row")
+	// ErrStarted is a row that has started a run or starts none any more.
+	ErrStarted = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "bot.started"},
+		"the row starts no run any more")
+	ErrOutsideWords = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: "bot.outside_words"},
+		"words from outside the organization are in it")
+	ErrNoAsker = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: "bot.no_asker"},
+		"who asked for it may not start the bot, or is not known")
+	ErrTooDeep = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: "bot.too_deep"},
+		"the chain of work starting work is too long")
+)
+
+// Limited is a refusal past a limit, with how long until it may be
+// asked again.
+type Limited struct {
+	Err   error
+	After time.Duration
+}
+
+func (l *Limited) Error() string { return l.Err.Error() }
+
+// Unwrap answers which limit it is.
+func (l *Limited) Unwrap() error { return l.Err }
+
+// Before is a run of given work that another goes on in place of.
+type Before struct {
+	Kind         Kind
+	Task         string
+	Rows, Askers []string
 }

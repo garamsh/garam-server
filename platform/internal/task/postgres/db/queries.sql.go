@@ -1245,6 +1245,59 @@ func (q *Queries) InboxOrgs(ctx context.Context, arg InboxOrgsParams) ([]string,
 	return items, nil
 }
 
+const inboxRowsByID = `-- name: InboxRowsByID :many
+SELECT id, task_id, of_type, of_id, (done_at IS NOT NULL)::boolean AS put_away,
+    started, (gone_at IS NOT NULL)::boolean AS gone
+FROM inbox_rows
+WHERE owner_grn = $1 AND org_grn = $2::text AND kind = 'task' AND id = ANY($3::uuid[])
+`
+
+type InboxRowsByIDParams struct {
+	Who    string
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type InboxRowsByIDRow struct {
+	ID      pgtype.UUID
+	TaskID  pgtype.UUID
+	OfType  string
+	OfID    pgtype.UUID
+	PutAway bool
+	Started bool
+	Gone    bool
+}
+
+// The rows of tasks in a bot's Inbox that ids names, whether or not they
+// still wait.
+func (q *Queries) InboxRowsByID(ctx context.Context, arg InboxRowsByIDParams) ([]InboxRowsByIDRow, error) {
+	rows, err := q.db.Query(ctx, inboxRowsByID, arg.Who, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxRowsByIDRow
+	for rows.Next() {
+		var i InboxRowsByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.OfType,
+			&i.OfID,
+			&i.PutAway,
+			&i.Started,
+			&i.Gone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertAnswer = `-- name: InsertAnswer :exec
 INSERT INTO task_answers (org_grn, task_id, question_id, by_grn, said, key_version)
 VALUES ($1, $2, $3, $4, $5, $6)
