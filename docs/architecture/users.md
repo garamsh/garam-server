@@ -133,11 +133,14 @@ they cannot be counted.
    the services). `service_erasures` holds when each was asked and when
    it was done, and one that says done is not asked again. A try is over
    in a minute and one that fails is logged. Until each has said done the
-   user row stands and the next look asks again.
+   user row stands and the next look asks again. Half an hour past the
+   date nothing is asked any more.
 5. **One transaction erases the rest**, the user row last, and leaves
    one record, `deleted`. A service that has not said done half an hour
    after the date has its declaration run here by the base
-   (`EraseDeclared`), which `service_erasures.declared` records
+   (`EraseDeclared`), which `service_erasures.declared` records. Each
+   declaration of a person runs here once more also where the service
+   said done, for what was written since
    ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
    decision 15). A program that finds a row of a service it does not
    know erases nothing.

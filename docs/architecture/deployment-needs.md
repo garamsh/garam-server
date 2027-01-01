@@ -498,6 +498,26 @@ The provider of an app connection is asked once to revoke what the
 person had connected. garam keeps nothing to ask with again, so where
 the provider did not answer, the person ends it there.
 
+### The release that has services erase
+
+The deletion of an account or an organization asks each service, and
+`service_erasures` keeps what each answered
+([users.md](./users.md) §Deleting an account,
+[organizations.md](./organizations.md)).
+
+1. **An alert on `garam_org_deletions_stuck != 0`.** It counts the
+   organizations an hour or more into being erased, and is -1 where
+   they could not be counted. The log lines "organization not erased"
+   and "a service did not erase" beside it say why.
+2. **Going back past a release that added a service stops every
+   erasing**: a program that finds a row of a service it does not know
+   erases nothing, whose ever it is. The newer release goes on with
+   them.
+3. **Going back past this release** leaves an organization being erased
+   as it is, with what Cowork held of it possibly gone; its owner
+   deletes it again. The down migration lets such a deletion lapse after
+   ten minutes, and a rollback of the program alone does not.
+
 ### Restoring a backup
 
 A backup says of each account and organization what stood when it was

@@ -26,6 +26,8 @@ export const settingsEn = {
     "Bots other organizations run through {name}, on their clusters: {n}",
   "settings.delete.changed":
     "The members, the organizations using its connectors or a cluster’s connection changed meanwhile. Check what is listed above again.",
+  "settings.delete.servicesBusy":
+    "The organization is still being erased. The deletion goes on by itself, and the organization leaves your list once it is done.",
   "settings.delete.busy":
     "The clusters are still removing the bots and their storage. Delete it again in a moment.",
   "settings.data.title": "Company data",

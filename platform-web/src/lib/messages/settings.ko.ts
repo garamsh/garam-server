@@ -26,6 +26,8 @@ export const settingsKo: Record<keyof typeof settingsEn, string> = {
     "다른 조직이 {name} 커넥터로 자기 클러스터에서 돌리는 봇 {n}개",
   "settings.delete.changed":
     "그사이 구성원, 커넥터를 설치한 조직 또는 클러스터의 연결이 바뀌었습니다. 위의 내용을 다시 확인하세요.",
+  "settings.delete.servicesBusy":
+    "조직을 아직 지우고 있습니다. 삭제는 저절로 계속되고, 끝나면 목록에서 사라집니다.",
   "settings.delete.busy":
     "클러스터에서 봇과 저장소를 아직 지우고 있습니다. 잠시 뒤에 다시 삭제하세요.",
   "settings.data.title": "회사 자료",

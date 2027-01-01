@@ -560,14 +560,22 @@ directory alone changes, and bots outside SCIM.
   and how many bots that left on its clusters.
 - Every service is asked to erase the organization before the last
   statement, and the request waits 20 seconds, answering
-  `org.services_busy` past that. From the first question
+  `org.services_busy` past that, which the console words. Cowork erases
+  2,000 pages of an organization a try, the deepest first, and is not
+  done while more are left. From the first question
   (`Store.BeginErasing`, `org_deletions.erasing_at`) nothing takes the
   deletion back and it does not lapse: every other route of the
-  organization answers `org.deleting`, its bots' tokens are refused,
-  and every `serve api` goes on with it once a minute
-  (`Server.FinishErasing`). A service that has not said done half an
-  hour after it was first asked has its declaration run by the base in
-  the deleting transaction
+  organization answers `org.deleting`, its bots' tokens are refused and
+  no new one is issued to them (`identity`, `refuseErasing`), and every
+  `serve api` goes on with it once a minute (`Server.FinishErasing`,
+  five minutes at most for one organization). What names no
+  organization in its path stays open until the end: the `/v1/me` reads
+  and the public links, until Cowork has erased them. A service that has
+  not said done half an hour after the erasing began is not asked again
+  and has its declaration run by the base in the deleting transaction.
+  One a process finishes while another waits for it is a success to
+  both. The gauge `garam_org_deletions_stuck` counts those an hour or
+  more into being erased
   ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
   decision 15; [users.md](./users.md) §Erasing it).
 
