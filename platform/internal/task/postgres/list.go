@@ -26,6 +26,8 @@ type ofOrg struct {
 	org  grn.GRN
 }
 
+func (t onTask) of() ofOrg { return ofOrg{q: t.q, keys: t.key.keys, org: t.key.org} }
+
 func (o ofOrg) on(id uuid.UUID) onTask {
 	return onTask{q: o.q, key: taskKey{keys: o.keys, owner: seal.Owner{GRN: o.org.String()}, org: o.org, task: id}}
 }
@@ -49,26 +51,41 @@ func (s *Store) reading(ctx context.Context, org grn.GRN, viewer, what string, f
 }
 
 // tasks reads the tasks of ids, in their order, leaving out those that
-// are not there and those viewer is not in.
+// are not there and those viewer is not in. It asks as many queries for
+// many tasks as for one.
 func (o ofOrg) tasks(ctx context.Context, viewer string, ids []uuid.UUID) ([]task.State, error) {
 	out := make([]task.State, 0, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	parts, err := o.parts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	of := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		of[i] = uid(id)
+	}
+	found, err := o.q.GetTasks(ctx, db.GetTasksParams{OrgGrn: o.org.String(), Ids: of})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a task", nil, nil)
+	}
+	rows := make(map[uuid.UUID]db.LockTaskRow, len(found))
+	for _, r := range found {
+		rows[r.ID.Bytes] = db.LockTaskRow{
+			Version: r.Version, MadeAt: r.MadeAt, MovedAt: r.MovedAt, DoneAt: r.DoneAt,
+			Head: r.Head, Text: r.Text, KeyVersion: r.KeyVersion, Outside: r.Outside,
+		}
+	}
 	for _, id := range ids {
-		t := o.on(id)
-		var before task.State
-		if err := t.people(ctx, &before); err != nil {
-			return nil, err
-		}
-		if !slices.Contains(before.People, viewer) {
+		row, there := rows[id]
+		if !there {
 			continue
 		}
-		row, err := t.q.GetTask(ctx, db.GetTaskParams{OrgGrn: t.org(), ID: t.id()})
-		if errors.Is(err, pgx.ErrNoRows) {
+		state, err := o.on(id).assemble(ctx, row, parts[id], viewer)
+		if errors.Is(err, task.ErrNotFound) {
 			continue
 		}
-		if err != nil {
-			return nil, pgxerr.Classify(err, "read a task", nil, nil)
-		}
-		state, err := t.read(ctx, db.LockTaskRow(row), viewer)
 		if err != nil {
 			return nil, err
 		}

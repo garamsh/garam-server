@@ -519,6 +519,7 @@ type runTasks struct {
 	listed       []task.State
 	comments     []task.Comment
 	moves        []task.Moved
+	inbox        []task.InboxGroup
 	writes       int
 }
 
@@ -538,6 +539,14 @@ func (s *runTasks) Linking(context.Context, grn.GRN, string, string, *task.Place
 
 func (s *runTasks) List(context.Context, grn.GRN, task.Listing) (task.Listed, error) {
 	return task.Listed{Tasks: s.listed}, nil
+}
+
+func (s *runTasks) Inbox(context.Context, grn.GRN, task.InboxListing) (task.InboxPage, error) {
+	return task.InboxPage{Groups: slices.Clone(s.inbox)}, nil
+}
+
+func (s *runTasks) Mark(context.Context, grn.GRN, string, []string, task.InboxMarks) error {
+	return nil
 }
 
 func (s *runTasks) write() (task.State, error) {
@@ -665,6 +674,44 @@ func TestRun_AListOfTasksLeavesOutWhatBearsTheMark(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), "Their title", path)
 		assert.Len(t, d.held.marked, 1, path)
 	}
+}
+
+// TestRun_ARowOfTheInboxIsHeldByWhatItSays: a row's task, its comment and
+// the question it sent or answers each have a mark.
+func TestRun_ARowOfTheInboxIsHeldByWhatItSays(t *testing.T) {
+	d, tasks := newRunTasks(t)
+	ours, theirs := taskOf(4, false), taskOf(4, true)
+	ours.Head.Title = "Our title"
+	ours.Questions = []task.Asked{
+		{ID: "q1", Question: rules.Question{Text: "Their question"}, Outside: true},
+		{ID: "q2", Question: rules.Question{Text: "Ours"}, Answer: &task.Answered{Words: "Their answer", Outside: true}},
+	}
+	row := func(r task.InboxRow) task.InboxRow { r.ID, r.At = uuid.NewString(), time.Now(); return r }
+	tasks.inbox = []task.InboxGroup{
+		{TaskID: uuid.NewString(), Task: &ours, Rows: []task.InboxRow{
+			row(task.InboxRow{OfType: task.OfComment, Comment: &task.Comment{Body: "Our words"}}),
+			row(task.InboxRow{OfType: task.OfComment, Comment: &task.Comment{Body: "Their words", Outside: true}}),
+			row(task.InboxRow{OfType: task.OfMove, Move: &task.Moved{Kind: task.MoveKind(rules.MoveAsk), Question: "q1"}}),
+			row(task.InboxRow{OfType: task.OfMove, Move: &task.Moved{Kind: task.MovedAnswer, Question: "q2"}}),
+		}},
+		{TaskID: uuid.NewString(), Task: &theirs, Rows: []task.InboxRow{
+			row(task.InboxRow{OfType: task.OfComment, Comment: &task.Comment{Body: "On theirs"}}),
+		}},
+		{TaskID: uuid.NewString(), Rows: []task.InboxRow{row(task.InboxRow{OfType: task.OfMove})}},
+	}
+	path := "/bots/" + d.slug + "/inbox"
+	rec := d.as(t, byItself, http.MethodGet, path, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Len(t, decodeBody[apigen.Inbox](t, rec).Rows, 2, "what says nothing is marked with nothing")
+	assert.Contains(t, rec.Body.String(), "Our words")
+	assert.NotContains(t, rec.Body.String(), "Their")
+	assert.Equal(t, "4", rec.Header().Get(leftOut))
+	assert.Empty(t, d.held.marked)
+
+	rec = d.as(t, byPerson, http.MethodGet, path, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Len(t, decodeBody[apigen.Inbox](t, rec).Rows, 6)
+	assert.Len(t, d.held.marked, 1)
 }
 
 // TestRun_ATaskItMarkedItselfIsAnsweredIt, and one that somebody else

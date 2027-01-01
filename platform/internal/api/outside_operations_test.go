@@ -126,6 +126,7 @@ var rowsAsked = map[string]string{
 	"POST /registered-bots/{bot}/cowork/nodes/{node}/runs":                  `{"outcome":"done"}`,
 	"GET /tasks?link=PERSON":                                                ``,
 	"GET /bots/{bot}/tasks":                                                 ``,
+	"GET /bots/{bot}/inbox":                                                 ``,
 	"GET /tasks/{task}":                                                     ``,
 	"PATCH /tasks/{task}":                                                   `{"version":1,"title":"Count"}`,
 	"POST /tasks":                                                           `{"id":"NEW","title":"Count","assignee":"PERSON"}`,

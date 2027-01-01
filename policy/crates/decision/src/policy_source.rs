@@ -15,7 +15,7 @@ use crate::role_link::RoleLink;
 const ORG_PREFIX: &str = "grn:root/iam/org/";
 
 /// An organization's GRN, the key its policies are held under.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct OrgGrn(String);
 
 impl OrgGrn {
@@ -27,6 +27,21 @@ impl OrgGrn {
     /// The organization of this name, `grn:root/iam/org/<slug>`.
     pub fn named(slug: &str) -> Self {
         Self(format!("{ORG_PREFIX}{slug}"))
+    }
+
+    /// The organization an entity is of: itself for an `Org` and its
+    /// `OrgMembers`, else the one its GRN names first. A user is
+    /// nobody's, and `None` as an entity with no such GRN is.
+    pub fn of(entity: &EntityUid) -> Option<Self> {
+        let id = entity.id().unescaped();
+        match entity.type_name().to_string().as_str() {
+            "Iam::Org" | "Iam::OrgMembers" => Some(Self::new(id)),
+            "Iam::User" => None,
+            _ => {
+                let (slug, _) = id.strip_prefix("grn:")?.split_once('/')?;
+                (!slug.is_empty()).then(|| Self::named(slug))
+            }
+        }
     }
 
     /// The GRN.
