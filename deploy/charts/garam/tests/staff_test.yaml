@@ -3,7 +3,7 @@ suite: garam's staff
 templates: ["*.yaml"]
 tests:
   - it: names nobody by itself
-    values: [../ci/full-values.yaml]
+    values: [../ci/minimal-values.yaml]
     template: api.yaml
     documentSelector: {path: kind, value: Deployment}
     asserts:
