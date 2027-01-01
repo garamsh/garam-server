@@ -336,6 +336,9 @@ fails without them:
   overridden only to sign with another key. Both remain optional:
   unset, the page says it cannot read the release list, or links the
   issue that publishes the fingerprint.
+- `site.helpPage` — the help page at `/help` and `/help/ko`, and the
+  console's link to it, off by default; the chart sets
+  `GARAM_HELP_PAGE` on both web apps from it.
 - `api.skillCatalogUrl` — the https address `serve api` reads garam's
   list of public skills from, at start and hourly (garam ADR-0431). It
   defaults to the published list, so the API's pods reach that host; a

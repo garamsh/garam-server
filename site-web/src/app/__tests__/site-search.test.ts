@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
+import { env } from "@/env";
 import { LOCALE_HEADER } from "@/lib/locale";
 import { proxy } from "@/proxy";
 import { requestHeaders } from "@/testing/setup";
@@ -77,9 +78,11 @@ async function served(address: string, acceptLanguage: string) {
 
 beforeEach(() => {
   process.env.PUBLIC_PAGES = nextConfig.env!.PUBLIC_PAGES;
+  env.GARAM_HELP_PAGE = true;
 });
 afterEach(() => {
   delete process.env.PUBLIC_PAGES;
+  env.GARAM_HELP_PAGE = false;
   vi.useRealTimers();
 });
 
@@ -166,9 +169,10 @@ describe("hreflang", () => {
         for (const locale of ["en", "ko"]) {
           expect(heads.get(languages![locale]!)?.lang).toBe(locale);
         }
-        // The address for no language follows the browser, and the
-        // privacy page and the terms have none, so theirs is English.
-        const fallback = /^\/(privacy|terms)/.test(address)
+        // The address for no language follows the browser; the privacy
+        // page, the terms and the help page have none, so theirs is
+        // English.
+        const fallback = /^\/(privacy|terms|help)/.test(address)
           ? languages!.en
           : address.replace(/^\/(en|ko)(?=\/|$)/, "") || "/";
         expect(languages!["x-default"], address).toBe(fallback);
@@ -205,6 +209,14 @@ describe("sitemap.xml", () => {
         .sort(),
     );
     expect(urls()).toContain(at("/download"));
+  });
+
+  it("leaves the help page out where it is not served", () => {
+    env.GARAM_HELP_PAGE = false;
+
+    expect(urls()).not.toContain(at("/help"));
+    expect(urls()).not.toContain(at("/help/ko"));
+    expect(urls()).toContain(at("/terms"));
   });
 
   it("names each entry's languages as its page does", async () => {
