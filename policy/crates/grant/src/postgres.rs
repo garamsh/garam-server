@@ -122,6 +122,7 @@ impl PolicyStore {
                 service: "policy".to_owned(),
                 subject: None,
                 actor: None,
+                askers: Vec::new(),
                 part_of_change: None,
             },
             unrecorded: Arc::default(),
