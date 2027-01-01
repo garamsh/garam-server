@@ -28,9 +28,12 @@ function subscribe(listener: () => void) {
 
 const search = () => window.location.search;
 
-/** `useSearchParams` of the address jsdom holds. */
+/**
+ * `useSearchParams` of the address jsdom holds. The server renders a
+ * page for its query, so the page hydrates with it.
+ */
 export function useWindowSearchParams(): URLSearchParams {
-  const query = useSyncExternalStore(subscribe, search, () => "");
+  const query = useSyncExternalStore(subscribe, search, search);
   return useMemo(() => new URLSearchParams(query), [query]);
 }
 

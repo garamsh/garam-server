@@ -199,6 +199,9 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 		s.connections.Discard(r.Context(), exchanged, err)
 		return err
 	}
+	if err := s.connections.Stands(r.Context(), exchanged, kept); err != nil {
+		return err
+	}
 	s.connections.ReadAsConnected(r.Context(), kept)
 	return nil
 }

@@ -1,3 +1,4 @@
+SET LOCAL lock_timeout = '5s';
 DROP TRIGGER member_is_in_slack_no_more_suspended ON org_members;
 DROP TRIGGER member_is_in_slack_no_more_left ON org_members;
 DROP FUNCTION member_is_in_slack_no_more();

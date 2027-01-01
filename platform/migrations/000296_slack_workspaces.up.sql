@@ -1,9 +1,11 @@
+SET LOCAL lock_timeout = '5s';
 -- garam's own Slack app (ADR-0478 decisions 1, 3, 4 and 5).
 --
 -- What this adds:
 --   slack_workspaces: the Slack workspace the one connection of an
 --       organization's Slack app is of.
---   slack_people: a member's own account in it.
+--   slack_people: a member's own account in it, and for a minute how Slack
+--       names it.
 --   slack_link_tries: each member's last start of linking theirs, for an
 --       hour. Its state and nonce are kept as digests, for the one session
 --       that began it, and go as it comes back.
@@ -33,9 +35,14 @@ CREATE TABLE slack_people (
     org_grn    text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
     user_grn   text NOT NULL REFERENCES users (grn) ON DELETE CASCADE,
     linked_at  timestamptz NOT NULL,
+    -- What Slack answered as the account's name, and when.
+    name       text,
+    named_at   timestamptz,
     PRIMARY KEY (team_id, slack_user),
-    UNIQUE (org_grn, user_grn)
+    UNIQUE (org_grn, user_grn),
+    CHECK ((name IS NULL) = (named_at IS NULL))
 );
+CREATE INDEX slack_people_named ON slack_people (named_at) WHERE named_at IS NOT NULL;
 CREATE INDEX slack_people_who ON slack_people (user_grn);
 
 CREATE TABLE slack_link_tries (

@@ -97,15 +97,26 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
 
-  # Every image's layers (#1519). The runtime action hands the build the
-  # cache's URL and token, which a `run:` step is not given.
+  # Every image's layers (#1519): the server's, policy's and test image's
+  # in the registry, the web images' in the GitHub Actions cache, whose
+  # URL and token the runtime action hands the build. This job alone may
+  # write the registry's.
   images:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: tooling/enable-containerd-image-store.sh
       - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
-      - run: make image-build test-image IMAGE_BUILD_CACHE=gha-write
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - run: make image-build test-image IMAGE_BUILD_CACHE=write
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: tooling/ci/layer-cache-prune.sh
 
   # Leaves the newest Go, Cargo and pnpm cache of `dev` and deletes the
   # older ones, which no restore takes. A lockfile that moves leaves its

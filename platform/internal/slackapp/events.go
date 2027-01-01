@@ -24,16 +24,20 @@ const (
 // ErrNotForApp refuses what was signed and is not for this app.
 var ErrNotForApp = errorx.New(errorx.KindUnauthenticated, "the event is not for this app")
 
-// answerWithin bounds the database's part of an event. Past it the event is
-// not taken, and Slack sends it again.
+// answerWithin bounds the database's part of an event, and of an end Slack
+// said otherwise. Past it an event is not taken, and Slack sends it again.
 const answerWithin = time.Second
 
-// delivery is what Slack posts: an event in its envelope, or its question
-// whether the address is the app's.
-type delivery struct {
+// heading is what every body Slack posts says of itself: what it is, and
+// which app it is for.
+type heading struct {
 	Type      string `json:"type"`
 	Challenge string `json:"challenge"`
 	AppID     string `json:"api_app_id"`
+}
+
+// delivery is an event in its envelope.
+type delivery struct {
 	TeamID    string `json:"team_id"`
 	EventID   string `json:"event_id"`
 	EventTime int64  `json:"event_time"`
@@ -45,7 +49,9 @@ type delivery struct {
 		Enterprise bool `json:"is_enterprise_install"`
 	} `json:"authorizations"`
 	SharedOutside *bool `json:"is_ext_shared_channel"`
-	Event         Event `json:"event"`
+	// Event is read once its type is one garam knows: Slack gives a field of
+	// one name another form in another type.
+	Event json.RawMessage `json:"event"`
 }
 
 // Config is what a Service is made with.
@@ -73,6 +79,10 @@ func NewService(cfg Config) *Service {
 	return s
 }
 
+// Headed reports whether a request may be one of Slack's by what is known
+// before its body is read, as the package's Headed.
+func (s *Service) Headed(at, signature string, now time.Time) bool { return Headed(at, signature, now) }
+
 // Signed reports whether Slack signed body for the app, as App.Signed.
 func (s *Service) Signed(at, signature string, body []byte, now time.Time) bool {
 	return s.app.Signed(at, signature, body, now)
@@ -87,25 +97,29 @@ var counted = []string{"app_mention", "message", "app_uninstalled", "tokens_revo
 // the app's, which names no app, and ErrNotForApp for anything else that
 // does not name this one.
 func (s *Service) Take(ctx context.Context, body []byte) (challenge string, err error) {
-	var d delivery
-	if json.Unmarshal(body, &d) != nil {
+	var h heading
+	if json.Unmarshal(body, &h) != nil {
 		return "", ErrNotForApp
 	}
-	if d.Type == "url_verification" {
-		return d.Challenge, nil
+	if h.Type == "url_verification" {
+		return h.Challenge, nil
 	}
-	if d.AppID != s.app.ID {
+	if h.AppID != s.app.ID {
 		return "", ErrNotForApp
 	}
 	ctx, cancel := context.WithTimeout(orgchange.ByGaram(ctx), answerWithin)
 	defer cancel()
-	cameTo, err := s.take(ctx, d)
-	if err != nil {
-		return "", err
+	eventType, cameTo := "other", CameToNothing
+	var d delivery
+	var of struct {
+		Type string `json:"type"`
 	}
-	eventType := d.Event.Type
-	if !slices.Contains(counted, eventType) {
-		eventType = "other"
+	if h.Type == "event_callback" && json.Unmarshal(body, &d) == nil && d.EventID != "" &&
+		json.Unmarshal(d.Event, &of) == nil && slices.Contains(counted, of.Type) {
+		eventType = of.Type
+		if cameTo, err = s.take(ctx, eventType, d); err != nil {
+			return "", err
+		}
 	}
 	s.count(eventType, cameTo)
 	return "", nil
@@ -115,26 +129,37 @@ func (s *Service) Take(ctx context.Context, body []byte) (challenge string, err 
 // with the app's token that the app is not in any more. One made again since
 // stands.
 func (s *Service) Ended(ctx context.Context, w Workspace) error {
+	ctx, cancel := context.WithTimeout(ctx, answerWithin)
+	defer cancel()
 	_, err := s.store.End(orgchange.ByGaram(ctx), w.Team, "", func(now Workspace) bool {
 		return now.InstalledAt.Equal(w.InstalledAt)
 	})
 	return err
 }
 
-func (s *Service) take(ctx context.Context, d delivery) (string, error) {
-	if d.Type != "event_callback" || d.EventID == "" {
-		return CameToNothing, nil
-	}
+// take takes an event of a type garam knows. One whose fields have another
+// form than garam knows comes to nothing.
+func (s *Service) take(ctx context.Context, eventType string, d delivery) (string, error) {
 	at := time.Unix(d.EventTime, 0)
 	// An event of an earlier installation in the workspace says nothing of
 	// this one.
 	current := func(w Workspace) bool { return !at.Before(w.InstalledAt) }
-	switch d.Event.Type {
+	switch eventType {
 	case "app_uninstalled":
 		ended, err := s.store.End(ctx, d.TeamID, d.EventID, current)
 		return cameToIf(ended, CameToEnd), err
 	case "tokens_revoked":
-		tokens := d.Event.Tokens
+		var event struct {
+			// Tokens is whose were revoked: people's, and the app's own users'.
+			Tokens struct {
+				People []string `json:"oauth"`
+				Bots   []string `json:"bot"`
+			} `json:"tokens"`
+		}
+		if json.Unmarshal(d.Event, &event) != nil {
+			return CameToNothing, nil
+		}
+		tokens := event.Tokens
 		ended, err := s.store.End(ctx, d.TeamID, d.EventID, func(w Workspace) bool {
 			return current(w) && slices.Contains(tokens.Bots, w.BotUser)
 		})
@@ -153,7 +178,10 @@ func (s *Service) take(ctx context.Context, d delivery) (string, error) {
 // event is for, which is not read from where the message came from. Nothing
 // is kept of it: no channel is given to a bot yet.
 func (s *Service) takeMessage(ctx context.Context, d delivery) (string, error) {
-	e := d.Event
+	var e Event
+	if json.Unmarshal(d.Event, &e) != nil {
+		return CameToNothing, nil
+	}
 	e.SharedOutside = d.SharedOutside
 	for _, a := range d.Authorizations {
 		if a.TeamID == "" || a.Enterprise {

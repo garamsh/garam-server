@@ -143,16 +143,23 @@ func (q *Queries) ExportConnections(ctx context.Context, arg ExportConnectionsPa
 }
 
 const fail = `-- name: Fail :exec
-UPDATE org_exports SET state = 'failed', failures = $1 WHERE id = $2
+WITH ended AS (
+    UPDATE org_exports e SET state = 'failed', failures = $1 WHERE e.id = $2
+    RETURNING e.id, e.org_grn, e.asked_by
+)
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, company)
+SELECT ended.asked_by, ended.org_grn, 'company', $3::text, 'company', ended.id, 'export_failed' FROM ended
 `
 
 type FailParams struct {
 	Failures int32
 	ID       pgtype.UUID
+	Link     string
 }
 
+// Fail ends an export that failed for good, and tells who asked for it.
 func (q *Queries) Fail(ctx context.Context, arg FailParams) error {
-	_, err := q.db.Exec(ctx, fail, arg.Failures, arg.ID)
+	_, err := q.db.Exec(ctx, fail, arg.Failures, arg.ID, arg.Link)
 	return err
 }
 
@@ -187,6 +194,67 @@ func (q *Queries) File(ctx context.Context, arg FileParams) (FileRow, error) {
 	return i, err
 }
 
+const forsaken = `-- name: Forsaken :one
+SELECT id, org_grn, failures FROM org_exports
+WHERE state = 'preparing' AND (held_until IS NULL OR held_until <= clock_timestamp())
+    AND asked_at <= clock_timestamp() - make_interval(secs => $1::float8)
+ORDER BY asked_at LIMIT 1
+FOR NO KEY UPDATE SKIP LOCKED
+`
+
+type ForsakenRow struct {
+	ID       pgtype.UUID
+	OrgGrn   string
+	Failures int32
+}
+
+// Forsaken is an export that nobody makes any more.
+func (q *Queries) Forsaken(ctx context.Context, giveUpSeconds float64) (ForsakenRow, error) {
+	row := q.db.QueryRow(ctx, forsaken, giveUpSeconds)
+	var i ForsakenRow
+	err := row.Scan(&i.ID, &i.OrgGrn, &i.Failures)
+	return i, err
+}
+
+const get = `-- name: Get :one
+SELECT id, asked_by, state, asked_at, started_at, ready_at, ended_at, size, passed
+FROM org_exports WHERE org_grn = $1 AND id = $2
+`
+
+type GetParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type GetRow struct {
+	ID        pgtype.UUID
+	AskedBy   string
+	State     string
+	AskedAt   pgtype.Timestamptz
+	StartedAt pgtype.Timestamptz
+	ReadyAt   pgtype.Timestamptz
+	EndedAt   pgtype.Timestamptz
+	Size      pgtype.Int8
+	Passed    int32
+}
+
+func (q *Queries) Get(ctx context.Context, arg GetParams) (GetRow, error) {
+	row := q.db.QueryRow(ctx, get, arg.OrgGrn, arg.ID)
+	var i GetRow
+	err := row.Scan(
+		&i.ID,
+		&i.AskedBy,
+		&i.State,
+		&i.AskedAt,
+		&i.StartedAt,
+		&i.ReadyAt,
+		&i.EndedAt,
+		&i.Size,
+		&i.Passed,
+	)
+	return i, err
+}
+
 const held = `-- name: Held :one
 SELECT EXISTS (SELECT 1 FROM org_exports WHERE id = $1 AND holder = $2::uuid)
 `
@@ -201,6 +269,17 @@ func (q *Queries) Held(ctx context.Context, arg HeldParams) (bool, error) {
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const heldBytes = `-- name: HeldBytes :one
+SELECT coalesce(sum(coalesce(size, weight)), 0)::bigint FROM org_exports WHERE state IN ('preparing', 'ready')
+`
+
+func (q *Queries) HeldBytes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, heldBytes)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const holdOwner = `-- name: HoldOwner :one
@@ -221,6 +300,25 @@ func (q *Queries) HoldOwner(ctx context.Context, arg HoldOwnerParams) (string, e
 	var role string
 	err := row.Scan(&role)
 	return role, err
+}
+
+const holdReady = `-- name: HoldReady :one
+SELECT id FROM org_exports WHERE org_grn = $1 AND id = $2 AND asked_by = $3 AND state = 'ready' FOR SHARE
+`
+
+type HoldReadyParams struct {
+	OrgGrn  string
+	ID      pgtype.UUID
+	AskedBy string
+}
+
+// HoldReady answers a row where the file is ready and is by's, and has
+// whoever ends it wait until the transaction does.
+func (q *Queries) HoldReady(ctx context.Context, arg HoldReadyParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, holdReady, arg.OrgGrn, arg.ID, arg.AskedBy)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insert = `-- name: Insert :one
@@ -247,50 +345,50 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) (pgtype.Timestam
 	return asked_at, err
 }
 
-const lapse = `-- name: Lapse :execrows
-UPDATE org_exports SET state = CASE state WHEN 'ready' THEN 'deleted' ELSE 'failed' END
+const lapse = `-- name: Lapse :exec
+UPDATE org_exports SET state = 'deleted'
 WHERE state = 'ready' AND ready_at <= clock_timestamp() - make_interval(secs => $1::float8)
-   OR state = 'preparing' AND (held_until IS NULL OR held_until <= clock_timestamp())
-      AND asked_at <= clock_timestamp() - make_interval(secs => $2::float8)
 `
 
-type LapseParams struct {
-	KeepSeconds   float64
-	GiveUpSeconds float64
-}
-
-func (q *Queries) Lapse(ctx context.Context, arg LapseParams) (int64, error) {
-	result, err := q.db.Exec(ctx, lapse, arg.KeepSeconds, arg.GiveUpSeconds)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) Lapse(ctx context.Context, keepSeconds float64) error {
+	_, err := q.db.Exec(ctx, lapse, keepSeconds)
+	return err
 }
 
 const list = `-- name: List :many
-SELECT id, asked_by, state, asked_at, ready_at, ended_at, size, passed
-FROM org_exports WHERE org_grn = $1
-ORDER BY asked_at DESC, id DESC LIMIT $2
+SELECT id, asked_by, state, asked_at, started_at, ready_at, ended_at, size, passed
+FROM org_exports
+WHERE org_grn = $1 AND ($2::timestamptz IS NULL
+    OR (asked_at, id) < ($2::timestamptz, $3::uuid))
+ORDER BY asked_at DESC, id DESC LIMIT $4::int
 `
 
 type ListParams struct {
-	OrgGrn string
-	Most   int32
+	OrgGrn   string
+	BeforeAt pgtype.Timestamptz
+	BeforeID pgtype.UUID
+	Most     pgtype.Int4
 }
 
 type ListRow struct {
-	ID      pgtype.UUID
-	AskedBy string
-	State   string
-	AskedAt pgtype.Timestamptz
-	ReadyAt pgtype.Timestamptz
-	EndedAt pgtype.Timestamptz
-	Size    pgtype.Int8
-	Passed  int32
+	ID        pgtype.UUID
+	AskedBy   string
+	State     string
+	AskedAt   pgtype.Timestamptz
+	StartedAt pgtype.Timestamptz
+	ReadyAt   pgtype.Timestamptz
+	EndedAt   pgtype.Timestamptz
+	Size      pgtype.Int8
+	Passed    int32
 }
 
 func (q *Queries) List(ctx context.Context, arg ListParams) ([]ListRow, error) {
-	rows, err := q.db.Query(ctx, list, arg.OrgGrn, arg.Most)
+	rows, err := q.db.Query(ctx, list,
+		arg.OrgGrn,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -303,6 +401,7 @@ func (q *Queries) List(ctx context.Context, arg ListParams) ([]ListRow, error) {
 			&i.AskedBy,
 			&i.State,
 			&i.AskedAt,
+			&i.StartedAt,
 			&i.ReadyAt,
 			&i.EndedAt,
 			&i.Size,
@@ -319,23 +418,33 @@ func (q *Queries) List(ctx context.Context, arg ListParams) ([]ListRow, error) {
 }
 
 const listPassed = `-- name: ListPassed :many
-SELECT p.kind, p.item_id FROM org_export_passed p JOIN org_exports e ON e.id = p.export_id
-WHERE e.org_grn = $1 AND e.id = $2
-ORDER BY p.kind, p.item_id
+SELECT p.kind, p.item_id, coalesce(p.on_grn, '')::text AS on_grn FROM org_export_passed p JOIN org_exports e ON e.id = p.export_id
+WHERE e.org_grn = $1 AND e.id = $2 AND (p.kind, p.item_id) > ($3::text, $4::text)
+ORDER BY p.kind, p.item_id LIMIT $5::int
 `
 
 type ListPassedParams struct {
-	OrgGrn   string
-	ExportID pgtype.UUID
+	OrgGrn    string
+	ExportID  pgtype.UUID
+	AfterKind string
+	AfterID   string
+	Most      pgtype.Int4
 }
 
 type ListPassedRow struct {
 	Kind   string
 	ItemID string
+	OnGrn  string
 }
 
 func (q *Queries) ListPassed(ctx context.Context, arg ListPassedParams) ([]ListPassedRow, error) {
-	rows, err := q.db.Query(ctx, listPassed, arg.OrgGrn, arg.ExportID)
+	rows, err := q.db.Query(ctx, listPassed,
+		arg.OrgGrn,
+		arg.ExportID,
+		arg.AfterKind,
+		arg.AfterID,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +452,7 @@ func (q *Queries) ListPassed(ctx context.Context, arg ListPassedParams) ([]ListP
 	var items []ListPassedRow
 	for rows.Next() {
 		var i ListPassedRow
-		if err := rows.Scan(&i.Kind, &i.ItemID); err != nil {
+		if err := rows.Scan(&i.Kind, &i.ItemID, &i.OnGrn); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -468,8 +577,8 @@ func (q *Queries) ObjectsDeleted(ctx context.Context, objectIds []pgtype.UUID) e
 }
 
 const pass = `-- name: Pass :exec
-INSERT INTO org_export_passed (export_id, kind, item_id)
-SELECT $1::uuid, unnest($2::text[]), unnest($3::text[])
+INSERT INTO org_export_passed (export_id, kind, item_id, on_grn)
+SELECT $1::uuid, unnest($2::text[]), unnest($3::text[]), nullif(unnest($4::text[]), '')
 ON CONFLICT DO NOTHING
 `
 
@@ -477,10 +586,16 @@ type PassParams struct {
 	ExportID pgtype.UUID
 	Kinds    []string
 	ItemIds  []string
+	OnGrns   []string
 }
 
 func (q *Queries) Pass(ctx context.Context, arg PassParams) error {
-	_, err := q.db.Exec(ctx, pass, arg.ExportID, arg.Kinds, arg.ItemIds)
+	_, err := q.db.Exec(ctx, pass,
+		arg.ExportID,
+		arg.Kinds,
+		arg.ItemIds,
+		arg.OnGrns,
+	)
 	return err
 }
 
@@ -517,6 +632,37 @@ func (q *Queries) PiecesStored(ctx context.Context, exportID pgtype.UUID) error 
 	return err
 }
 
+const queue = `-- name: Queue :exec
+SELECT pg_advisory_xact_lock(hashtextextended('org_exports', 0))
+`
+
+// Queue has one export asked for at a time in the deployment, so that
+// each sees the room the ones before it took.
+func (q *Queries) Queue(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, queue)
+	return err
+}
+
+const readable = `-- name: Readable :one
+SELECT EXISTS (
+    SELECT 1 FROM org_exports e JOIN org_members m ON m.org_grn = e.org_grn AND m.user_grn = e.asked_by
+    WHERE e.org_grn = $1 AND e.id = $2 AND e.state = 'ready' AND e.try = $3 AND e.file_key IS NOT NULL
+        AND m.role = 'owner' AND m.suspended_at IS NULL)
+`
+
+type ReadableParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+	Try    int32
+}
+
+func (q *Queries) Readable(ctx context.Context, arg ReadableParams) (bool, error) {
+	row := q.db.QueryRow(ctx, readable, arg.OrgGrn, arg.ID, arg.Try)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const ready = `-- name: Ready :exec
 UPDATE org_exports SET state = 'ready', ready_at = clock_timestamp(), size = $1::bigint, passed = $2,
     holder = NULL, held_until = NULL
@@ -531,6 +677,22 @@ type ReadyParams struct {
 
 func (q *Queries) Ready(ctx context.Context, arg ReadyParams) error {
 	_, err := q.db.Exec(ctx, ready, arg.Size, arg.Passed, arg.ID)
+	return err
+}
+
+const recordDownload = `-- name: RecordDownload :exec
+INSERT INTO org_changes (org_grn, operation, kind, item) VALUES ($1, 'downloadOrgExport', 'organization', $2::uuid::text)
+`
+
+type RecordDownloadParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// RecordDownload writes the line of the log. Who and in which request
+// are the connection's (orgchange).
+func (q *Queries) RecordDownload(ctx context.Context, arg RecordDownloadParams) error {
+	_, err := q.db.Exec(ctx, recordDownload, arg.OrgGrn, arg.ID)
 	return err
 }
 
@@ -574,8 +736,39 @@ func (q *Queries) Renew(ctx context.Context, arg RenewParams) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const room = `-- name: Room :one
+SELECT EXISTS (SELECT 1 FROM org_exports p WHERE p.org_grn = $1 AND p.state = 'preparing') AS preparing,
+    coalesce((SELECT extract(epoch FROM b.asked_at - clock_timestamp()) + $2::float8
+        FROM org_exports b WHERE b.org_grn = $1
+        ORDER BY b.asked_at DESC, b.id DESC OFFSET $3::int - 1 LIMIT 1), 0)::float8 AS full_for_seconds,
+    (SELECT coalesce(sum(coalesce(h.size, h.weight)), 0) FROM org_exports h WHERE h.state IN ('preparing', 'ready'))::bigint AS held
+`
+
+type RoomParams struct {
+	OrgGrn       string
+	WhileSeconds float64
+	Most         int32
+}
+
+type RoomRow struct {
+	Preparing      bool
+	FullForSeconds float64
+	Held           int64
+}
+
+// Room is what an organization and the deployment have before another is
+// asked for: whether one is being prepared, for how long as many as may
+// be begun in a while have been, and what all of them hold. One that is
+// being prepared holds what its organization kept.
+func (q *Queries) Room(ctx context.Context, arg RoomParams) (RoomRow, error) {
+	row := q.db.QueryRow(ctx, room, arg.OrgGrn, arg.WhileSeconds, arg.Most)
+	var i RoomRow
+	err := row.Scan(&i.Preparing, &i.FullForSeconds, &i.Held)
+	return i, err
+}
+
 const take = `-- name: Take :one
-UPDATE org_exports SET try = try + 1, failures = $1, passed = 0, holder = $2::uuid,
+UPDATE org_exports SET try = try + 1, started_at = coalesce(started_at, clock_timestamp()), failures = $1, passed = 0, holder = $2::uuid,
     held_until = clock_timestamp() + make_interval(secs => $3::float8),
     file_key = $4::bytea, key_version = $5::int
 WHERE id = $6
@@ -603,4 +796,30 @@ func (q *Queries) Take(ctx context.Context, arg TakeParams) (int32, error) {
 	var try int32
 	err := row.Scan(&try)
 	return try, err
+}
+
+const tellCompany = `-- name: TellCompany :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, company)
+SELECT m.user_grn, m.org_grn, 'company', $1::text, 'company', $2::uuid, $3::text
+FROM org_members m
+WHERE m.org_grn = $4 AND m.role IN ('owner', 'admin') AND m.suspended_at IS NULL
+`
+
+type TellCompanyParams struct {
+	Link     string
+	ExportID pgtype.UUID
+	Company  string
+	OrgGrn   string
+}
+
+// TellCompany writes a row of the Inbox for every owner and
+// administrator who is not suspended, who did it among them.
+func (q *Queries) TellCompany(ctx context.Context, arg TellCompanyParams) error {
+	_, err := q.db.Exec(ctx, tellCompany,
+		arg.Link,
+		arg.ExportID,
+		arg.Company,
+		arg.OrgGrn,
+	)
+	return err
 }

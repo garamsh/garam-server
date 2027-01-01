@@ -166,6 +166,8 @@ func (m *memConnections) ReleaseToolRead(context.Context, grn.GRN, string, time.
 	return nil
 }
 
+func (m *memConnections) EndInstallation(context.Context, connection.Record) error { return nil }
+
 func (m *memConnections) WhileUnbound(ctx context.Context, _ string, do func(ctx context.Context) error) error {
 	return do(ctx)
 }

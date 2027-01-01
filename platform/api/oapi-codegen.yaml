@@ -14,7 +14,6 @@ output-options:
     - answerConnectionCall
     - askForEmailDomain
     - callBotConnectionTool
-    - cancelOrgExport
     - changeStaffAccess
     - confirmEmailAddress
     - confirmTask
@@ -24,8 +23,6 @@ output-options:
     - deleteBotEmail
     - deleteBotEmailThread
     - deleteBotWait
-    - deleteOrgExport
-    - downloadOrgExport
     - endStaffAccess
     - forwardEmailAddress
     - getBotAnswerer
@@ -55,12 +52,9 @@ output-options:
     - listBotWaits
     - listEmailAddresses
     - listKeptSecrets
-    - listOrgExportPassed
-    - listOrgExports
     - listOrgServices
     - listSlackChannels
     - listStaffGrants
-    - prepareOrgExport
     - previewLinks
     - previewMyLinks
     - readConnectionCall

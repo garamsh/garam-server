@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -287,6 +288,30 @@ func (s *Service) Keep(ctx context.Context, e Exchanged) (Record, error) {
 		return Record{}, err
 	}
 	return r, nil
+}
+
+// Stands asks Slack whether the token of kept is good still, and ends kept
+// where it is not. The app may have been removed, or the token revoked with
+// another connection's, between the exchange and the keeping of it, and the
+// event that says so came before there was a connection to end. It asks no
+// other provider. Where Slack does not answer, kept stands.
+func (s *Service) Stands(ctx context.Context, e Exchanged, kept Record) error {
+	if e.provider.SlackApp == nil {
+		return nil
+	}
+	ended, err := s.oauth.slackTokenEnded(ctx, e.provider, e.tokens.AccessToken)
+	if err != nil {
+		s.logger.WarnContext(ctx, "a new Slack connection was not asked about", slog.String("org", kept.Org.String()),
+			slog.String("connection", kept.Name), slog.String("error", err.Error()))
+		return nil
+	}
+	if !ended {
+		return nil
+	}
+	if err := s.store.EndInstallation(orgchange.ByGaram(context.WithoutCancel(ctx)), kept); err != nil {
+		return err
+	}
+	return ErrProviderRefused
 }
 
 // giveBack asks p to revoke the tokens of a connection refused because

@@ -40,8 +40,17 @@ LEFT JOIN org_members m ON m.org_grn = w.org_grn AND m.user_grn = p.user_grn AND
 WHERE w.team_id = @team_id;
 
 -- name: GetLink :one
-SELECT p.slack_user, p.linked_at FROM slack_people p
+SELECT p.slack_user, p.linked_at, p.name, p.named_at FROM slack_people p
 WHERE p.org_grn = @org_grn AND p.user_grn = @user_grn;
+
+-- name: KeepName :exec
+UPDATE slack_people SET name = @name::text, named_at = @at WHERE team_id = @team_id AND slack_user = @slack_user;
+
+-- name: ForgetNames :exec
+-- One somebody holds is left to the next.
+UPDATE slack_people p SET name = NULL, named_at = NULL
+FROM (SELECT was.team_id, was.slack_user FROM slack_people was WHERE was.named_at < @before FOR UPDATE SKIP LOCKED) old
+WHERE p.team_id = old.team_id AND p.slack_user = old.slack_user;
 
 -- name: GetLastTry :one
 SELECT id, started_at, ended FROM slack_link_tries

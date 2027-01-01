@@ -219,6 +219,9 @@ type Store interface {
 	// WhileUnbound runs do where no connection is of the Slack workspace,
 	// and lets none be bound to it until do has ended.
 	WhileUnbound(ctx context.Context, workspace string, do func(ctx context.Context) error) error
+	// EndInstallation ends r, of a Slack workspace, as garam's own act,
+	// where r is the last installation there.
+	EndInstallation(ctx context.Context, r Record) error
 	// SetAllowList replaces the connection's allow list, records who
 	// did, and answers the connection; ErrNotFound where there is none
 	// and ErrAllowList where a bot is not the organization's.

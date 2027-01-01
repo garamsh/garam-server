@@ -36,7 +36,17 @@ func (s *Store) LinkOf(ctx context.Context, org, user grn.GRN) (slackapp.Link, b
 	if err != nil {
 		return slackapp.Link{}, false, pgxerr.Classify(err, "read a slack link", nil, nil)
 	}
-	return slackapp.Link{SlackUser: row.SlackUser, At: row.LinkedAt.Time}, true, nil
+	return slackapp.Link{SlackUser: row.SlackUser, At: row.LinkedAt.Time, Name: row.Name.String, NamedAt: row.NamedAt.Time}, true, nil
+}
+
+// KeepName implements slackapp.LinkStore.
+func (s *Store) KeepName(ctx context.Context, w slackapp.Workspace, slackUser, name string, at time.Time) error {
+	q := db.New(s.pool)
+	err := q.KeepName(ctx, db.KeepNameParams{TeamID: w.Team, SlackUser: slackUser, Name: name, At: stamp(at)})
+	if err == nil {
+		err = q.ForgetNames(ctx, stamp(at.Add(-slackapp.NameKept)))
+	}
+	return pgxerr.Classify(err, "keep a slack name", nil, nil)
 }
 
 // LastTry implements slackapp.LinkStore.

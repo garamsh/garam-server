@@ -58,6 +58,9 @@ const (
 	LinkTTL = 10 * time.Minute
 	// TryKept is how long after its start a try is told of.
 	TryKept = time.Hour
+	// NameKept is how long a name Slack answered is taken for what it
+	// answers now (ADR-0478 decision 15).
+	NameKept = time.Minute
 )
 
 // Link is a member's own account in their organization's workspace.
@@ -65,6 +68,10 @@ type Link struct {
 	// SlackUser is Slack's ID of it, which leaves garam nowhere.
 	SlackUser string
 	At        time.Time
+	// Name is what Slack named it at NamedAt, which is zero where it is kept
+	// no more.
+	Name    string
+	NamedAt time.Time
 }
 
 // Try is one start of a link by a member.
@@ -95,6 +102,9 @@ type LinkStore interface {
 	WorkspaceOf(ctx context.Context, org grn.GRN) (Workspace, error)
 	// LinkOf answers the member's link, or false where they have none.
 	LinkOf(ctx context.Context, org, user grn.GRN) (Link, bool, error)
+	// KeepName keeps what Slack named an account at, and forgets the names
+	// kept for longer than NameKept.
+	KeepName(ctx context.Context, w Workspace, slackUser, name string, at time.Time) error
 	// LastTry answers the member's last try begun after since.
 	LastTry(ctx context.Context, org, user grn.GRN, since time.Time) (Try, bool, error)
 	// Begin keeps a try in place of the member's last one, whose return
@@ -194,19 +204,28 @@ func (l *Links) Mine(ctx context.Context, org, user grn.GRN) (Mine, error) {
 	if err != nil || !linked {
 		return out, err
 	}
-	out.Linked = &Linked{Name: l.name(ctx, w, link.SlackUser), At: link.At}
+	out.Linked = &Linked{Name: l.name(ctx, w, link), At: link.At}
 	return out, nil
 }
 
 // name is how Slack names a person of w now, and empty where it does not
 // say.
-func (l *Links) name(ctx context.Context, w Workspace, slackUser string) string {
+func (l *Links) name(ctx context.Context, w Workspace, of Link) string {
+	now := l.now()
+	if now.Before(of.NamedAt.Add(NameKept)) {
+		return of.Name
+	}
 	token, err := l.token(ctx, w)
+	var name string
 	if err == nil {
-		var name string
-		if name, err = l.signIn.nameOf(ctx, token, slackUser); err == nil {
-			return name
+		name, err = l.signIn.nameOf(ctx, token, of.SlackUser)
+	}
+	if err == nil {
+		if err = l.store.KeepName(ctx, w, of.SlackUser, name, now); err != nil {
+			l.logger.WarnContext(ctx, "the name of a linked Slack account was not kept",
+				slog.String("org", w.Org.String()), slog.String("error", err.Error()))
 		}
+		return name
 	}
 	if errors.Is(err, errAppEnded) {
 		err = l.ended(context.WithoutCancel(ctx), w)

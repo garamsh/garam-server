@@ -153,22 +153,27 @@ func TestRecordedOperations_DecidesEveryWriteOfAnOrganization(t *testing.T) {
 		Paths map[string]map[string]yaml.Node `yaml:"paths"`
 	}
 	require.NoError(t, yaml.Unmarshal(garamapi.OpenAPI, &doc))
-	written := map[string]string{}
+	written, read := map[string]string{}, map[string]string{}
 	for path, methods := range doc.Paths {
 		for method, node := range methods {
+			into := written
 			switch strings.ToUpper(method) {
+			case http.MethodGet:
+				into = read
 			case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
-				var op struct {
-					OperationID string `yaml:"operationId"`
-				}
-				require.NoError(t, node.Decode(&op))
-				written[strings.ToUpper(method)+" "+path] = op.OperationID
+			default:
+				continue
 			}
+			var op struct {
+				OperationID string `yaml:"operationId"`
+			}
+			require.NoError(t, node.Decode(&op))
+			into[strings.ToUpper(method)+" "+path] = op.OperationID
 		}
 	}
 	recorded := api.RecordedOperations()
 	for pattern, id := range recorded {
-		assert.Equal(t, written[pattern], id, "%s is not the contract's", pattern)
+		assert.Equal(t, written[pattern]+read[pattern], id, "%s is not the contract's", pattern)
 	}
 	unbuilt := unbuiltOperations(t)
 	for pattern, id := range written {

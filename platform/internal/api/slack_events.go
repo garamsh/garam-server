@@ -20,18 +20,25 @@ const maxSlackEvent = 1 << 20
 
 // SlackEventTaker takes a body Slack signed; a *slackapp.Service is one.
 type SlackEventTaker interface {
+	Headed(at, signature string, now time.Time) bool
 	Signed(at, signature string, body []byte, now time.Time) bool
 	Take(ctx context.Context, body []byte) (challenge string, err error)
 }
 
 // SlackEvents answers Slack's events. What Slack did not sign, now and for
-// this app, is a 401 that does not say what was wrong with it. What was
+// this app, is a 401 that does not say what was wrong with it, and a body is
+// read only of a request whose headers may be Slack's. What was
 // taken, and what garam has no use for, is a 200. What could not be kept in
 // time is a 503, and Slack sends it again.
 func SlackEvents(events SlackEventTaker) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		at, signature, now := r.Header.Get("X-Slack-Request-Timestamp"), r.Header.Get("X-Slack-Signature"), time.Now()
+		if !events.Headed(at, signature, now) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxSlackEvent))
-		if err != nil || !events.Signed(r.Header.Get("X-Slack-Request-Timestamp"), r.Header.Get("X-Slack-Signature"), body, time.Now()) {
+		if err != nil || !events.Signed(at, signature, body, now) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}

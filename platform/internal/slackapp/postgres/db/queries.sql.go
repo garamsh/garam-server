@@ -108,6 +108,18 @@ func (q *Queries) ForgetEvents(ctx context.Context) error {
 	return err
 }
 
+const forgetNames = `-- name: ForgetNames :exec
+UPDATE slack_people p SET name = NULL, named_at = NULL
+FROM (SELECT was.team_id, was.slack_user FROM slack_people was WHERE was.named_at < $1 FOR UPDATE SKIP LOCKED) old
+WHERE p.team_id = old.team_id AND p.slack_user = old.slack_user
+`
+
+// One somebody holds is left to the next.
+func (q *Queries) ForgetNames(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, forgetNames, before)
+	return err
+}
+
 const forgetTries = `-- name: ForgetTries :exec
 DELETE FROM slack_link_tries WHERE started_at < $1
 `
@@ -142,7 +154,7 @@ func (q *Queries) GetLastTry(ctx context.Context, arg GetLastTryParams) (GetLast
 }
 
 const getLink = `-- name: GetLink :one
-SELECT p.slack_user, p.linked_at FROM slack_people p
+SELECT p.slack_user, p.linked_at, p.name, p.named_at FROM slack_people p
 WHERE p.org_grn = $1 AND p.user_grn = $2
 `
 
@@ -154,12 +166,19 @@ type GetLinkParams struct {
 type GetLinkRow struct {
 	SlackUser string
 	LinkedAt  pgtype.Timestamptz
+	Name      pgtype.Text
+	NamedAt   pgtype.Timestamptz
 }
 
 func (q *Queries) GetLink(ctx context.Context, arg GetLinkParams) (GetLinkRow, error) {
 	row := q.db.QueryRow(ctx, getLink, arg.OrgGrn, arg.UserGrn)
 	var i GetLinkRow
-	err := row.Scan(&i.SlackUser, &i.LinkedAt)
+	err := row.Scan(
+		&i.SlackUser,
+		&i.LinkedAt,
+		&i.Name,
+		&i.NamedAt,
+	)
 	return i, err
 }
 
@@ -284,6 +303,27 @@ func (q *Queries) HoldWorkspace(ctx context.Context, arg HoldWorkspaceParams) (p
 	var installed_at pgtype.Timestamptz
 	err := row.Scan(&installed_at)
 	return installed_at, err
+}
+
+const keepName = `-- name: KeepName :exec
+UPDATE slack_people SET name = $1::text, named_at = $2 WHERE team_id = $3 AND slack_user = $4
+`
+
+type KeepNameParams struct {
+	Name      string
+	At        pgtype.Timestamptz
+	TeamID    string
+	SlackUser string
+}
+
+func (q *Queries) KeepName(ctx context.Context, arg KeepNameParams) error {
+	_, err := q.db.Exec(ctx, keepName,
+		arg.Name,
+		arg.At,
+		arg.TeamID,
+		arg.SlackUser,
+	)
+	return err
 }
 
 const linkPerson = `-- name: LinkPerson :execrows

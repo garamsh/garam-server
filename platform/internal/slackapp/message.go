@@ -6,8 +6,8 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Event is what Slack says happened, by the fields garam reads. A field it
-// leaves out is empty.
+// Event is a message as Slack tells of it, by the fields garam reads. A
+// field it leaves out is empty.
 type Event struct {
 	Type    string `json:"type"`
 	Subtype string `json:"subtype"`
@@ -27,12 +27,6 @@ type Event struct {
 	// left in the place of one.
 	DeletedTS string `json:"deleted_ts"`
 	Message   *Event `json:"message"`
-	// Tokens is whose tokens were revoked: people's, and the app's own
-	// users'.
-	Tokens struct {
-		People []string `json:"oauth"`
-		Bots   []string `json:"bot"`
-	} `json:"tokens"`
 	// SharedOutside is whether the channel is shared with another company,
 	// nil where Slack does not say. The event's envelope carries it.
 	SharedOutside *bool `json:"-"`

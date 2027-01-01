@@ -18,6 +18,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/slackapp"
 	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -202,6 +203,15 @@ func bind(ctx context.Context, tx pgx.Tx, r connection.Record) error {
 		return connection.ErrOtherWorkspace
 	}
 	return connection.ErrSlackConnected
+}
+
+// EndInstallation implements connection.Store.
+func (s *Store) EndInstallation(ctx context.Context, r connection.Record) error {
+	_, err := slackpg.New(s.pool, EndByItself).End(ctx, r.Workspace.ID, "", func(w slackapp.Workspace) bool {
+		// The database keeps a time in microseconds.
+		return w.Org == r.Org && w.InstalledAt.Sub(r.ConnectedAt).Abs() < time.Microsecond
+	})
+	return err
 }
 
 // WhileUnbound implements connection.Store.
