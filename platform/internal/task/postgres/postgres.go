@@ -50,6 +50,7 @@ func uid(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} 
 
 // onTask is one transaction on one task.
 type onTask struct {
+	tx  pgx.Tx
 	q   *db.Queries
 	key taskKey
 }
@@ -59,7 +60,7 @@ func (t onTask) id() pgtype.UUID { return uid(t.key.task) }
 
 func (s *Store) within(ctx context.Context, org grn.GRN, id uuid.UUID, what string, fn func(onTask) error) error {
 	return s.keys.WithPages(ctx, what, func(tx pgx.Tx, keys seal.PageKeys) error {
-		return fn(onTask{q: db.New(tx), key: taskKey{keys: keys, owner: seal.Owner{GRN: org.String()}, org: org, task: id}})
+		return fn(onTask{tx: tx, q: db.New(tx), key: taskKey{keys: keys, owner: seal.Owner{GRN: org.String()}, org: org, task: id}})
 	})
 }
 
@@ -772,7 +773,7 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 		if err != nil {
 			return err
 		}
-		if err := t.underRun(ctx, by); err != nil {
+		if err := t.underRun(ctx, by, cur.People); err != nil {
 			return err
 		}
 		c, err := fn(t, cur)
@@ -790,7 +791,7 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 		return err
 	})
 	if err != nil {
-		return task.State{}, err
+		return task.State{}, s.askedReaders(ctx, org, by, id, err)
 	}
 	return out, nil
 }

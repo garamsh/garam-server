@@ -5540,6 +5540,50 @@ func (q *Queries) Subtree(ctx context.Context, arg SubtreeParams) ([]SubtreeRow,
 	return items, nil
 }
 
+const taskErrandChanges = `-- name: TaskErrandChanges :many
+SELECT c.version, c.by_grn, c.errand_id::uuid AS errand_id
+FROM cowork_changes c
+WHERE c.node_id = $1 AND NOT c.marker AND c.version > $2 AND c.version <= $3
+  AND c.errand_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM cowork_errands e WHERE e.bot_grn = c.by_grn AND e.id = c.errand_id)
+GROUP BY c.version, c.by_grn, c.errand_id
+ORDER BY c.version, max(c.seq)
+`
+
+type TaskErrandChangesParams struct {
+	NodeID       pgtype.UUID
+	AfterVersion int32
+	Through      int32
+}
+
+type TaskErrandChangesRow struct {
+	Version  int32
+	ByGrn    string
+	ErrandID pgtype.UUID
+}
+
+// The changes of a page made on an errand that is no page's, which the
+// base signs, by the version each change made.
+func (q *Queries) TaskErrandChanges(ctx context.Context, arg TaskErrandChangesParams) ([]TaskErrandChangesRow, error) {
+	rows, err := q.db.Query(ctx, taskErrandChanges, arg.NodeID, arg.AfterVersion, arg.Through)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskErrandChangesRow
+	for rows.Next() {
+		var i TaskErrandChangesRow
+		if err := rows.Scan(&i.Version, &i.ByGrn, &i.ErrandID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const trashedAtMoment = `-- name: TrashedAtMoment :one
 SELECT coalesce((SELECT v.kind = 'trash' FROM cowork_node_versions v
                  WHERE v.node_id = $1 AND v.kind IN ('trash', 'restore') AND v.at <= $2

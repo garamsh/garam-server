@@ -178,7 +178,13 @@ func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *que
 		return fn(q)
 	})
 	if s.under != nil && errors.Is(err, document.ErrErrandReaders) {
-		if asked := s.askReaders(ctx, org, past); asked != nil {
+		ask := s.askReaders
+		if s.under.Task != nil {
+			ask = func(ctx context.Context, _ grn.GRN, past []document.ErrandPage) error {
+				return s.under.Task.Ask(ctx, past)
+			}
+		}
+		if asked := ask(ctx, org, past); asked != nil {
 			return asked
 		}
 	}
