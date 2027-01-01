@@ -73,6 +73,9 @@ func (c *Calls) Make(ctx context.Context, r Request) (Call, error) {
 		if !errors.Is(err, ErrJudgedStale) || judged == judgements {
 			return out, err
 		}
+		if run, err = c.store.Run(ctx, r.Org, r.Bot, r.Run); err != nil {
+			return Call{}, err
+		}
 	}
 }
 
@@ -84,14 +87,18 @@ const judgements = 3
 func (c *Calls) judged(ctx context.Context, run CallRun, owner grn.GRN, r Request) (Call, error) {
 	d, err := c.conns.decide(ctx, c.rules, c.store, asked{
 		Org: r.Org, Bot: r.Bot, Owner: owner, Connection: r.Connection, Tool: r.Tool, Arguments: r.Arguments,
+		ForPerson: run.ForPerson,
 	})
+	if errors.Is(err, ErrBlocked) || errors.Is(err, ErrPersonOnly) {
+		return Call{}, c.refused(ctx, run, r, err)
+	}
 	if err != nil {
 		return Call{}, err
 	}
 	call := Call{
 		ID: uuid.New(), Org: r.Org, Bot: r.Bot, Connection: r.Connection, Provider: d.Record.Provider,
 		Number: d.Record.Number, Tool: r.Tool, Run: run.ID, Turn: run.Turn, Request: r.ID, Askers: run.Askers,
-		Revision: 1,
+		Revision: 1, ForPerson: run.ForPerson,
 	}
 	if d.Tool.Reads {
 		return c.read(ctx, call, r.Arguments)
@@ -166,6 +173,43 @@ func (c *Calls) read(ctx context.Context, call Call, arguments json.RawMessage) 
 		return Call{}, err
 	}
 	return c.answer(ctx, call), nil
+}
+
+// refusals names the space of the ids of refused calls.
+var refusals = uuid.MustParse("6f1c7a52-9d0e-4b8a-a3f4-2c5d8e917b46")
+
+// refused records a call that a rule or the want of a person refuses,
+// and answers the refusal. It counts among the bot's calls a minute,
+// past which nothing is recorded. The same request sent again has one
+// record.
+func (c *Calls) refused(ctx context.Context, run CallRun, r Request, refusal error) error {
+	if err := c.conns.countCall(r.Org, r.Connection, r.Bot); err != nil {
+		return err
+	}
+	kept, cancel := context.WithTimeout(context.WithoutCancel(ctx), keepWithin)
+	defer cancel()
+	// Whether the tool reads is taken from the list as held: a refused
+	// call reaches no service.
+	list, err := c.conns.store.ToolList(kept, r.Org, r.Connection)
+	if err != nil {
+		return err
+	}
+	tool, _ := toolNamed(list.Tools, r.Tool)
+	reason := ReasonBlocked
+	if errors.Is(refusal, ErrPersonOnly) {
+		reason = ReasonPersonOnly
+	}
+	call := Call{
+		ID:  uuid.NewSHA1(refusals, []byte(r.Bot.String()+" "+r.ID.String())),
+		Org: r.Org, Bot: r.Bot, Connection: r.Connection, Tool: r.Tool, Run: run.ID,
+		Reads: tool.Reads, State: CallDenied, Reason: reason,
+	}
+	if err := c.store.Refused(kept, call); err != nil {
+		c.conns.logger.ErrorContext(ctx, "a refused connection call was not recorded",
+			slog.String("org", r.Org.String()), slog.String("reason", reasonOf(err)))
+		return err
+	}
+	return refusal
 }
 
 // again answers a call that was sent once more.

@@ -81,7 +81,7 @@ func KindOfAction(action string) string {
 	return KindOrganization
 }
 
-// Source is which of the three places a line comes from. Lines of one
+// Source is which of the four places a line comes from. Lines of one
 // time are ordered by it, a higher one first.
 type Source int
 
@@ -90,6 +90,7 @@ const (
 	Records  Source = 1 // the policy service's writes and denials
 	Openings Source = 2 // registered_bot_access_traces
 	Changes  Source = 3 // org_changes
+	Calls    Source = 4 // audit_connection_calls
 )
 
 // Position is a line's place in the order: (At, Source, ID), newest
@@ -199,7 +200,24 @@ type Opening struct {
 	RecordedAt time.Time
 }
 
-// Conditions are what the platform's two tables are asked by. An empty
+// Call is a call of a connection that garam made or refused, with no
+// argument and no answer.
+type Call struct {
+	ID         string
+	At         time.Time
+	Bot        string
+	Askers     []string
+	Connection string
+	Tool       string
+	Reads      bool
+	// AllowedBy is who pressed, empty where nobody was asked.
+	AllowedBy string
+	// State is how it ended, or how it stands.
+	State  string
+	Denied bool
+}
+
+// Conditions are what the platform's tables are asked by. An empty
 // list of GRNs keeps every line.
 type Conditions struct {
 	Org string
@@ -213,6 +231,9 @@ type Conditions struct {
 	// Search is what `q` found, nil where no search was made.
 	Search    *Search
 	Automatic bool
+	// Result is "", "allowed" or "denied", of the calls alone: a change
+	// or an opening asked of with "denied" is not asked of at all.
+	Result string
 }
 
 // Search is what `q` finds lines by: the things so named now, and the
@@ -221,9 +242,11 @@ type Search struct {
 	Found []string
 	Held  []string
 	Text  string
+	// Connections are the names of the connections among Found.
+	Connections []string
 }
 
-// Store reads the platform's two tables.
+// Store reads the platform's tables.
 type Store interface {
 	// Changes answers at most limit changes under c after bound, newest
 	// first.
@@ -240,6 +263,9 @@ type Store interface {
 	// OpeningsFull reports whether the access record of a bot c reaches
 	// is full.
 	OpeningsFull(ctx context.Context, c Conditions) (bool, error)
+	// Calls answers at most limit calls of connections under c after
+	// bound, newest first.
+	Calls(ctx context.Context, c Conditions, bound Bound, limit int) ([]Call, error)
 }
 
 // Held is a thing a change holds a name of.

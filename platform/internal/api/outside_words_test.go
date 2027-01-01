@@ -553,7 +553,11 @@ func (s *runTasks) Work(_ context.Context, _ grn.GRN, l task.WorkListing) (task.
 	return task.WorkListed{Work: slices.Clone(s.work)}, nil
 }
 
-func (s *runTasks) Inbox(context.Context, grn.GRN, task.InboxListing) (task.InboxPage, error) {
+func (s *runTasks) Inbox(_ context.Context, org grn.GRN, _ task.InboxListing) (task.InboxPage, error) {
+	// The rows of no organization are apart, and this world has none.
+	if org.IsZero() {
+		return task.InboxPage{}, nil
+	}
 	return task.InboxPage{Groups: slices.Clone(s.inbox)}, nil
 }
 

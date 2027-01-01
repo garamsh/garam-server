@@ -159,7 +159,7 @@ func accessAskOf(p apigen.ListAccessLogParams) (accessAsk, error) {
 }
 
 // ListAccessLog answers one page of an organization's access log,
-// merged from the platform's two tables and the policy service's
+// merged from the platform's tables and the policy service's
 // records (ADR-0473 decisions 11 to 16).
 func (s *Server) ListAccessLog(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListAccessLogParams) {
 	u, err := s.currentUser(r)
@@ -196,6 +196,7 @@ func (s *Server) ListAccessLog(w http.ResponseWriter, r *http.Request, orgSlug a
 type accessRead struct {
 	changes  []accesslog.Change
 	openings []accesslog.Opening
+	calls    []accesslog.Call
 	policy   policyrelay.Accessed
 	full     bool
 	counted  int
@@ -207,6 +208,7 @@ type accessLine struct {
 	position accesslog.Position
 	change   *accesslog.Change
 	opening  *accesslog.Opening
+	call     *accesslog.Call
 	record   *policyrelay.AuditRecord
 }
 
@@ -424,7 +426,7 @@ func (s *Server) readAccess(r *http.Request, c *caller, ask accessAsk, token acc
 	var read accessRead
 	denied := ask.Result == string(apigen.AccessLogResultDenied)
 
-	conditions := accesslog.Conditions{Org: c.org.String(), From: token.From, To: token.To, Who: ask.Who, WhoKind: ask.WhoKind, Automatic: ask.Automatic}
+	conditions := accesslog.Conditions{Org: c.org.String(), From: token.From, To: token.To, Who: ask.Who, WhoKind: ask.WhoKind, Automatic: ask.Automatic, Result: ask.Result}
 	var found []grn.GRN
 	if ask.Q != "" {
 		var held []grn.GRN
@@ -435,7 +437,8 @@ func (s *Server) readAccess(r *http.Request, c *caller, ask accessAsk, token acc
 		if held, err = stillReadable(names, token.Held); err != nil {
 			return read, err
 		}
-		conditions.Search = &accesslog.Search{Found: asHeld(found), Held: asHeld(held), Text: ask.Q}
+		conditions.Search = &accesslog.Search{Found: asHeld(found), Held: asHeld(held), Text: ask.Q,
+			Connections: identifiersOf(found, accessConnection)}
 	}
 	if !denied {
 		for _, k := range changeKinds {
@@ -484,6 +487,13 @@ func (s *Server) readAccess(r *http.Request, c *caller, ask accessAsk, token acc
 				return err
 			})
 		}
+	}
+	// A call is its bot's act, so a person's own acts hold none.
+	if ask.asks(accesslog.KindConnectors) && ask.WhoKind != "person" {
+		asking("read the calls", func() (err error) {
+			read.calls, err = s.accessLog.Store.Calls(ctx, conditions, after(accesslog.Calls), ask.size+1)
+			return err
+		})
 	}
 	if openings {
 		asking("read the openings", func() (err error) {
@@ -574,17 +584,23 @@ func accessMerge(max int, read accessRead) []accessLine {
 		rec := &read.policy.Records[i]
 		records[i] = accessLine{record: rec, position: accesslog.Position{At: rec.FirstAt, Source: accesslog.Records, ID: strconv.FormatInt(rec.ID, 10)}}
 	}
-	return accesslog.Merge(max, func(l accessLine) accesslog.Position { return l.position }, changes, openings, records)
+	calls := make([]accessLine, len(read.calls))
+	for i := range read.calls {
+		call := &read.calls[i]
+		calls[i] = accessLine{call: call, position: accesslog.Position{At: call.At, Source: accesslog.Calls, ID: call.ID}}
+	}
+	return accesslog.Merge(max, func(l accessLine) accesslog.Position { return l.position }, changes, openings, records, calls)
 }
 
 // accessRefs are the things a line mentions.
 type accessRefs struct {
 	who, owner, item, member grn.GRN
+	allowedBy                grn.GRN
 	askedBy, places          []grn.GRN
 }
 
 func (a accessRefs) all() []grn.GRN {
-	out := []grn.GRN{a.who, a.owner, a.item, a.member}
+	out := []grn.GRN{a.who, a.owner, a.item, a.member, a.allowedBy}
 	return append(append(out, a.askedBy...), a.places...)
 }
 
@@ -629,6 +645,11 @@ func refsOf(orgGRN grn.GRN, l accessLine, owners map[grn.GRN]grn.GRN) accessRefs
 				}
 			}
 		}
+	case l.call != nil:
+		call := l.call
+		a.who, a.askedBy, a.allowedBy = parsed(call.Bot), parsedAll(call.Askers), parsed(call.AllowedBy)
+		a.owner = owners[a.who]
+		a.item = grn.New(orgGRN.Identifier, accessConnection, call.Connection)
 	case l.opening != nil:
 		o := l.opening
 		a.owner, a.item = parsed(o.Owner), parsed(o.Bot)
@@ -740,6 +761,8 @@ func (s *Server) accessLines(r *http.Request, c *caller, names *accessNames, lin
 					}
 				}
 			}
+		case l.call != nil:
+			callLine(&line, names, a, l.call)
 		case l.opening != nil:
 			openingLine(&line, names, a, l.opening)
 		default:
@@ -849,6 +872,46 @@ func valuesToAPI(names *accessNames, v *accesslog.Values, readable bool) *apigen
 		return nil
 	}
 	return &out
+}
+
+func callLine(line *apigen.AccessLogLine, names *accessNames, a accessRefs, call *accesslog.Call) {
+	line.Id = "k" + call.ID
+	line.Kind = apigen.AccessLogKind(accesslog.KindConnectors)
+	line.Event = "connection.call"
+	if call.Denied {
+		line.Result = apigen.AccessLogResultDenied
+	}
+	if names.of(a.item).readable {
+		item := nameOf(names, a.item, call.Connection)
+		line.Item = &item
+	}
+	line.Call = &struct {
+		AllowedBy *apigen.AccessLogName `json:"allowedBy,omitempty"`
+
+		// Reads Whether it only read; absent means it did not.
+		Reads *bool `json:"reads,omitempty"`
+
+		// State How it ended, as `ConnectionCall.state`.
+		State *string `json:"state,omitempty"`
+
+		// Tool The service's name of the tool.
+		Tool string `json:"tool"`
+	}{Tool: call.Tool, Reads: isTrue(call.Reads), State: &call.State}
+	if !a.allowedBy.IsZero() {
+		by := nameOf(names, a.allowedBy, "")
+		line.Call.AllowedBy = &by
+	}
+}
+
+// identifiersOf are the identifiers of those of grns of serviceType.
+func identifiersOf(grns []grn.GRN, serviceType string) []string {
+	var out []string
+	for _, g := range grns {
+		if g.ServiceType == serviceType {
+			out = append(out, g.Identifier)
+		}
+	}
+	return out
 }
 
 func openingLine(line *apigen.AccessLogLine, names *accessNames, a accessRefs, o *accesslog.Opening) {
