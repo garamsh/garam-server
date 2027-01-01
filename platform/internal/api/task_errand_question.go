@@ -29,6 +29,9 @@ func (s *Server) askTaskOwner(w http.ResponseWriter, r *http.Request, c *caller,
 	}
 	by, err := s.taskActor(r, c)
 	if err == nil {
+		err = s.holdToReads(r, c, by)
+	}
+	if err == nil {
 		var e task.OwnErrand
 		if e, err = s.tasks.OwnErrand(r.Context(), by.ID, by.Under.ID); err == nil {
 			err = s.tasks.AskOwner(r.Context(), e, *by.Under, asked)
@@ -52,7 +55,7 @@ func taskQuestionOf(q cowork.Question) rules.Question {
 
 // answerTaskErrand keeps the owner's answer to what the bot on a task
 // asked, and answers the task.
-func (s *Server) answerTaskErrand(w http.ResponseWriter, r *http.Request, e task.OwnErrand, question string) {
+func (s *Server) answerTaskErrand(w http.ResponseWriter, r *http.Request, e task.OwnErrand, question, session string) {
 	var body apigen.ErrandAnswerDraft
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
@@ -68,8 +71,13 @@ func (s *Server) answerTaskErrand(w http.ResponseWriter, r *http.Request, e task
 		return
 	}
 	a, err := errandAnswerOf(body)
+	var may []task.ErrandPage
+	if err == nil && string(a.Press) == task.ErrandLet {
+		may, err = s.mayLetTask(r, c, e, question)
+	}
 	if err == nil {
-		err = s.tasks.AnswerOwner(r.Context(), e, question, task.ErrandAnswer{Press: string(a.Press), Button: a.Button, Words: a.Words})
+		answer := task.ErrandAnswer{Press: string(a.Press), Button: a.Button, Words: a.Words}
+		err = s.tasks.AnswerOwner(r.Context(), e, question, session, answer, s.letTaskPages(e, may))
 	}
 	if err != nil {
 		writeError(w, meErrandError(err))

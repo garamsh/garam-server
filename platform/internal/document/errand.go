@@ -268,6 +268,17 @@ type ErrandStore interface {
 	// not the last or not at work, or another session holds it, nothing
 	// changes.
 	StopErrand(ctx context.Context, owner, id, session string, run int, why ErrandStop) error
+	// CheckTaskReads answers, in the transaction tx of a write on a
+	// task, the pages the conversation has read that not everybody in
+	// the task may, but for those the owner let the errand tell, and who
+	// they are. It is [ErrErrandReadMore] where asked, what the policy
+	// service answered, is no more of the pages as they are.
+	CheckTaskReads(ctx context.Context, tx any, t TaskReading, owner, errand string, asked ErrandAsked) ([]ErrandPage, error)
+	// TaskReads answers the pages the conversation of t has read.
+	TaskReads(ctx context.Context, t TaskReading) ([]string, error)
+	// LetTaskPages keeps, in the transaction tx of the owner's answer,
+	// the pages asked named as let, for the readers it named.
+	LetTaskPages(ctx context.Context, tx any, t TaskReading, owner, errand, question string, pages []ErrandPage) error
 	// ReadersAmong is OrgReaders of those of ids alone.
 	ReadersAmong(ctx context.Context, org grn.GRN, ids []string) ([]ErrandReader, error)
 	// ErrandsOf answers the errands of owner's that wait for a bot of the

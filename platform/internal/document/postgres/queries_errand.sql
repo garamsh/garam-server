@@ -305,3 +305,15 @@ SELECT p.page_id, p.opens, p.readers FROM cowork_errand_pages p
 JOIN cowork_errands e ON e.owner_grn = p.owner_grn AND e.id = p.errand_id AND e.org_grn = p.org_grn AND e.state <> 'over'
 WHERE p.owner_grn = @owner_grn AND p.errand_id = @errand_id
   AND (p.opens OR p.conversation = @conversation::int);
+
+-- name: TaskErrandLets :many
+-- What the owner let an errand of a task have, in the conversation. The
+-- caller holds that the errand is live.
+SELECT page_id, readers FROM cowork_errand_pages
+WHERE org_grn = @org_grn::text AND owner_grn = @owner_grn AND errand_id = @errand_id AND conversation = @conversation::int;
+
+-- name: LetTaskErrandPage :exec
+-- A page the owner of an errand of a task let it tell the task's readers
+-- of. It opens nothing to the bot, and the press is the base's record.
+INSERT INTO cowork_errand_pages (org_grn, owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
+VALUES (@org_grn::text, @owner_grn, @errand_id, @question_id, @page_id, @conversation, false, @readers::text[]);

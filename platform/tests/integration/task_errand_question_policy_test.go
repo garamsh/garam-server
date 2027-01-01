@@ -203,5 +203,5 @@ func TestTaskErrandQuestion_IsHeldToItsErrandAsItIsKept(t *testing.T) {
 	status, out := r.as("bob", http.MethodDelete, r.of(r.task)+"/errand", nil)
 	require.Equal(t, http.StatusNoContent, status, out)
 	words := task.ErrandAnswer{Words: "yes"}
-	assert.ErrorIs(t, r.tasks.AnswerOwner(ctx, e, id, words), task.ErrErrandOver, "taken back since")
+	assert.ErrorIs(t, r.tasks.AnswerOwner(ctx, e, id, session, words, nil), task.ErrErrandOver, "taken back since")
 }

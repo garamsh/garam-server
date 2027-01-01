@@ -242,8 +242,31 @@ func (s *Store) TakeErrand(ctx context.Context, owner string, e task.OwnErrand, 
 		if err != nil {
 			return pgxerr.Classify(err, "read the conversation", nil, nil)
 		}
+		// The task may have readers who may not read what the last
+		// conversation did, or its owner had it start over, and then this
+		// run begins another.
+		goes, clean := false, by.Clean
+		if was > 0 && !row.StartOver && by.Goes != nil {
+			var now task.State
+			if err := t.people(ctx, &now); err != nil {
+				return err
+			}
+			if goes, err = by.Goes(ctx, t.tx, now.People, int(was)); err != nil {
+				return err
+			}
+		}
+		if !goes {
+			was++
+		} else if clean {
+			// What the conversation holds, the run begins with.
+			marked, err := t.q.TaskConversationMarked(ctx, db.TaskConversationMarkedParams{OrgGrn: t.org(), TaskID: t.id(), BotGrn: e.Bot, Conversation: was})
+			if err != nil {
+				return pgxerr.Classify(err, "read the conversation", nil, nil)
+			}
+			clean = !marked
+		}
 		if row, err = t.q.TakeTaskErrand(ctx, db.TakeTaskErrandParams{
-			OwnerGrn: owner, ID: uid(id), SessionID: uid(session), RunKey: by.Key, Conversation: was + 1, Fresh: true, Clean: by.Clean,
+			OwnerGrn: owner, ID: uid(id), SessionID: uid(session), RunKey: by.Key, Conversation: was, Fresh: !goes, Clean: clean,
 		}); err != nil {
 			return pgxerr.Classify(err, "begin the run", nil, nil)
 		}
@@ -259,6 +282,20 @@ func (s *Store) TakeErrand(ctx context.Context, owner string, e task.OwnErrand, 
 func runFrom(r db.TaskErrand) (task.ErrandRun, error) {
 	e, err := ownErrandFrom(r)
 	return task.ErrandRun{Errand: e, Conversation: int(r.Conversation.Int32), Fresh: r.Fresh}, err
+}
+
+// LastConversation implements task.ErrandRuns.
+func (s *Store) LastConversation(ctx context.Context, org grn.GRN, taskID, bot string) (int, error) {
+	id, err := uuid.Parse(taskID)
+	if err != nil {
+		return 0, task.ErrNotFound
+	}
+	var out int32
+	err = s.plain(ctx, "read the conversation", func(q *db.Queries) error {
+		out, err = q.LastTaskConversation(ctx, db.LastTaskConversationParams{OrgGrn: org.String(), TaskID: uid(id), BotGrn: bot})
+		return pgxerr.Classify(err, "read the conversation", nil, nil)
+	})
+	return int(out), err
 }
 
 // StopErrand implements task.ErrandRuns.
@@ -423,8 +460,10 @@ func whyUnheard(ctx context.Context, q *db.Queries, row db.TaskErrand) (error, e
 
 // underRun holds the errand by writes under against whatever ends it,
 // after the task's row, and refuses a write where its run is no longer
-// the one at work on the task. Nobody else's write is asked anything.
-func (t onTask) underRun(ctx context.Context, by task.Actor) error {
+// the one at work on the task, or where not everybody in the task, who
+// are people, may read what it has read. Nobody else's write is asked
+// anything.
+func (t onTask) underRun(ctx context.Context, by task.Actor, people []string) error {
 	w := by.Under
 	if w == nil {
 		return nil
@@ -445,6 +484,9 @@ func (t onTask) underRun(ctx context.Context, by task.Actor) error {
 		return task.ErrErrandOver
 	case e.State != rules.ErrandWorking || e.Runs != w.Run || !isRun(row, *w) || row.TaskID != t.id():
 		return task.ErrErrandState
+	}
+	if w.May != nil {
+		return w.May(ctx, t.tx, people)
 	}
 	return nil
 }

@@ -4,9 +4,11 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/task"
@@ -145,6 +147,9 @@ type errandViewing struct {
 	may apigen.TaskMayErrand
 	// statuses is that the reader may see what a bot is doing.
 	statuses bool
+	// titles is of the pages the reader's bots ask them about that
+	// they may read.
+	titles map[string]string
 }
 
 // errandsViewed asks the policy service what c may know and do of the
@@ -225,10 +230,18 @@ func (v taskViewing) errandAsked(e task.Errand, bot apigen.TaskPerson) *apigen.T
 		out.HandedBack = &apigen.ErrandHandBack{Done: b.Done, Left: b.Left, Why: b.Why}
 	}
 	if out.Yours {
-		out.Presses = &[]apigen.TaskErrandQuestionPresses{}
+		presses := v.taskPresses(*q)
+		out.Presses = &presses
+	}
+	if v.who == e.Owner {
+		v.askedPages(out, *q)
 	}
 	if a := q.Answer; a != nil {
 		out.Answer = zeroed(out.Answer)
+		if a.Press != "" {
+			press := apigen.TaskErrandQuestionAnswerPress(a.Press)
+			out.Answer.Press = &press
+		}
 		out.Answer.By, out.Answer.At, out.Answer.Button, out.Answer.Words = v.person(e.Owner), a.At, a.Button, optional(a.Words)
 		if a.Button != nil && *a.Button < len(q.Asks.Buttons) {
 			out.Answer.Label = &q.Asks.Buttons[*a.Button].Label
@@ -236,6 +249,72 @@ func (v taskViewing) errandAsked(e task.Errand, bot apigen.TaskPerson) *apigen.T
 	}
 	return out
 }
+
+// taskPresses are the buttons of garam's own that the owner may answer
+// q with now.
+func (v taskViewing) taskPresses(q task.ErrandQuestion) []apigen.TaskErrandQuestionPresses {
+	out := []apigen.TaskErrandQuestionPresses{}
+	lets := q.Takes(task.ErrandAnswer{Press: task.ErrandLet}) == nil
+	for _, p := range q.Pages {
+		_, reads := v.errands.titles[p.Page]
+		lets = lets && reads
+	}
+	if lets {
+		out = append(out, apigen.TaskErrandLet)
+	}
+	if q.Takes(task.ErrandAnswer{Press: task.ErrandStartOver}) == nil {
+		out = append(out, apigen.TaskErrandStartOver)
+	}
+	return out
+}
+
+// askedPages puts the pages of q and who would come to read them into
+// out, which is the owner's alone.
+func (v taskViewing) askedPages(out *apigen.TaskErrandQuestion, q task.ErrandQuestion) {
+	if len(q.Pages) == 0 {
+		return
+	}
+	pages := zeroed(out.Pages)
+	var readers []string
+	for _, p := range q.Pages {
+		title, reads := v.errands.titles[p.Page]
+		page := zeroedItem(*pages)
+		page.Id, page.Title = p.Page, title
+		if !reads {
+			page.Unreadable = new(true)
+		}
+		*pages = append(*pages, page)
+		readers = append(readers, p.Readers...)
+	}
+	out.Pages = pages
+	if q.Many {
+		return
+	}
+	slices.Sort(readers)
+	told := zeroed(out.Readers)
+	*told = (*told)[:0]
+	for _, who := range slices.Compact(readers) {
+		reader := zeroedItem(*told)
+		switch who {
+		case document.ReadersOrg:
+			reader.Kind = apigen.TaskErrandReaderOrganization
+		case document.ReadersLink:
+			reader.Kind = apigen.TaskErrandReaderLink
+		default:
+			name, id := v.person(who).Name, who
+			reader.Kind, reader.Id, reader.Name = apigen.TaskErrandReaderPerson, &id, &name
+			if g, err := grn.Parse(who); err == nil && g.ServiceType == org.ServiceTypeGroup {
+				reader.Kind = apigen.TaskErrandReaderTeam
+			}
+		}
+		*told = append(*told, reader)
+	}
+	out.Readers = told
+}
+
+// zeroedItem is a new value of an element of the slice s, which the
+// generated code leaves without a name.
+func zeroedItem[T any](s []T) (out T) { return out }
 
 // zeroed is a new value of the type of p, which the generated code
 // leaves without a name.

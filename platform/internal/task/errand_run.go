@@ -48,6 +48,11 @@ type OwnErrand struct {
 type ErrandTaker struct {
 	PC, Session, Key string
 	Clean            bool
+	// Goes is asked, in the transaction the run begins in, whether the
+	// run may go on in the conversation numbered: whether everybody in
+	// the task, who are people, may read all that was read in it.
+	// Where unset, every run begins a conversation.
+	Goes func(ctx context.Context, tx any, people []string, conversation int) (bool, error)
 }
 
 // ErrandRun is a run an errand's PC took.
@@ -65,7 +70,16 @@ type ErrandWord struct {
 	Owner, Bot, ID string
 	Run            int
 	Session, Key   string
+	// May, where set, is asked in the transaction of a write made in
+	// the run, with who is in the task then.
+	May ReadCheck
 }
+
+// ReadCheck refuses a write of a run where not everybody in its task,
+// who are people, may read all that the run has read (garam-server
+// ADR-0467 decision 16). tx is the write's transaction, which whoever
+// keeps what was read asks in.
+type ReadCheck func(ctx context.Context, tx any, people []string) error
 
 // ErrandStop is why a PC says a run ended.
 type ErrandStop string
@@ -115,6 +129,9 @@ type ErrandRuns interface {
 	// ErrandsOfPC answers the errands of owner's that wait for a bot of
 	// the PC pc or are at work in session, the longest waiting first.
 	ErrandsOfPC(ctx context.Context, owner, pc, session string) ([]OwnErrand, error)
+	// LastConversation answers the number of the conversation bot's
+	// last run on the task was in, 0 before the first.
+	LastConversation(ctx context.Context, org grn.GRN, task, bot string) (int, error)
 	// TakeErrand begins a run of an errand that waits, on the PC by. The
 	// same key again answers the run it began while that is at work.
 	TakeErrand(ctx context.Context, owner string, e OwnErrand, by ErrandTaker) (ErrandRun, error)

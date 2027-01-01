@@ -1017,6 +1017,36 @@ func (q *Queries) LetErrandPage(ctx context.Context, arg LetErrandPageParams) er
 	return err
 }
 
+const letTaskErrandPage = `-- name: LetTaskErrandPage :exec
+INSERT INTO cowork_errand_pages (org_grn, owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
+VALUES ($1::text, $2, $3, $4, $5, $6, false, $7::text[])
+`
+
+type LetTaskErrandPageParams struct {
+	OrgGrn       string
+	OwnerGrn     string
+	ErrandID     pgtype.UUID
+	QuestionID   pgtype.UUID
+	PageID       pgtype.UUID
+	Conversation int32
+	Readers      []string
+}
+
+// A page the owner of an errand of a task let it tell the task's readers
+// of. It opens nothing to the bot, and the press is the base's record.
+func (q *Queries) LetTaskErrandPage(ctx context.Context, arg LetTaskErrandPageParams) error {
+	_, err := q.db.Exec(ctx, letTaskErrandPage,
+		arg.OrgGrn,
+		arg.OwnerGrn,
+		arg.ErrandID,
+		arg.QuestionID,
+		arg.PageID,
+		arg.Conversation,
+		arg.Readers,
+	)
+	return err
+}
+
 const liveErrands = `-- name: LiveErrands :many
 SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over, bot_look FROM cowork_errands WHERE node_id = ANY($1::uuid[]) AND state <> 'over'
 `
@@ -1349,4 +1379,48 @@ func (q *Queries) TakeErrand(ctx context.Context, arg TakeErrandParams) (CoworkE
 		&i.BotLook,
 	)
 	return i, err
+}
+
+const taskErrandLets = `-- name: TaskErrandLets :many
+SELECT page_id, readers FROM cowork_errand_pages
+WHERE org_grn = $1::text AND owner_grn = $2 AND errand_id = $3 AND conversation = $4::int
+`
+
+type TaskErrandLetsParams struct {
+	OrgGrn       string
+	OwnerGrn     string
+	ErrandID     pgtype.UUID
+	Conversation int32
+}
+
+type TaskErrandLetsRow struct {
+	PageID  pgtype.UUID
+	Readers []string
+}
+
+// What the owner let an errand of a task have, in the conversation. The
+// caller holds that the errand is live.
+func (q *Queries) TaskErrandLets(ctx context.Context, arg TaskErrandLetsParams) ([]TaskErrandLetsRow, error) {
+	rows, err := q.db.Query(ctx, taskErrandLets,
+		arg.OrgGrn,
+		arg.OwnerGrn,
+		arg.ErrandID,
+		arg.Conversation,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskErrandLetsRow
+	for rows.Next() {
+		var i TaskErrandLetsRow
+		if err := rows.Scan(&i.PageID, &i.Readers); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

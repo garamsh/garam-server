@@ -140,7 +140,7 @@ func (s *Server) AnswerErrandQuestion(w http.ResponseWriter, r *http.Request, id
 		return
 	}
 	if ofTask != nil {
-		s.answerTaskErrand(w, r, *ofTask, string(question))
+		s.answerTaskErrand(w, r, *ofTask, string(question), current.session.ID)
 		return
 	}
 	e := *page

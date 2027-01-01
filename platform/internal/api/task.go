@@ -118,7 +118,10 @@ func (s *Server) taskWrite(r *http.Request, orgSlug apigen.Org, action string) (
 	if err != nil {
 		return nil, task.Actor{}, err
 	}
-	return c, by, s.admitBot(r.Context(), c)
+	if err := s.admitBot(r.Context(), c); err != nil {
+		return nil, task.Actor{}, err
+	}
+	return c, by, s.holdToReads(r, c, by)
 }
 
 // taskActor is the caller as a task's rules know them.
@@ -300,6 +303,9 @@ func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]
 		return nil, err
 	}
 	if v.errands, err = s.errandsViewed(r, c, tasks, !o.Errands, mayWrite); err != nil {
+		return nil, err
+	}
+	if v.errands.titles, err = s.askedTitles(r, c, tasks); err != nil {
 		return nil, err
 	}
 	out := make([]apigen.Task, 0, len(tasks))

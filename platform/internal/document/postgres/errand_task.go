@@ -4,11 +4,13 @@ import (
 	"context"
 	"slices"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -81,4 +83,95 @@ func (s *Store) ReadersAmong(ctx context.Context, org grn.GRN, ids []string) ([]
 		out[i] = document.ErrandReader{ID: r.Grn, Owner: r.Owner}
 	}
 	return out, nil
+}
+
+// TaskReads implements document.ErrandStore.
+func (s *Store) TaskReads(ctx context.Context, t document.TaskReading) ([]string, error) {
+	read, err := taskReads(ctx, s.reads(), t)
+	return uuidStrings(read), err
+}
+
+func taskReads(ctx context.Context, q *queries, t document.TaskReading) ([]pgtype.UUID, error) {
+	task, err := nodeID(t.Task)
+	if err != nil {
+		return nil, document.ErrErrandPage
+	}
+	read, err := q.ErrandReads(ctx, db.ErrandReadsParams{NodeID: task, OrgGrn: t.Org.String(), BotGrn: t.Bot, Conversation: int32(t.Conversation)})
+	return read, pgxerr.Classify(err, "read what the conversation has read", nil, nil)
+}
+
+// inWrite are the queries in the transaction of a write of the base's.
+func (s *Store) inWrite(tx any) (*queries, error) {
+	t, ok := tx.(pgx.Tx)
+	if !ok {
+		return nil, errorx.New(errorx.KindInternal, "no transaction to ask in")
+	}
+	return newQueries(db.New(t), s.Reads()), nil
+}
+
+// CheckTaskReads implements document.ErrandStore.
+func (s *Store) CheckTaskReads(ctx context.Context, tx any, t document.TaskReading, owner, errand string, asked document.ErrandAsked) ([]document.ErrandPage, error) {
+	q, err := s.inWrite(tx)
+	if err != nil {
+		return nil, err
+	}
+	read, err := taskReads(ctx, q, t)
+	if err != nil || len(read) == 0 {
+		return nil, err
+	}
+	if err := settled(ctx, q, t.Org, read, asked); err != nil {
+		return nil, err
+	}
+	held, err := errandPages(ctx, q, t.Org, pageIDs(t.Linked), read)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.TaskErrandLets(ctx, db.TaskErrandLetsParams{
+		OrgGrn: t.Org.String(), OwnerGrn: owner, ErrandID: mustID(errand), Conversation: int32(t.Conversation),
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read what the owner let the bot have", nil, nil)
+	}
+	let := map[string]map[string]bool{}
+	for _, r := range rows {
+		page := uuidString(r.PageID)
+		if let[page] == nil {
+			let[page] = map[string]bool{}
+		}
+		for _, who := range r.Readers {
+			let[page][who] = true
+		}
+	}
+	var out []document.ErrandPage
+	for _, id := range read {
+		page := uuidString(id)
+		if _, was := asked.Lets[page]; !was {
+			return nil, document.ErrErrandReadMore
+		}
+		if past := document.ErrandMisses(page, held, t.Readers, asked, let[page]); len(past) > 0 {
+			out = append(out, document.ErrandPage{Page: page, Readers: past})
+		}
+	}
+	return out, nil
+}
+
+// LetTaskPages implements document.ErrandStore.
+func (s *Store) LetTaskPages(ctx context.Context, tx any, t document.TaskReading, owner, errand, question string, pages []document.ErrandPage) error {
+	q, err := s.inWrite(tx)
+	if err != nil {
+		return err
+	}
+	for _, p := range pages {
+		page, err := nodeID(p.Page)
+		if err != nil {
+			return document.ErrUnknownNode
+		}
+		if err := q.LetTaskErrandPage(ctx, db.LetTaskErrandPageParams{
+			OrgGrn: t.Org.String(), OwnerGrn: owner, ErrandID: mustID(errand), QuestionID: mustID(question), PageID: page,
+			Conversation: int32(t.Conversation), Readers: append([]string{}, p.Readers...),
+		}); err != nil {
+			return pgxerr.Classify(err, "let the bot have a page", nil, nil)
+		}
+	}
+	return nil
 }

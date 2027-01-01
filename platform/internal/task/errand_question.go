@@ -25,8 +25,41 @@ type ErrandAsk string
 // What an errand's owner is asked of a task.
 const (
 	ErrandAsksQuestion ErrandAsk = "question"
-	ErrandHandedBack   ErrandAsk = "handed_back"
+	// ErrandAsksReaders is garam's own question, and no bot's.
+	ErrandAsksReaders ErrandAsk = "readers"
+	ErrandHandedBack  ErrandAsk = "handed_back"
 )
+
+// The buttons of garam's own: the bot goes on with what it read told
+// to the task's readers, or begins a new conversation, which has read
+// nothing.
+const (
+	ErrandLet       = "let"
+	ErrandStartOver = "start_over"
+)
+
+// ErrandPage is a page a question is about, and who would come to read
+// what is copied from it: a GRN or another word for readers each.
+type ErrandPage struct {
+	Page    string
+	Readers []string
+}
+
+// ReadersError is a write refused because not everybody in the task may
+// read Pages, which the run has read. Its errand waits on its owner
+// from then on, who is asked.
+type ReadersError struct {
+	Pages []ErrandPage
+	// Many is that the pages or their readers are more than the owner
+	// is shown, or are not known.
+	Many bool
+	Err  error
+}
+
+func (e *ReadersError) Error() string { return e.Err.Error() }
+
+// Unwrap answers the refusal.
+func (e *ReadersError) Unwrap() error { return e.Err }
 
 // ErrandHandBack is what a bot did, what is left and why.
 type ErrandHandBack struct{ Done, Left, Why string }
@@ -37,8 +70,13 @@ type ErrandQuestion struct {
 	Kind       ErrandAsk
 	Asks       rules.Question
 	HandedBack *ErrandHandBack
-	At         time.Time
-	Answer     *ErrandAnswer
+	// Pages and Many are of readers: see [ReadersError].
+	Pages []ErrandPage
+	Many  bool
+	// Conversation is the one the bot asked in.
+	Conversation int
+	At           time.Time
+	Answer       *ErrandAnswer
 }
 
 // ErrandAnswer is the owner's one answer: a button of garam's own, one
@@ -50,14 +88,25 @@ type ErrandAnswer struct {
 	At     time.Time
 }
 
-// Takes refuses an answer that is not one q takes. Garam's own buttons
-// answer what no bot of a task asks here.
+// Takes refuses an answer that is not one q takes. Garam's own
+// question is answered by its own buttons, and a bot's by none.
 func (q ErrandQuestion) Takes(a ErrandAnswer) error {
-	if a.Press != "" || q.Asks.CheckAnswer(a.Button, a.Words) != nil {
+	if a.Press == "" {
+		if q.Kind == ErrandAsksReaders || q.Asks.CheckAnswer(a.Button, a.Words) != nil {
+			return ErrErrandAnswer
+		}
+		return nil
+	}
+	if q.Kind != ErrandAsksReaders || a.Button != nil || a.Words != "" ||
+		(a.Press != ErrandLet || q.Many) && a.Press != ErrandStartOver {
 		return ErrErrandAnswer
 	}
 	return nil
 }
+
+// ErrandLetting keeps, in the transaction tx of the owner's answer, the
+// pages of q that the errand is let tell its task's readers of.
+type ErrandLetting func(ctx context.Context, tx any, q ErrandQuestion) error
 
 // ErrandQuestions keeps what the errands of tasks ask their owners.
 type ErrandQuestions interface {
@@ -66,6 +115,7 @@ type ErrandQuestions interface {
 	// nothing.
 	AskOwner(ctx context.Context, e OwnErrand, w ErrandWord, q ErrandQuestion) error
 	// AnswerOwner keeps the owner's one answer to the question of e,
-	// which then waits for its PC again.
-	AnswerOwner(ctx context.Context, e OwnErrand, question string, a ErrandAnswer) error
+	// which then waits for its PC again. session is the owner's, and
+	// let keeps the pages of an answer that lets the bot have them.
+	AnswerOwner(ctx context.Context, e OwnErrand, question, session string, a ErrandAnswer, let ErrandLetting) error
 }
