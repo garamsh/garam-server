@@ -72,6 +72,7 @@ func TestDelegation_RefusesAMissingOrUnsupportedVersion(t *testing.T) {
 func TestWriteOperatorDelegation_PassesTheParsedWrite(t *testing.T) {
 	f := newFixture(t)
 	cookie := f.sessionCookieFor(t, "owner-sub", "Owner")
+	mayDelegate(t, f)
 	orgG := orgGRNOf("acme")
 	hosted := operatorGRNOf("acme", "hosted")
 	controller := operatorGRNOf("acme", "controller")
@@ -129,6 +130,7 @@ func TestWriteOperatorDelegation_RefusesOverbroadTermsBeforeTheService(t *testin
 func TestOperatorDelegationRoutes_AnswerUnavailableWhileTheOperatorIsNotApplied(t *testing.T) {
 	f := newFixture(t)
 	cookie := f.sessionCookieFor(t, "owner-sub", "Owner")
+	mayDelegate(t, f)
 	acme := orgGRNOf("acme")
 	hosted := operatorGRNOf("acme", "hosted")
 	controller := operatorGRNOf("acme", "controller")
@@ -233,4 +235,13 @@ func TestGetOperatorDelegation_IsAMemberRead(t *testing.T) {
 	rec = f.doVersioned(t, "GET", path, operator.ContractVersion, "", cookie)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, "grant-1", decodeBody[apigen.Delegation](t, rec).GrantId)
+}
+
+// mayDelegate makes owner-sub an owner of acme who may write permits,
+// so no delegation of theirs asks more than the service does.
+func mayDelegate(t *testing.T, f *fixture) {
+	t.Helper()
+	require.NoError(t, f.orgs.AddMember(testCtx(t),
+		org.NewMembership(orgGRNOf("acme"), userGRNOf("owner-sub"), org.RoleOwner)))
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionPermitWrite})
 }

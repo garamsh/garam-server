@@ -3,8 +3,8 @@
 > Status: accepted, built in part: of decision 3 that what is the owner's
 > is asked with the permits left out, of decision 4 the evidence of a
 > role a team or project is given, of a place in one and of a skill's
-> text and switch and of a permit that names a place, of decisions
-> 2, 6 and 17 the policy
+> text and switch, of a permit that names a place and of a machine's
+> identity, of decisions 2, 6 and 17 the policy
 > service's one transaction and its asking the writer, the bot and who
 > asked, of decision 7 the number a relayed write names, the
 > service's answer that it is behind and the platform's side, for

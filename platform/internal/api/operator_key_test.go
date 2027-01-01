@@ -1,9 +1,12 @@
 package api_test
 
 import (
+	"context"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"github.com/garamsh/garam/lib/grn"
+	"github.com/stretchr/testify/mock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -26,9 +29,12 @@ type keyFixture struct {
 	*fixture
 	slug                     string
 	admin, registrar, reader *http.Cookie
+	// delegated is every operator's current grant, nil where it holds
+	// none.
+	delegated *operator.Grant
 }
 
-func newKeyFixture(t *testing.T, cfg api.Config) keyFixture {
+func newKeyFixture(t *testing.T, cfg api.Config) *keyFixture {
 	t.Helper()
 	f := newFixtureConfigured(t, cfg)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
@@ -43,11 +49,18 @@ func newKeyFixture(t *testing.T, cfg api.Config) keyFixture {
 	for sub, role := range map[string]org.Role{"admin-sub": org.RoleAdmin, "registrar-sub": org.RoleMember, "reader-sub": org.RoleMember} {
 		require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(orgGRNOf(slug), userGRNOf(sub), role)))
 	}
-	k := keyFixture{fixture: f, slug: slug,
+	k := &keyFixture{fixture: f, slug: slug,
 		admin:     f.sessionCookieFor(t, "admin-sub", "Admin"),
 		registrar: f.sessionCookieFor(t, "registrar-sub", "Registrar"),
 		reader:    f.sessionCookieFor(t, "reader-sub", "Reader"),
 	}
+	f.authority.EXPECT().CurrentGrant(mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(context.Context, grn.GRN, grn.GRN) (*operator.Grant, error) {
+			if k.delegated == nil {
+				return nil, operator.ErrGrantNotFound
+			}
+			return k.delegated, nil
+		}).Maybe()
 	for _, id := range []string{"controller", "control"} {
 		rec := f.do(t, "POST", "/orgs/"+slug+"/operators", `{"identifier":"`+id+`"}`, k.admin)
 		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
