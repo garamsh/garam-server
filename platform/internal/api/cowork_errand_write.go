@@ -143,7 +143,7 @@ func (s *Server) writes(r *http.Request, c *caller, target string, do func(to do
 		return do(s.cowork, c.user.GRN.String())
 	}
 	for i := 0; ; i++ {
-		read, err2 := s.cowork.ErrandRead(r.Context(), on.Page, on.Bot.String())
+		read, err2 := s.cowork.ErrandRead(r.Context(), on.Org, on.Page, on.Bot.String())
 		if err2 != nil {
 			return err2
 		}

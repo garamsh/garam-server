@@ -43,7 +43,9 @@ import (
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -67,6 +69,8 @@ type accessWorld struct {
 	rp   *realPolicy
 	eng  grn.GRN
 	bot  registration.Bot
+	// tasks is the server's store of tasks.
+	tasks *taskpg.Store
 	// issuer signs the delegated tokens of ada's desktop, which asks as
 	// the bot ada registered.
 	issuer *identity.Issuer
@@ -118,9 +122,11 @@ func newAccessWorld(t *testing.T) *accessWorld {
 
 	documents := documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))
 	w.store, w.acme = documents, acme
+	tasks := taskpg.New(documents.Scoped(seal.Tasks))
+	w.tasks = tasks
 	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskOrStored{deskSessions{owner: w.user("ada")}, sessions}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
-		identity.WithBotOwners(regs, orgs, botrecordpg.New(p)), identity.WithErrands(documents), identity.WithDevices(apppg.New(p)),
+		identity.WithBotOwners(regs, orgs, botrecordpg.New(p)), identity.WithErrands(documents), identity.WithTaskErrands(tasks), identity.WithDevices(apppg.New(p)),
 		identity.WithPlacedBots(botpg.New(p)), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
 	w.issuer = issuer
@@ -136,6 +142,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithPolicyRelay(relaygrpc.New(rp.client)).
 		WithOrgEvents(orgeventpg.New(p, keySpace(t, p))).
 		WithCowork(documents).
+		WithTasks(tasks).
 		WithSkills(documents).
 		WithContacts(contact.NewService(contactpg.New(p)), nil).
 		WithTeamMail(teammail.NewService(teammailpg.New(p, keySpace(t, p)))).
