@@ -317,7 +317,7 @@ WHERE owner_grn = @who AND org_grn = @org_grn::text AND task_id IS NOT NULL AND 
 
 -- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
-WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND gone_at IS NULL AND read_at IS NULL AND done_at IS NULL
+WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND gone_at IS NULL AND kind <> 'mail' AND read_at IS NULL AND done_at IS NULL
     AND (later IS NULL OR later <= now());
 
 -- name: ActiveParties :many
@@ -327,7 +327,7 @@ SELECT grn FROM cowork_parties WHERE org_grn = @org_grn AND grn = ANY(@whom::tex
 -- The rows of one's own among ids, of the organization where one is
 -- named.
 SELECT id, coalesce(org_grn, '')::text AS org_grn, task_id, of_type, of_id FROM inbox_rows
-WHERE owner_grn = @who AND id = ANY(@ids::uuid[]) AND gone_at IS NULL
+WHERE owner_grn = @who AND kind <> 'mail' AND id = ANY(@ids::uuid[]) AND gone_at IS NULL
     AND (@org_grn::text = '' OR org_grn = @org_grn::text OR org_grn IS NULL)
 ORDER BY id
 FOR UPDATE;
@@ -393,7 +393,7 @@ WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uu
 -- name: InboxOrgs :many
 -- The organizations of one's own rows among ids.
 SELECT DISTINCT org_grn::text AS org_grn FROM inbox_rows
-WHERE owner_grn = @who AND id = ANY(@ids::uuid[]) AND org_grn IS NOT NULL;
+WHERE owner_grn = @who AND kind <> 'mail' AND id = ANY(@ids::uuid[]) AND org_grn IS NOT NULL;
 
 -- The rows of what a service told (garam-server ADR-0467 decision 13).
 -- One of no organization has no org_grn. A link is ordered, among the

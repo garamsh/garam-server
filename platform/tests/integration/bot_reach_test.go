@@ -112,6 +112,10 @@ func TestBotReach_AChangeReachesTheDeclarationsItChanges(t *testing.T) {
 		"SELECT count(*) FROM audit_bot_reach_changes WHERE org_grn = $1 AND actor_grn = $2",
 		of.String(), reachPatch("").By.String()).Scan(&changes))
 	assert.Equal(t, 3, changes, "each change is recorded with who made it, and no change is not one")
+	var lines []string
+	require.NoError(t, p.QueryRow(ctx, `SELECT array_agg((before ->> 'botInternet') || ' ' || (before ->> 'botHosts') ORDER BY id)
+		FROM org_changes WHERE org_grn = $1 AND event = 'bot_reach_changed'`, of.String()).Scan(&lines))
+	assert.Equal(t, []string{`open []`, `listed ["a.example.com"]`, `open []`}, lines, "a line says what was there before")
 }
 
 // TestBotReach_ADeclarationWrittenWhileItChangesIsReached has a new

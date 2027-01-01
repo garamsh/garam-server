@@ -38,6 +38,33 @@ const idleStart: StartConnectionState = { status: "idle" };
 const idleWrite: ConnectionWriteState = { status: "idle" };
 
 /**
+ * What a person is told of a service's own consent page before they are
+ * sent there. A provider that says neither has nothing told.
+ */
+export function ConsentNotes({
+  provider,
+}: {
+  provider: ConnectionProvider | undefined;
+}) {
+  const t = useTranslator();
+  const name = { name: provider?.displayName ?? "" };
+  return (
+    <>
+      {provider?.everyScope && (
+        <p className="text-muted-foreground">
+          {t("connections.everyScope", name)}
+        </p>
+      )}
+      {provider?.chosenThereForEveryone && (
+        <p className="text-muted-foreground">
+          {t("connections.chosenThere", name)}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
  * What a connection's row unfolds: what garam keeps beside its tokens,
  * which never reach the console, and, for whoever may change it, the
  * controls that do: connect it again, connect another account of the
@@ -87,6 +114,7 @@ export function ConnectionDetails({
       {provider?.personOnly && (
         <p className="text-muted-foreground">{t("connections.personOnly")}</p>
       )}
+      {canWrite && <ConsentNotes provider={provider} />}
       {lapsed && (
         <p className="text-muted-foreground">
           {t("connections.reconnectNeededHint")}
@@ -463,6 +491,7 @@ function ConnectForm({
           )}
         </FormField>
       )}
+      <ConsentNotes provider={provider} />
       {state.status === "consent" &&
         (ended ? (
           <p role="alert">

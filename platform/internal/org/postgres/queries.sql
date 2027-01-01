@@ -39,8 +39,9 @@ RETURNING *;
 SELECT bot_internet, bot_hosts FROM orgs WHERE grn = $1 FOR NO KEY UPDATE;
 
 -- name: RecordBotReachChange :exec
-INSERT INTO org_changes (org_grn, event, kind, item, after, actor_kind, actor_grn)
+INSERT INTO org_changes (org_grn, event, kind, item, before, after, actor_kind, actor_grn)
 VALUES (sqlc.arg('org_grn')::text, 'bot_reach_changed', 'organization', sqlc.arg('org_grn')::text,
+    jsonb_build_object('botInternet', sqlc.arg('was_internet')::text, 'botHosts', sqlc.arg('was_hosts')::text[]),
     jsonb_build_object('botInternet', sqlc.arg('bot_internet')::text, 'botHosts', sqlc.arg('bot_hosts')::text[]),
     'person', sqlc.arg('actor_grn')::text);
 
