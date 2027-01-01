@@ -3,6 +3,7 @@ package machineapi
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -19,7 +20,7 @@ import (
 // them a send is answered as unavailable rather than admitted: nothing
 // else decides one.
 func (s *Server) WithSendPolicy(decisions policydecision.Service, held BotReader, mailed MailedBots) *Server {
-	s.decisions = decisions
+	s.decisions = asking.Service(decisions)
 	s.held = held
 	s.mailed = mailed
 	return s

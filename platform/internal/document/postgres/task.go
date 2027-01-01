@@ -18,7 +18,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
-	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -218,10 +217,7 @@ func recordTask(ctx context.Context, q *queries, org grn.GRN, n document.Node, w
 		return nil
 	}
 	if q.tasksMoved {
-		return q.noteTaskPageChange(ctx, org, mustID(n.ID))
-	}
-	if q.tasksMoving && (w.Move.Kind != "" || w.Was != w.Now) {
-		return task.ErrMoving
+		return nil
 	}
 	pid := mustID(n.ID)
 	if w.Was.EndsErrand(w.Now) {
@@ -743,9 +739,6 @@ func (s *Store) DeferTask(ctx context.Context, org grn.GRN, who, id string, unti
 		t := document.TaskOf(cur)
 		if !t.Is() {
 			return cowork.ErrTask
-		}
-		if q.tasksMoving {
-			return task.ErrMoving
 		}
 		pid := mustID(cur.ID)
 		if until.IsZero() {

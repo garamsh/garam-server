@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ import (
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -78,6 +80,7 @@ import (
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	slackpost "github.com/garamsh/garam-server/platform/internal/slackapp/post"
 	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
@@ -344,7 +347,7 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	connections, err := connectionService(ctx, pool, connectionKey, obs.logger)
+	connections, slackChannels, err := connectionService(ctx, pool, connectionKey, obs.logger)
 	if err != nil {
 		return err
 	}
@@ -355,6 +358,12 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	if slackNotices != nil {
 		notices[api.SlackEventsRoute] = slackNotices
+	}
+	if slackChannels != nil {
+		notices[api.SlackPictureRoute] = api.SlackPicture(slackChannels)
+		go slackChannels.Sweep(ctx, slackapp.AnswerKept, func(err error) {
+			obs.logger.Warn("forgetting what Slack answered failed", slog.String("error", err.Error()))
+		})
 	}
 	asks := appconn.NewAsks(connections, calls,
 		appconn.PolicyRules{Policy: decisions})
@@ -401,10 +410,6 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	exportsServed, err := envBool(envOrgExports, "false")
-	if err != nil {
-		return err
-	}
-	tasksMoveAll, err := envBool(envTasksMove, "false")
 	if err != nil {
 		return err
 	}
@@ -462,6 +467,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
+		WithBotSwitches(botswitchpg.New(pool)).
 		WithPolicyRelay(countedRelay(relay, pool)).
 		WithMemberships(policyfeedpg.NewStore(pool)).
 		WithFence(fence).
@@ -497,7 +503,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool, documents)).
 		WithPlugins(plugins).
 		WithConnections(connections).
-		WithSlackLinks(slackLinks).
+		WithSlackLinks(slackLinks).WithSlackChannels(slackChannels).
 		WithConnectionAsks(asks).
 		WithConnectionCalls(appconn.NewCalls(asks, botrunpg.New(pool))).
 		// No domain connects where no mail service is set.
@@ -634,9 +640,6 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := countStartsRefusedFull(obs.registry, srv); err != nil {
 		return err
 	}
-	// Who may read a page, as the move of tasks asks it.
-	reads := srv.MoveReads(orgReaders(documents))
-	documents.WithHeldTasks(tasks, reads)
 	// A role a bot was given with its seat, that the request that gave it
 	// did not tell the policy service of (ADR-0393).
 	go srv.TellSeatRoles(orgchange.ByGaram(ctx), seatRolesToldEvery)
@@ -666,12 +669,6 @@ func serveAPI(cmd *cobra.Command) error {
 	addr := envOr(envHTTPAddr, ":8080")
 	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, notices), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
-	left, err := forbiddenGauge(obs.registry)
-	if err != nil {
-		return err
-	}
-	go moveTasks(ctx, mover{documents: documents, tasks: tasks, seats: seats.TaskMovesLeft, may: reads,
-		rules: srv.MoveRules(tasks.OldestOwner), all: tasksMoveAll}, left, obs.logger)
 	return obs.serveThenDrain(ctx, httpSrv, httpSrv.ListenAndServe, asks.Drain, appconn.DrainWithin)
 }
 
@@ -704,31 +701,54 @@ func pluginService(pool *pgxpool.Pool) (*botplugin.Service, error) {
 // key of their own and neither the message signing keys' nor the
 // registry credentials'. Without the providers file there is no
 // service and the routes answer unavailable; without the key a
-// connection is listed and none is made or used.
+// connection is listed and none is made or used. The channels are those of
+// garam's own Slack app, nil where no provider is it.
 func connectionService(ctx context.Context, pool *pgxpool.Pool, sealer ca.Sealer,
-	logger *slog.Logger) (*appconn.Service, error) {
+	logger *slog.Logger) (*appconn.Service, *slackapp.Channels, error) {
 	path := envOr(envConnectionProvidersFile, "")
 	if path == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	providers, err := appconn.LoadProviders(path)
 	if err != nil {
-		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
+		return nil, nil, errorx.Wrap(err, string(envConnectionProvidersFile))
 	}
 	calls, err := connectionCallLimit()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool),
 		Caller: appconnmcp.New(), CallsPerMinute: calls}
 	if sealer != nil {
 		cfg.Sealer = sealer
 	}
-	service := appconn.NewService(appconnpg.New(pool), cfg)
-	if err := service.CheckForms(ctx); err != nil {
-		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
+	var service *appconn.Service
+	var channels *slackapp.Channels
+	if slices.ContainsFunc(providers.List, func(p appconn.Provider) bool { return p.SlackApp != nil }) {
+		store := slackpg.New(pool, appconnpg.EndByItself)
+		channels = slackapp.NewChannels(slackapp.ChannelsConfig{
+			Store:   store,
+			Methods: slackapp.SlackChannelMethods,
+			Token: func(ctx context.Context, w slackapp.Workspace) (string, error) {
+				return slackToken(ctx, service, w)
+			},
+			Ended:  slackapp.EndBy(store),
+			Logger: logger,
+		})
+		cfg.Slack = slackpost.New(slackpost.Config{Channels: channels, Switches: cfg.Switches, Method: slackpost.MethodPost,
+			Picture: providers.SlackPictureURL, Logger: logger})
 	}
-	return service, nil
+	service = appconn.NewService(appconnpg.New(pool), cfg)
+	if err := service.CheckForms(ctx); err != nil {
+		return nil, nil, errorx.Wrap(err, string(envConnectionProvidersFile))
+	}
+	return service, channels, nil
+}
+
+// slackToken is the app's own token in w.
+func slackToken(ctx context.Context, connections *appconn.Service, w slackapp.Workspace) (string, error) {
+	token, err := connections.AccessToken(ctx, w.Org, w.Connection)
+	return token.AccessToken, err
 }
 
 // slackApp is garam's own Slack app (ADR-0478), which one provider of the
@@ -761,8 +781,7 @@ func slackApp(pool *pgxpool.Pool, connections *appconn.Service, registry prometh
 		SignIn: slackapp.SignIn{ClientID: p.ClientID, ClientSecret: p.ClientSecret, Redirect: linkURL,
 			Endpoints: slackapp.SlackEndpoints},
 		Token: func(ctx context.Context, w slackapp.Workspace) (string, error) {
-			token, err := connections.AccessToken(ctx, w.Org, w.Connection)
-			return token.AccessToken, err
+			return slackToken(ctx, connections, w)
 		},
 		Ended:  events.Ended,
 		Logger: logger,

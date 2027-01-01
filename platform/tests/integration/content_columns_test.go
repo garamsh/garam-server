@@ -31,7 +31,7 @@ var sealedOfTheirOwn = []string{"webhooks", "webhook_requests", "bot_work_names"
 // contentInPlaintext are the columns of content that are not sealed, by
 // why each is not.
 var contentInPlaintext = map[string][]string{
-	"a name, which ADR-0479 decision 14 leaves readable":                                {"products.name", "product_processes.name"},
+	"a name, which ADR-0479 decision 14 leaves readable":                                {"products.name", "product_processes.name", "slack_channels.name"},
 	"what a product says of itself to whoever may buy it":                               {"products.promotion_title", "products.promotion_summary", "products.promotion_intro", "products.image"},
 	"a file of an order or a product, a limit of ADR-0480":                              {"store_files.name", "store_files.data"},
 	"a work item, which the Cowork's tasks took the place of":                           {"org_work_items.title", "org_work_items.context"},
@@ -179,7 +179,8 @@ org_presence: org_grn participant_grn status
 org_services: org_grn name changed_by
 org_trust_policies: org_grn policy
 org_work_items: org_grn assignee_grn given_by_grn state
-orgs: grn name cowork_default_role bot_internet bot_hosts
+orgs: grn name cowork_default_role bot_internet bot_hosts bot_work_changed_by
+bot_work_settings: org_grn bot_grn changed_by
 password_attempts: attempt_id client network holder name
 password_credentials: user_grn verifier
 personal_bots: grn owner_grn name pc pc_name display_name look ai_engine ai_model
@@ -213,9 +214,12 @@ sessions: token_hash user_grn kind name refresh_hash cnf_jkt device_name signed_
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
 sign_up_attempts: attempt_id client network
+slack_channel_bots: bot_grn
+slack_channels: team_id channel
 slack_events: event_id
 slack_link_tries: org_grn user_grn session_id state_hash nonce_hash ended
-slack_people: team_id slack_user org_grn user_grn name
+slack_people: team_id slack_user org_grn user_grn name rooms
+slack_pictures: id team_id look
 slack_workspaces: team_id org_grn name bot_user
 store_files: owner_grn role media_type
 user_photos: id user_grn

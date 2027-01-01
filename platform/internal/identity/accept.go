@@ -203,6 +203,9 @@ func (i *Issuer) acceptBound(ctx context.Context, token, proofKey, audience stri
 	if err != nil && !(noRun && errors.Is(err, botrun.ErrNone)) {
 		return signer.Claims{}, accepted, err
 	}
+	if err := i.askedOf(ctx, accepted); err != nil {
+		return signer.Claims{}, accepted, err
+	}
 	return claims, accepted, nil
 }
 

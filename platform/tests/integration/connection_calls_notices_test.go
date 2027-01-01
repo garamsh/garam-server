@@ -138,22 +138,6 @@ func TestBotTools_AreThoseTheBotMayCallNow(t *testing.T) {
 	assert.ErrorIs(t, err, connection.ErrBotOff)
 }
 
-// TestBotConnection_AskIsNotSetWhereNoInboxHoldsIt: an ask is answered
-// in the Inbox, which an organization whose tasks have not moved lacks.
-func TestBotConnection_AskIsNotSetWhereNoInboxHoldsIt(t *testing.T) {
-	w := newCallsWorld(t, connection.ValueAllow)
-	h := w.http(t)
-	path := "/v1/orgs/" + w.acme.Identifier + "/bots/" + w.bot.Identifier + "/connections/called"
-
-	h.moveTasks(false)
-	status, _, body := h.do("ada", http.MethodPut, path, map[string]any{"value": "ask"})
-	assert.Equal(t, http.StatusServiceUnavailable, status, body)
-	assert.Equal(t, "cowork.tasks_moving", body["reason"])
-	h.moveTasks(true)
-	status, _, body = h.do("ada", http.MethodPut, path, map[string]any{"value": "ask"})
-	assert.Equal(t, http.StatusOK, status, body)
-}
-
 // TestConnectionNotice_AdministratorsAreToldThatWhoConnectedLeft holds
 // ADR-0477 decision 4: the organization's administrators are told whose
 // account it still uses, and nobody else.

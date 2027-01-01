@@ -145,7 +145,7 @@ func (s *Calls) Add(ctx context.Context, c connection.Call, answerer grn.GRN) (c
 		// What was judged is what the locked row says, or it is judged
 		// again.
 		judged := connection.ValueAllow
-		if !answerer.IsZero() {
+		if !answerer.IsZero() && !c.Anyway {
 			judged = connection.ValueAsk
 		}
 		if connection.Value(value) != judged {

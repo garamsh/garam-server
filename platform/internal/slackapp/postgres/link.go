@@ -44,7 +44,7 @@ func (s *Store) KeepName(ctx context.Context, w slackapp.Workspace, slackUser, n
 	q := db.New(s.pool)
 	err := q.KeepName(ctx, db.KeepNameParams{TeamID: w.Team, SlackUser: slackUser, Name: name, At: stamp(at)})
 	if err == nil {
-		err = q.ForgetNames(ctx, stamp(at.Add(-slackapp.NameKept)))
+		err = q.ForgetNames(ctx, stamp(at.Add(-slackapp.AnswerKept)))
 	}
 	return pgxerr.Classify(err, "keep a slack name", nil, nil)
 }

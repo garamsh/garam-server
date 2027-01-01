@@ -1,6 +1,7 @@
 # ADR 0494: An organization made from the release that moves tasks is marked moved, and one whose rules no rule of tasks says is not moved, and one that holds tasks of before is moved only where an operator turns it on
 
-> Status: accepted; amends
+> Status: superseded by
+> [ADR-0499](./0499-no-task-of-before-is-moved-and-every-organization-is-marked-moved.md); amends
 > [ADR-0467](./0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
 > (decision 9, which it replaces, and on which organizations the move of
 > decisions 17 and 18 takes)

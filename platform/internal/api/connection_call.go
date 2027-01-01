@@ -77,7 +77,7 @@ func (s *Server) GetConnectionCall(w http.ResponseWriter, r *http.Request, orgSl
 		return
 	}
 	shown, err := s.connectionAsks.Get(r.Context(), orgGRN(orgSlug), person, id)
-	s.writeConnectionCall(w, r, orgSlug, shown, err)
+	s.writeConnectionCall(w, r, orgSlug, person, shown, err)
 }
 
 // AnswerConnectionCall presses what a bot asked.
@@ -103,11 +103,12 @@ func (s *Server) AnswerConnectionCall(w http.ResponseWriter, r *http.Request, or
 	}
 	shown, err := s.connectionAsks.Press(r.Context(), orgGRN(orgSlug), person, id, body.Revision, body.Digest,
 		connection.Press(body.Press))
-	s.writeConnectionCall(w, r, orgSlug, shown, err)
+	s.writeConnectionCall(w, r, orgSlug, person, shown, err)
 }
 
-// writeConnectionCall answers a call, with what its run had read.
-func (s *Server) writeConnectionCall(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, shown connection.Shown, err error) {
+// writeConnectionCall answers a call, with what its run had read and what
+// reader, zero for the bot itself, may see of a Slack channel it names.
+func (s *Server) writeConnectionCall(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, reader grn.GRN, shown connection.Shown, err error) {
 	if err != nil {
 		writeError(w, err)
 		return
@@ -116,6 +117,9 @@ func (s *Server) writeConnectionCall(w http.ResponseWriter, r *http.Request, org
 	if err == nil {
 		err = s.fillContentFrom(r.Context(), orgGRN(orgSlug),
 			map[string][]**[]apigen.ContentSource{out.Id: {&out.ContentFrom}})
+	}
+	if err == nil && !reader.IsZero() {
+		err = s.nameSlackChannels(r.Context(), orgGRN(orgSlug), reader, &out)
 	}
 	if err != nil {
 		writeError(w, err)

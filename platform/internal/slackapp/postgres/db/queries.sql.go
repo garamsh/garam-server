@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addPicture = `-- name: AddPicture :exec
+INSERT INTO slack_pictures (id, team_id, look) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+`
+
+type AddPictureParams struct {
+	ID     []byte
+	TeamID string
+	Look   []byte
+}
+
+func (q *Queries) AddPicture(ctx context.Context, arg AddPictureParams) error {
+	_, err := q.db.Exec(ctx, addPicture, arg.ID, arg.TeamID, arg.Look)
+	return err
+}
+
 const beginTry = `-- name: BeginTry :exec
 INSERT INTO slack_link_tries (org_grn, user_grn, session_id, started_at, state_hash, nonce_hash)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -99,6 +114,18 @@ func (q *Queries) EndTry(ctx context.Context, arg EndTryParams) error {
 	return err
 }
 
+const forgetChannels = `-- name: ForgetChannels :exec
+UPDATE slack_channels c SET private = NULL, other_company = NULL, app_in = NULL, name = NULL, read_at = NULL
+FROM (SELECT was.id FROM slack_channels was WHERE was.read_at < $1 ORDER BY was.id FOR UPDATE SKIP LOCKED) old
+WHERE c.id = old.id
+`
+
+// One somebody holds is left to the next.
+func (q *Queries) ForgetChannels(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, forgetChannels, before)
+	return err
+}
+
 const forgetEvents = `-- name: ForgetEvents :exec
 DELETE FROM slack_events WHERE taken_at < now() - interval '1 day'
 `
@@ -120,6 +147,19 @@ func (q *Queries) ForgetNames(ctx context.Context, before pgtype.Timestamptz) er
 	return err
 }
 
+const forgetRooms = `-- name: ForgetRooms :exec
+UPDATE slack_people p SET rooms = NULL, rooms_at = NULL
+FROM (SELECT was.team_id, was.slack_user FROM slack_people was WHERE was.rooms_at < $1
+      ORDER BY was.team_id, was.slack_user FOR UPDATE SKIP LOCKED) old
+WHERE p.team_id = old.team_id AND p.slack_user = old.slack_user
+`
+
+// One somebody holds is left to the next.
+func (q *Queries) ForgetRooms(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, forgetRooms, before)
+	return err
+}
+
 const forgetTries = `-- name: ForgetTries :exec
 DELETE FROM slack_link_tries WHERE started_at < $1
 `
@@ -127,6 +167,34 @@ DELETE FROM slack_link_tries WHERE started_at < $1
 func (q *Queries) ForgetTries(ctx context.Context, before pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, forgetTries, before)
 	return err
+}
+
+const getBotFace = `-- name: GetBotFace :one
+SELECT coalesce(r.name, p.name, b.name, '')::text AS name, coalesce(r.look, l.look) AS look, r.owner_grn AS owner
+FROM (SELECT $1::text AS grn) a
+LEFT JOIN registered_bots r ON r.grn = a.grn AND r.org_grn = $2::text AND r.state = 'active'
+LEFT JOIN placed_bots p ON p.grn = a.grn AND p.org_grn = $2::text
+LEFT JOIN bots b ON b.grn = a.grn AND b.org_grn = $2::text
+LEFT JOIN bot_looks l ON l.grn = a.grn
+`
+
+type GetBotFaceParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+type GetBotFaceRow struct {
+	Name  string
+	Look  []byte
+	Owner pgtype.Text
+}
+
+// The bot's name and look, by whichever of garam's records it has.
+func (q *Queries) GetBotFace(ctx context.Context, arg GetBotFaceParams) (GetBotFaceRow, error) {
+	row := q.db.QueryRow(ctx, getBotFace, arg.BotGrn, arg.OrgGrn)
+	var i GetBotFaceRow
+	err := row.Scan(&i.Name, &i.Look, &i.Owner)
+	return i, err
 }
 
 const getLastTry = `-- name: GetLastTry :one
@@ -196,6 +264,55 @@ func (q *Queries) GetPerson(ctx context.Context, arg GetPersonParams) (string, e
 	var user_grn string
 	err := row.Scan(&user_grn)
 	return user_grn, err
+}
+
+const getPicture = `-- name: GetPicture :one
+SELECT look FROM slack_pictures WHERE id = $1
+`
+
+func (q *Queries) GetPicture(ctx context.Context, id []byte) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getPicture, id)
+	var look []byte
+	err := row.Scan(&look)
+	return look, err
+}
+
+const getPictureOf = `-- name: GetPictureOf :one
+SELECT id FROM slack_pictures WHERE team_id = $1 AND look = $2
+`
+
+type GetPictureOfParams struct {
+	TeamID string
+	Look   []byte
+}
+
+func (q *Queries) GetPictureOf(ctx context.Context, arg GetPictureOfParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getPictureOf, arg.TeamID, arg.Look)
+	var id []byte
+	err := row.Scan(&id)
+	return id, err
+}
+
+const getRooms = `-- name: GetRooms :one
+SELECT slack_user, rooms, rooms_at FROM slack_people WHERE org_grn = $1 AND user_grn = $2
+`
+
+type GetRoomsParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+type GetRoomsRow struct {
+	SlackUser string
+	Rooms     []string
+	RoomsAt   pgtype.Timestamptz
+}
+
+func (q *Queries) GetRooms(ctx context.Context, arg GetRoomsParams) (GetRoomsRow, error) {
+	row := q.db.QueryRow(ctx, getRooms, arg.OrgGrn, arg.UserGrn)
+	var i GetRoomsRow
+	err := row.Scan(&i.SlackUser, &i.Rooms, &i.RoomsAt)
+	return i, err
 }
 
 const getWorkspace = `-- name: GetWorkspace :one
@@ -270,6 +387,20 @@ func (q *Queries) GetWriter(ctx context.Context, arg GetWriterParams) (GetWriter
 	return i, err
 }
 
+const holdBack = `-- name: HoldBack :exec
+UPDATE slack_channels SET next_post_at = greatest(next_post_at, clock_timestamp() + $1::interval) WHERE id = $2
+`
+
+type HoldBackParams struct {
+	Held pgtype.Interval
+	ID   pgtype.UUID
+}
+
+func (q *Queries) HoldBack(ctx context.Context, arg HoldBackParams) error {
+	_, err := q.db.Exec(ctx, holdBack, arg.Held, arg.ID)
+	return err
+}
+
 const holdMember = `-- name: HoldMember :one
 SELECT true::bool AS active FROM org_members
 WHERE org_grn = $1 AND user_grn = $2 AND suspended_at IS NULL
@@ -305,6 +436,38 @@ func (q *Queries) HoldWorkspace(ctx context.Context, arg HoldWorkspaceParams) (p
 	return installed_at, err
 }
 
+const keepChannels = `-- name: KeepChannels :exec
+UPDATE slack_channels c
+SET private = f.private, other_company = f.other_company, app_in = f.app_in, name = nullif(f.name, ''), read_at = $1
+FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::boolean[]) AS private, unnest($4::boolean[]) AS other_company,
+             unnest($5::boolean[]) AS app_in, unnest($6::text[]) AS name) f
+JOIN (SELECT was.id FROM slack_channels was WHERE was.id = ANY ($2::uuid[]) ORDER BY was.id FOR UPDATE SKIP LOCKED) held
+    ON held.id = f.id
+WHERE c.id = f.id
+`
+
+type KeepChannelsParams struct {
+	At           pgtype.Timestamptz
+	Ids          []pgtype.UUID
+	Private      []bool
+	OtherCompany []bool
+	AppIn        []bool
+	Names        []string
+}
+
+// One somebody holds keeps what it had, and is asked of Slack again.
+func (q *Queries) KeepChannels(ctx context.Context, arg KeepChannelsParams) error {
+	_, err := q.db.Exec(ctx, keepChannels,
+		arg.At,
+		arg.Ids,
+		arg.Private,
+		arg.OtherCompany,
+		arg.AppIn,
+		arg.Names,
+	)
+	return err
+}
+
 const keepName = `-- name: KeepName :exec
 UPDATE slack_people SET name = $1::text, named_at = $2 WHERE team_id = $3 AND slack_user = $4
 `
@@ -319,6 +482,27 @@ type KeepNameParams struct {
 func (q *Queries) KeepName(ctx context.Context, arg KeepNameParams) error {
 	_, err := q.db.Exec(ctx, keepName,
 		arg.Name,
+		arg.At,
+		arg.TeamID,
+		arg.SlackUser,
+	)
+	return err
+}
+
+const keepRooms = `-- name: KeepRooms :exec
+UPDATE slack_people SET rooms = $1::text[], rooms_at = $2 WHERE team_id = $3 AND slack_user = $4
+`
+
+type KeepRoomsParams struct {
+	Rooms     []string
+	At        pgtype.Timestamptz
+	TeamID    string
+	SlackUser string
+}
+
+func (q *Queries) KeepRooms(ctx context.Context, arg KeepRoomsParams) error {
+	_, err := q.db.Exec(ctx, keepRooms,
+		arg.Rooms,
 		arg.At,
 		arg.TeamID,
 		arg.SlackUser,
@@ -352,6 +536,119 @@ func (q *Queries) LinkPerson(ctx context.Context, arg LinkPersonParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listChannels = `-- name: ListChannels :many
+SELECT id, channel, private, other_company, app_in, name, read_at FROM slack_channels
+WHERE team_id = $1 AND id = ANY ($2::uuid[])
+`
+
+type ListChannelsParams struct {
+	TeamID string
+	Ids    []pgtype.UUID
+}
+
+type ListChannelsRow struct {
+	ID           pgtype.UUID
+	Channel      string
+	Private      pgtype.Bool
+	OtherCompany pgtype.Bool
+	AppIn        pgtype.Bool
+	Name         pgtype.Text
+	ReadAt       pgtype.Timestamptz
+}
+
+func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]ListChannelsRow, error) {
+	rows, err := q.db.Query(ctx, listChannels, arg.TeamID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChannelsRow
+	for rows.Next() {
+		var i ListChannelsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Channel,
+			&i.Private,
+			&i.OtherCompany,
+			&i.AppIn,
+			&i.Name,
+			&i.ReadAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGivenChannels = `-- name: ListGivenChannels :many
+SELECT c.id, c.channel, c.private, c.other_company, c.app_in, c.name, c.read_at, b.outside_when_given,
+       w.team_id, w.org_grn, w.name AS connection, w.bot_user, w.installed_at
+FROM slack_channel_bots b
+JOIN slack_channels c ON c.id = b.channel_id
+JOIN slack_workspaces w ON w.team_id = c.team_id
+WHERE b.bot_grn = $1 AND w.org_grn = $2
+ORDER BY c.id
+`
+
+type ListGivenChannelsParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+type ListGivenChannelsRow struct {
+	ID               pgtype.UUID
+	Channel          string
+	Private          pgtype.Bool
+	OtherCompany     pgtype.Bool
+	AppIn            pgtype.Bool
+	Name             pgtype.Text
+	ReadAt           pgtype.Timestamptz
+	OutsideWhenGiven bool
+	TeamID           string
+	OrgGrn           string
+	Connection       string
+	BotUser          string
+	InstalledAt      pgtype.Timestamptz
+}
+
+func (q *Queries) ListGivenChannels(ctx context.Context, arg ListGivenChannelsParams) ([]ListGivenChannelsRow, error) {
+	rows, err := q.db.Query(ctx, listGivenChannels, arg.BotGrn, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGivenChannelsRow
+	for rows.Next() {
+		var i ListGivenChannelsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Channel,
+			&i.Private,
+			&i.OtherCompany,
+			&i.AppIn,
+			&i.Name,
+			&i.ReadAt,
+			&i.OutsideWhenGiven,
+			&i.TeamID,
+			&i.OrgGrn,
+			&i.Connection,
+			&i.BotUser,
+			&i.InstalledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockWorkspace = `-- name: LockWorkspace :exec
@@ -417,6 +714,26 @@ func (q *Queries) TakeEvent(ctx context.Context, eventID string) (int64, error) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const takeTurn = `-- name: TakeTurn :one
+UPDATE slack_channels SET next_post_at = greatest(next_post_at, clock_timestamp()) + interval '1 second'
+WHERE id = $1 AND (next_post_at IS NULL OR next_post_at < clock_timestamp() + $2::interval)
+RETURNING greatest(next_post_at - interval '1 second' - clock_timestamp(), interval '0')::interval AS wait
+`
+
+type TakeTurnParams struct {
+	ID     pgtype.UUID
+	Within pgtype.Interval
+}
+
+// Posts to one channel go a second apart, whichever replica sends them:
+// each takes the next second under the row's lock, and waits for it.
+func (q *Queries) TakeTurn(ctx context.Context, arg TakeTurnParams) (pgtype.Interval, error) {
+	row := q.db.QueryRow(ctx, takeTurn, arg.ID, arg.Within)
+	var wait pgtype.Interval
+	err := row.Scan(&wait)
+	return wait, err
 }
 
 const unlink = `-- name: Unlink :exec
