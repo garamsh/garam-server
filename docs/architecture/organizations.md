@@ -685,6 +685,36 @@ most. Without one the staff routes answer 404. A bot's instructions,
 declarations and the messages of orders, in plaintext today, are sealed
 before staff access is offered.
 
+## Kept secrets
+
+An operation that answers a secret answers a bot none: what it would
+have answered waits in `kept_secrets` for a person to take
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+decision 8). Nothing keeps one yet: no bot reaches those operations.
+
+- The answer is sealed under the organization's space key, bound to the
+  operation, the person it waits for, `of` and the expiry, so a row
+  changed in any of them opens nothing. `of` is held as written, since
+  not every thing has a type a GRN is declared for, and it never names a
+  person.
+- An answer is kept, and taken, only where it holds what its operation
+  answers; one of another shape is refused and not deleted.
+- `listKeptSecrets` answers what waits for the caller, without the
+  secrets. `takeKeptSecret` answers one once, with `no-store`, and
+  deletes it. Another person's, an expired one and a taken one are 404.
+  So is one that opens nothing any more, and the list leaves it out: a
+  revoked, accepted or expired invitation, a withdrawn or retired key, a
+  spent, replaced or expired registration token.
+- A suspended member is refused both routes.
+- A take asks what the operation's own route asks, now: inviting, and
+  whatever an invitation to that role asks beside it;
+  `iam:instance.register` or `.reissue` on the installation; for an
+  operator's key `iam:operator.reissue`, or `iam:operator.register`
+  while the operator has had one key only. A refused take leaves the
+  secret waiting.
+- It is gone after 24 hours, or when what it opens ends if that is
+  sooner, with its organization and with the account it waits for.
+
 ## Products
 
 An organization keeps the products it makes in `platform/internal/product`

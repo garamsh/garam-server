@@ -194,6 +194,9 @@ var tableOwners = map[string]map[string]companyData{
 		"invitation_mail_sends": out(outBook),
 		"mail_suppressions":     out(outBook),
 	},
+	"keptsecret": {
+		"kept_secrets": out(outKey),
+	},
 	"message": {
 		"message_signing_keys": out(outKey),
 		"messages":             out(outChat),
