@@ -26,11 +26,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/blob/memory"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
+	"github.com/garamsh/garam-server/platform/internal/contact"
+	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -40,6 +44,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
+	"github.com/garamsh/garam-server/platform/internal/product"
+	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -67,6 +73,7 @@ var sealedTables = []string{
 	"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail",
 	"team_mail", "org_mail",
 	"tasks", "task_moves", "task_questions", "task_answers", "task_comments",
+	"registered_bots", "bot_seat_terms", "bot_declarations", "bot_declaration_changes", "store_order_messages",
 }
 
 // plainTables are those of sealedTables whose rows an unsealing writes
@@ -92,10 +99,44 @@ type sealedWorld struct {
 	sent   string
 	files  documentpg.Files
 	keeper grn.GRN
-	// mailed is a bot that holds mail.
-	mailed grn.GRN
+	// mailed is a bot that holds mail, desk a seat, cluster where a bot is
+	// declared, and order one with a message.
+	mailed, desk, cluster grn.GRN
+	order                 string
 	// word begins everything it says.
 	word string
+}
+
+// saysWords tells bots what they are to do, and says something of an
+// order.
+func (w *sealedWorld) saysWords() {
+	w.t.Helper()
+	ctx := context.Background()
+	_, err := w.registrationWorld.store.Request(ctx, w.org, w.sender, registration.Offer{
+		Name: "Reader", Soul: w.word + " soul", Isolation: registration.IsolationOnThisPC,
+	})
+	require.NoError(w.t, err)
+	declared, err := bot.ParseDeclaredObject([]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
+		"metadata":{"namespace":"team-a","name":"reviewer"},
+		"spec":{"persona":{"role":"` + w.word + ` role"},"agent":{"harness":"claude-code"}}}`))
+	require.NoError(w.t, err)
+	_, _, err = botpg.New(w.pool, w.store).Declare(ctx, w.cluster, "says-"+w.org.Identifier, declared)
+	require.NoError(w.t, err)
+
+	shop, maker := productpg.New(w.pool, w.store), w.owner.String()
+	p, err := shop.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
+	require.NoError(w.t, err)
+	_, err = shop.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Make", Owner: maker})
+	require.NoError(w.t, err)
+	_, err = shop.Promote(ctx, w.org, p.ID, product.Promotion{Title: "Blue mugs", Summary: "Made to order"})
+	require.NoError(w.t, err)
+	_, err = shop.Publish(ctx, w.org, p.ID, true)
+	require.NoError(w.t, err)
+	order, err := shop.Place(ctx, p.ID, w.sender.String(), product.OrderDraft{Title: "A mug", Request: "Blue", For: product.ForMe}, w.sender.String())
+	require.NoError(w.t, err)
+	w.order = order.ID
+	_, err = shop.Say(ctx, order.ID, product.Message{Author: maker, Side: product.Maker, Kind: product.KindMessage, Body: w.word + " blue"})
+	require.NoError(w.t, err)
 }
 
 // asksOnAnErrand has a personal bot of Bob's ask him something on the
@@ -244,11 +285,13 @@ func sealedWorldSaying(t *testing.T, p *pgxpool.Pool, name, secret string) seale
 	require.NoError(t, err)
 
 	seats := seatpg.New(w.pool, w.store)
-	desk, err := seats.Create(ctx, w.org, w.owner, seat.Draft{Terms: seat.Terms{Name: "Desk", Instructions: "x"}})
+	desk, err := seats.Create(ctx, w.org, w.owner, seat.Draft{Terms: seat.Terms{Name: "Desk", Instructions: secret + " instructs"}})
 	require.NoError(t, err)
 	_, err = seats.Leave(ctx, w.org, desk.GRN, w.sender, secret+" left")
 	require.NoError(t, err)
-	w.mailed = declareClusterBot(t, w.registrationWorld, instancesOf(t, w.pool, connectorIn(t, w.pool, name), 1)[0], "decl-"+name)
+	w.desk, w.cluster = desk.GRN, instancesOf(t, w.pool, connectorIn(t, w.pool, name), 1)[0]
+	w.mailed = declareClusterBot(t, w.registrationWorld, w.cluster, "decl-"+name)
+	w.saysWords()
 	_, err = w.registrationWorld.store.Send(ctx, w.mailed, w.sender, secret+" mail")
 	require.NoError(t, err)
 
@@ -358,6 +401,24 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	keep("what it says", said, err)
 	everybody, err := orgeventpg.New(w.pool, store).MailOf(ctx, w.sender, orgevent.From{}, listfilter.Filter{Limit: 10})
 	keep("mail to everybody", everybody, err)
+	desk, err := seatpg.New(w.pool, store).Get(ctx, w.org, w.desk)
+	keep("a seat", desk, err)
+	bots, err := registrationpg.New(w.pool, store).ListAll(ctx, w.org)
+	keep("registered bots", bots, err)
+	handed := botpg.New(w.pool, store)
+	declared, err := handed.ListDeclarations(ctx, w.cluster)
+	for _, d := range declared {
+		keep("declared "+d.ID, d.Object.JSON(), nil)
+	}
+	keep("declarations", len(declared), err)
+	for name, after := range map[string]string{"everything declared": "", "every change declared": "c.0"} {
+		page, err := handed.DeclarationPage(ctx, w.cluster, &after, 100)
+		keep(name, page, err)
+	}
+	shelf, err := contactpg.New(w.pool, store).Entries(ctx, w.org, contact.Selection{Every: true})
+	keep("contacts", shelf, err)
+	ordered, err := productpg.New(w.pool, store).Messages(ctx, w.order)
+	keep("an order's messages", ordered, err)
 	raw, err := json.Marshal(out)
 	require.NoError(w.t, err)
 	return string(raw)

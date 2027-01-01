@@ -58,6 +58,13 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, asked bot.Dec
 	)
 	err := s.declaring(ctx, g, app.ErrInstanceNotFound, func(q *db.Queries, keys seal.Keys, now time.Time) error {
 		created = false
+		// The key is asked for before admits are, which a run for its sake
+		// would ask again.
+		if keys.SealsWords() {
+			if _, err := keys.Write(ctx, seal.Owner{GRN: grn.Org(g.Organization).String()}); err != nil {
+				return err
+			}
+		}
 		generation := int64(1)
 		current, err := q.GetDeclarationForWrite(ctx, id)
 		own := err == nil && current.InstanceGrn == g.String()

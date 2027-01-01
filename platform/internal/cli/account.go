@@ -18,6 +18,8 @@ import (
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/photo"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -68,6 +70,14 @@ func (c clearingPhotos) Erase(ctx context.Context, who grn.GRN) error {
 	return nil
 }
 
+// noRoot stands for a root key the command was not given, and answers why
+// to whatever asks for it.
+type noRoot struct{ why error }
+
+func (r noRoot) Wrap(context.Context, []byte) (string, error)   { return "", r.why }
+func (r noRoot) Unwrap(context.Context, string) ([]byte, error) { return nil, r.why }
+func (r noRoot) Rewrap(context.Context, string) (string, error) { return "", r.why }
+
 // newAccountDeletionCommand constructs `garam account-deletion
 // save|restore`: what a backup restored in a database's place is told of
 // the accounts and organizations deleted since
@@ -82,7 +92,8 @@ func newAccountDeletionCommand() *cobra.Command {
 			"as `save` wrote them to the file, erase every account that is due, end every sign-in " +
 			"and take every app connection. It prints what it would do and does it with --confirm alone. " +
 			"Run it after the migrations and before any api. It ends with an error while an " +
-			"account that is due is left, and may be run again until it does not.",
+			"account that is due is left, and may be run again until it does not. " +
+			"Once messages are sealed it takes the root key `serve api` takes too.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if from.lost == (len(args) == 1) {
@@ -92,12 +103,19 @@ func newAccountDeletionCommand() *cobra.Command {
 				return errorx.New(errorx.KindInvalidArgument, "--erased is for --lost: what was saved names who was erased")
 			}
 			cmd.SetContext(orgchange.ByGaram(cmd.Context()))
+			// An account that is erased leaves messages to others, sealed
+			// under their keys. Where no message is sealed, none is asked
+			// for, and the command runs without a root key as it did.
+			keys, err := coworkKeys()
+			if err != nil {
+				keys = seal.NewKeyring(noRoot{err})
+			}
 			pool, err := openPool(cmd.Context())
 			if err != nil {
 				return err
 			}
 			defer pool.Close()
-			return restoreDeletions(cmd, accountpg.New(pool, nil), args, from)
+			return restoreDeletions(cmd, accountpg.New(pool, sealpg.NewKeySpace(pool, keys)), args, from)
 		},
 	}
 	restore.Flags().BoolVar(&from.confirm, "confirm", false, "do what is printed without it")

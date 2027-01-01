@@ -36,6 +36,10 @@ var sealedInPlace = []string{
 // another.
 var messageTables = []string{"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail", "team_mail", "org_mail"}
 
+// wordTables are the tables of what bots are told and of an order's
+// messages (ADR-0479 decision 14).
+var wordTables = []string{"registered_bots", "bot_seat_terms", "bot_declarations", "bot_declaration_changes", "store_order_messages"}
+
 // readableColumns are the columns of the sealed tables that stay
 // readable, none of them what a person wrote: who, which, of what kind,
 // in what order, and the wrapped keys. A participant's name is no page's
@@ -103,6 +107,16 @@ var readableColumns = []string{
 	"task_comments.org_grn", "task_comments.by_grn",
 	"task_changes.org_grn", "task_changes.by_grn", "task_changes.via", "task_changes.parts",
 	"task_moving.org_grn", "task_gone.org_grn", "task_gone_comments.org_grn",
+	// A bot's name and its job are on the organization's list of bots.
+	"registered_bots.company", "registered_bots.engine", "registered_bots.grn", "registered_bots.isolation", "registered_bots.job",
+	"registered_bots.look", "registered_bots.model", "registered_bots.name", "registered_bots.org_grn", "registered_bots.owner_grn",
+	"registered_bots.seat_grn", "registered_bots.state",
+	"bot_seat_terms.job", "bot_seat_terms.name", "bot_seat_terms.sealed_for", "bot_seat_terms.seat_grn", "bot_seat_terms.written_by",
+	"bot_declarations.id", "bot_declarations.instance_grn", "bot_declarations.kind", "bot_declarations.name", "bot_declarations.namespace",
+	"bot_declarations.traceparent",
+	"bot_declaration_changes.declaration_id", "bot_declaration_changes.instance_grn", "bot_declaration_changes.op",
+	"bot_declaration_changes.traceparent",
+	"store_order_messages.author_grn", "store_order_messages.kind", "store_order_messages.side",
 }
 
 // TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable
@@ -118,7 +132,7 @@ func TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable(t *test
 			JOIN information_schema.tables USING (table_schema, table_name)
 		WHERE table_type = 'BASE TABLE' AND table_schema = 'public' AND (table_name LIKE 'cowork\_%' OR table_name LIKE 'org\_skill%'
 		    OR table_name = 'tasks' OR table_name LIKE 'task\_%' OR table_name = ANY($1))
-		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool')`, messageTables)
+		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool')`, slices.Concat(messageTables, wordTables))
 	require.NoError(t, err)
 	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)

@@ -31,6 +31,24 @@ func keySpace(t testing.TB, p *pgxpool.Pool) *sealpg.KeySpace {
 	return sealpg.NewKeySpace(p, spaceKeys(t))
 }
 
+// plainKeySpace is keySpace of a deployment that seals no words yet.
+func plainKeySpace(t testing.TB, p *pgxpool.Pool) *sealpg.KeySpace {
+	t.Helper()
+	return sealpg.NewKeySpace(p, spaceKeys(t).SealingWords(false))
+}
+
+// putWordColumns gives a schema from before the words were sealed the
+// columns the stores read, and leaves them empty.
+func putWordColumns(t *testing.T, p *pgxpool.Pool) {
+	t.Helper()
+	execSQL(t, p, `ALTER TABLE registered_bots ADD COLUMN IF NOT EXISTS soul_sealed bytea, ADD COLUMN IF NOT EXISTS key_version integer NOT NULL DEFAULT 0`)
+	execSQL(t, p, `ALTER TABLE IF EXISTS bot_seat_terms ADD COLUMN IF NOT EXISTS instructions_sealed bytea, ADD COLUMN IF NOT EXISTS sealed_for text,
+		ADD COLUMN IF NOT EXISTS key_version integer NOT NULL DEFAULT 0`)
+	for _, table := range []string{"bot_declarations", "bot_declaration_changes"} {
+		execSQL(t, p, `ALTER TABLE `+table+` ADD COLUMN IF NOT EXISTS object_sealed bytea, ADD COLUMN IF NOT EXISTS key_version integer NOT NULL DEFAULT 0`)
+	}
+}
+
 // yjsEngine is the engine the platform runs pages' Yjs state on.
 func yjsEngine(t testing.TB) document.Engine {
 	t.Helper()

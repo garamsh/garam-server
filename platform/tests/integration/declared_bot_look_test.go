@@ -40,7 +40,7 @@ func TestDeclaredBotLook_IsAnsweredWithTheBot(t *testing.T) {
 	assert.Equal(t, botlook.Look{Color: "sky"}, all[w.seatOf(w.registered).String()].Look)
 	assert.True(t, all[w.second.String()].Look.IsZero())
 
-	bots, err := chatpg.New(w.pool, nil).Bots(ctx, w.org)
+	bots, err := chatpg.New(w.pool, keySpace(t, w.pool)).Bots(ctx, w.org)
 	require.NoError(t, err)
 	drawn := map[string]botlook.Look{}
 	for _, b := range bots {

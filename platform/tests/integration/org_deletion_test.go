@@ -42,6 +42,7 @@ func TestOrgDeletion_AnOrderStaysWithWhoPlacedIt(t *testing.T) {
 	w := newRegistrationWorld(t, "ordermaker")
 	store := productpg.New(w.pool, keySpace(t, w.pool))
 	maker, orderer := w.owner.String(), grnOf("user", "orderer").String()
+	execSQL(t, w.pool, `INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ($1, 'orderer', now(), now())`, orderer)
 	p, err := store.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
 	require.NoError(t, err)
 	make1, err := store.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Make", Owner: maker})

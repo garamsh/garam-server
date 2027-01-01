@@ -27,6 +27,7 @@ func before238(t *testing.T, name string) (*migrate.Migrate, *pgxpool.Pool, []ac
 	p, err := pgxpool.New(context.Background(), url)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
+	putWordColumns(t, p)
 	return m, p, connectedActors(t, p, 2)
 }
 
@@ -92,7 +93,7 @@ func admitted238(t *testing.T, page bot.Page) []string {
 func TestMigration000238_RewritesTheDeclarationsOnceAndBack(t *testing.T) {
 	ctx := context.Background()
 	m, p, actors := before238(t, "migrate_000238")
-	s := botpg.New(p, keySpace(t, p))
+	s := botpg.New(p, plainKeySpace(t, p))
 	a, b := actors[0], actors[1]
 	declared238(t, s, a, "reviewer", `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
 		"metadata":{"namespace":"team-a","name":"reviewer"},
@@ -217,7 +218,7 @@ func untouched238(t *testing.T, p *pgxpool.Pool) []string {
 func earlier238(t *testing.T, schema, expression string) (*migrate.Migrate, *pgxpool.Pool, actor) {
 	t.Helper()
 	m, p, actors := before238(t, schema)
-	declared238(t, botpg.New(p, keySpace(t, p)), actors[0], "held-back", `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
+	declared238(t, botpg.New(p, plainKeySpace(t, p)), actors[0], "held-back", `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
 		"metadata":{"namespace":"team-a","name":"held"},
 		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"}}}`)
 	rewritten238(t, p, "held-back", expression)
