@@ -181,6 +181,22 @@ func (q *Queries) DeleteTrustPolicy(ctx context.Context, orgGrn string) error {
 	return err
 }
 
+const getAnswerer = `-- name: GetAnswerer :one
+SELECT person_grn FROM bot_answerers WHERE org_grn = $1 AND bot_grn = $2
+`
+
+type GetAnswererParams struct {
+	OrgGrn string
+	BotGrn string
+}
+
+func (q *Queries) GetAnswerer(ctx context.Context, arg GetAnswererParams) (string, error) {
+	row := q.db.QueryRow(ctx, getAnswerer, arg.OrgGrn, arg.BotGrn)
+	var person_grn string
+	err := row.Scan(&person_grn)
+	return person_grn, err
+}
+
 const getAvailability = `-- name: GetAvailability :one
 SELECT d.instance_grn, a.status, a.reason, a.observed_generation, a.since, a.version, a.reported,
        r.observed_at AS report_observed_at
@@ -1254,6 +1270,22 @@ func (q *Queries) ResolveBotToken(ctx context.Context, tokenHash string) (Resolv
 		&i.ExpiresAt,
 	)
 	return i, err
+}
+
+const setAnswerer = `-- name: SetAnswerer :exec
+INSERT INTO bot_answerers (org_grn, bot_grn, person_grn) VALUES ($1, $2, $3)
+ON CONFLICT (org_grn, bot_grn) DO UPDATE SET person_grn = excluded.person_grn
+`
+
+type SetAnswererParams struct {
+	OrgGrn    string
+	BotGrn    string
+	PersonGrn string
+}
+
+func (q *Queries) SetAnswerer(ctx context.Context, arg SetAnswererParams) error {
+	_, err := q.db.Exec(ctx, setAnswerer, arg.OrgGrn, arg.BotGrn, arg.PersonGrn)
+	return err
 }
 
 const sweepBotTokens = `-- name: SweepBotTokens :exec

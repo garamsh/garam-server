@@ -358,6 +358,8 @@ export function ChatList({
         save: t("chat.save"),
         deleteTitle: (name) => t("chat.deleteTitle", { name }),
         deleteTitleMany: (count) => t("chat.deleteTitleMany", { count }),
+        deletedTitle: t("chat.deletedTitle"),
+        deletedTitleMany: (count) => t("chat.deletedTitleMany", { count }),
         deleting: t("chat.deleting"),
         ok: t("chat.ok"),
         orgFilter: t("chat.orgFilter"),

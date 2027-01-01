@@ -28,4 +28,13 @@ type EmailDomain struct {
 	RivalID         pgtype.UUID
 	RivalSince      pgtype.Timestamptz
 	MadeAtService   bool
+	OrgGone         bool
+}
+
+type EmailSetting struct {
+	OrgGrn  string
+	BotGrn  string
+	Enabled bool
+	Value   string
+	Version int64
 }
