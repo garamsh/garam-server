@@ -25,8 +25,10 @@ UPDATE orgs SET bot_work_stopped = @stopped, bot_work_changed_at = now(), bot_wo
 WHERE grn = @org_grn;
 
 -- name: SetBotSwitch :exec
+-- No row is on, so turning on a bot that has none writes nothing.
 INSERT INTO bot_work_settings (org_grn, bot_grn, switched_on, changed_by)
-VALUES (@org_grn, @bot_grn, @switched_on, sqlc.arg('changed_by')::text)
+SELECT @org_grn::text, @bot_grn::text, @switched_on::boolean, sqlc.arg('changed_by')::text
+WHERE NOT @switched_on::boolean OR EXISTS (SELECT 1 FROM bot_work_settings WHERE bot_grn = @bot_grn::text)
 ON CONFLICT (bot_grn) DO UPDATE SET
     switched_on = excluded.switched_on, changed_by = excluded.changed_by, changed_at = now()
 WHERE bot_work_settings.switched_on <> excluded.switched_on;

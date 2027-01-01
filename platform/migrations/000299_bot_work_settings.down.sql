@@ -1,5 +1,8 @@
 SET LOCAL lock_timeout = '5s';
 
+DROP TRIGGER bot_work_settings_clear_declaration ON bot_declarations;
+DROP FUNCTION bot_work_settings_clear_declaration();
+
 CREATE OR REPLACE FUNCTION org_change_kept(tbl name, r jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
     SELECT jsonb_strip_nulls(CASE tbl
         WHEN 'orgs' THEN jsonb_build_object(

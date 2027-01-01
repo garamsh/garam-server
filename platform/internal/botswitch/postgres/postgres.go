@@ -16,7 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botswitch"
 	"github.com/garamsh/garam-server/platform/internal/botswitch/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
-	"github.com/garamsh/garam-server/platform/internal/sealedtext"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -27,42 +27,47 @@ var errNoOrg = errorx.New(errorx.KindNotFound, "organization not found")
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
-	keys sealedtext.KeySpace
 }
 
 var _ botswitch.Store = (*Store)(nil)
 
-// New constructs a Postgres-backed store. keys open what a declaration
-// says of how its bot reaches its model.
-func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
-	return &Store{pool: pool, q: db.New(pool), keys: keys}
+// New constructs a Postgres-backed store.
+func New(pool *pgxpool.Pool) *Store {
+	return &Store{pool: pool, q: db.New(pool)}
 }
 
-// Held answers which switch keeps given work from starting bot, and
-// holds both as they are until tx ends. It is asked in the transaction
-// that makes the run, so that a stop pressed meanwhile misses none. A
-// bot on a subscription that nobody switched is off.
-func (s *Store) Held(ctx context.Context, tx pgx.Tx, org, bot grn.GRN) (botswitch.Hold, error) {
+// Held answers which switch keeps given work from starting a cluster's
+// bot, and holds both as they are until tx ends. It is asked in the
+// transaction that makes the run, so that a stop pressed meanwhile
+// misses none, and before that locks a turn: a stop locks the
+// organization, then turns, then runs. keys are tx's own, and open what
+// a sealed declaration says. A bot on a subscription is off whatever its
+// row says: garam does not know who signed in with it. With an error the
+// answer is HeldUnknown.
+func (s *Store) Held(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (botswitch.Hold, error) {
 	q := db.New(tx)
 	stopped, err := q.LockOrgSwitch(ctx, org.String())
 	if err != nil {
-		return "", pgxerr.Classify(err, "read the organization's switch", errNoOrg, nil)
+		return botswitch.HeldUnknown, pgxerr.Classify(err, "read the organization's switch", errNoOrg, nil)
 	}
 	if stopped {
 		return botswitch.HeldByOrg, nil
 	}
 	on, err := q.LockBotSwitch(ctx, db.LockBotSwitchParams{OrgGrn: org.String(), BotGrn: bot.String()})
 	if errors.Is(err, pgx.ErrNoRows) {
-		subscribed, err := botpg.OnSubscriptionIn(ctx, tx, s.keys, org, bot)
-		if err != nil || !subscribed {
-			return botswitch.HeldNone, err
-		}
-		return botswitch.HeldByBot, nil
+		on, err = true, nil
 	}
 	if err != nil {
-		return "", pgxerr.Classify(err, "read the bot's switch", nil, nil)
+		return botswitch.HeldUnknown, pgxerr.Classify(err, "read the bot's switch", nil, nil)
 	}
 	if !on {
+		return botswitch.HeldByBot, nil
+	}
+	subscribed, err := botpg.OnSubscriptionIn(ctx, tx, keys, org, bot)
+	if err != nil {
+		return botswitch.HeldUnknown, err
+	}
+	if subscribed {
 		return botswitch.HeldByBot, nil
 	}
 	return botswitch.HeldNone, nil

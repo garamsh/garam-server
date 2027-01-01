@@ -6,6 +6,7 @@
 --   bot_work_settings: one row a bot somebody switched. No row is on.
 --   orgs.bot_work_stopped and who changed it: the organization's
 -- switch.
+--   A trigger that deletes a bot's row as its declaration goes.
 --
 SET LOCAL lock_timeout = '5s';
 
@@ -41,3 +42,26 @@ $$;
 
 CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_work_settings
     FOR EACH ROW EXECUTE FUNCTION org_change_of_row('bot_grn');
+
+-- A switch goes with the declaration of its bot, as bot_switch_offs do.
+CREATE FUNCTION bot_work_settings_clear_declaration() RETURNS trigger
+LANGUAGE plpgsql VOLATILE AS $$
+DECLARE
+    v_row bot_declarations;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        v_row := OLD;
+    ELSE
+        v_row := NEW;
+    END IF;
+    IF v_row.kind = 'Bot' AND (TG_OP = 'DELETE' OR v_row.tombstoned) THEN
+        DELETE FROM bot_work_settings
+        WHERE bot_grn = 'grn:' || grn_org(v_row.instance_grn) || '/iam/bot/' || v_row.id;
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER bot_work_settings_clear_declaration
+    AFTER DELETE OR UPDATE OF tombstoned ON bot_declarations
+    FOR EACH ROW EXECUTE FUNCTION bot_work_settings_clear_declaration();

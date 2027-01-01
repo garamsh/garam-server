@@ -17,6 +17,7 @@ var (
 	errNoSwitches     = errorx.New(errorx.KindUnavailable, "the switches of given work are not configured")
 	errSwitchByPerson = errorx.New(errorx.KindPermissionDenied, "only a person switches what a bot starts by itself")
 	errOneOfBotWork   = errorx.New(errorx.KindInvalidArgument, "a change is one of startsItself and giving")
+	errNoStopped      = errorx.New(errorx.KindInvalidArgument, "stopped is true or false")
 	errNoGivingYet    = errorx.New(errorx.KindUnavailable, "choosing who may give a bot work is not built yet")
 	errBySubscription = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: "bot.subscription"},
 		"a bot on a subscription is turned on by who signed in with it alone")
@@ -152,12 +153,12 @@ func (s *Server) writeBotWork(w http.ResponseWriter, r *http.Request, c *caller,
 		writeError(w, err)
 		return
 	}
-	// A bot on a subscription that nobody switched is off.
-	starts := own.On && (!b.subscription || !own.ChangedAt.IsZero())
+	// A bot on a subscription is off: garam does not know who signed in.
+	starts := own.On && !b.subscription
 	out := apigen.BotWork{
 		StartsItself: starts,
 		Running:      running,
-		MayTurn:      mayConfigure && (starts || !b.subscription),
+		MayTurn:      mayConfigure && !b.subscription,
 		MayGive:      mayGive,
 	}
 	out.ChangedAt, out.ChangedBy = changed(own)
@@ -214,12 +215,20 @@ func (s *Server) UpdateOrgBotWork(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	var body apigen.OrgBotWorkChange
-	if err := decodeJSON(r, &body); err != nil {
+	// The generated type reads a body with no `stopped` as false, which
+	// would lift a stop.
+	var body struct {
+		Stopped *bool `json:"stopped"`
+	}
+	err = decodeJSON(r, &body)
+	if err == nil && body.Stopped == nil {
+		err = errNoStopped
+	}
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.switches.SetOrg(r.Context(), o, !body.Stopped, u.GRN); err != nil {
+	if err := s.switches.SetOrg(r.Context(), o, !*body.Stopped, u.GRN); err != nil {
 		writeError(w, err)
 		return
 	}

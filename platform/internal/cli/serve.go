@@ -463,7 +463,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
-		WithBotSwitches(botswitchpg.New(pool, documents)).
+		WithBotSwitches(botswitchpg.New(pool)).
 		WithPolicyRelay(countedRelay(relay, pool)).
 		WithMemberships(policyfeedpg.NewStore(pool)).
 		WithFence(fence).

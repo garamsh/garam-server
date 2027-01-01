@@ -25,6 +25,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botswitch"
 	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -44,9 +45,9 @@ func newSwitchWorld(t *testing.T, name string) switchWorld {
 		bots := botpg.New(pool, keySpace(t, pool))
 		apps := apppg.New(pool)
 		s.WithApps(apps, apps, bots, bots, bots).WithBotRuns(botrunpg.New(pool)).
-			WithBotSwitches(botswitchpg.New(pool, keySpace(t, pool)))
+			WithBotSwitches(botswitchpg.New(pool))
 	})}
-	w.switches, w.api = botswitchpg.New(w.pool, keySpace(t, w.pool)), served
+	w.switches, w.api = botswitchpg.New(w.pool), served
 	// A second administrator beside w.admin.
 	execSQL(t, w.pool, `UPDATE org_members SET role = 'admin' WHERE org_grn = $1 AND user_grn = $2`, w.org.String(), w.owner.String())
 	w.declare("apiKey")
@@ -100,12 +101,27 @@ func (w switchWorld) told(run string) (told bool) {
 
 func (w switchWorld) held() botswitch.Hold {
 	w.t.Helper()
-	var held botswitch.Hold
-	require.NoError(w.t, pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) (err error) {
-		held, err = w.switches.Held(w.t.Context(), tx, w.org, w.bot)
-		return err
-	}))
+	held, err := w.ask()
+	require.NoError(w.t, err)
 	return held
+}
+
+// ask is held as a hand-out asks it, in a transaction with its keys.
+func (w switchWorld) ask() (held botswitch.Hold, err error) {
+	w.t.Helper()
+	err = keySpace(w.t, w.pool).WithSpaceKeys(w.t.Context(), "ask the switches", func(tx pgx.Tx, keys seal.Keys) (err error) {
+		held, err = w.switches.Held(w.t.Context(), tx, keys, w.org, w.bot)
+		return err
+	})
+	return held, err
+}
+
+// rows counts the switches kept of the bot.
+func (w switchWorld) rows() (n int) {
+	w.t.Helper()
+	require.NoError(w.t, w.pool.QueryRow(w.t.Context(), `SELECT count(*) FROM bot_work_settings WHERE bot_grn = $1`,
+		w.bot.String()).Scan(&n))
+	return n
 }
 
 // send asks the route at path under the organization as who, and reads
@@ -206,7 +222,7 @@ func TestBotSwitch_AStopWaitsForAHandOutAndThenReachesItsRun(t *testing.T) {
 			tx, err := w.pool.Begin(ctx)
 			require.NoError(t, err)
 			defer func() { _ = tx.Rollback(context.Background()) }()
-			held, err := w.switches.Held(ctx, tx, w.org, w.bot)
+			held, err := w.switches.Held(ctx, tx, nil, w.org, w.bot)
 			require.NoError(t, err)
 			require.Equal(t, botswitch.HeldNone, held)
 
@@ -242,6 +258,10 @@ func TestBotSwitch_ABotIsSwitchedByWhoMayConfigureIt(t *testing.T) {
 	status, body := w.turn(w.sender, on(false))
 	assert.Equal(t, http.StatusForbidden, status, string(body))
 	assert.Equal(t, botswitch.HeldNone, w.held())
+	status, body = w.turn(w.admin, on(true))
+	require.Equal(t, http.StatusOK, status, string(body))
+	assert.Zero(t, w.rows(), "it was on as it stood")
+	assert.Nil(t, w.read(w.admin).ChangedBy)
 
 	w.run("given", w.bot)
 	assert.Equal(t, 1, w.read(w.admin).Running)
@@ -286,6 +306,45 @@ func TestBotSwitch_ABotOnASubscriptionIsOffAndTurnedOnByNobody(t *testing.T) {
 	assert.Contains(t, body, "bot.subscription")
 	status, body = w.turn(w.admin, on(false))
 	assert.Equal(t, http.StatusOK, status, body, "it is turned off by who may configure it")
+}
+
+// A row that says on, written while the bot signed in by a key, turns no
+// subscription on, and a row that says off stays as the bot changes back.
+func TestBotSwitch_ARowTurnsNoSubscriptionOnAndOutlivesTheChange(t *testing.T) {
+	w := newSwitchWorld(t, "switchrow")
+	require.NoError(t, w.switches.SetBot(t.Context(), w.org, w.bot, false, w.admin))
+	w.declare("subscription")
+	w.declare("apiKey")
+	assert.Equal(t, botswitch.HeldByBot, w.held(), "nothing turned it on meanwhile")
+	require.NoError(t, w.switches.SetBot(t.Context(), w.org, w.bot, true, w.admin))
+	assert.Equal(t, botswitch.HeldNone, w.held())
+
+	w.declare("subscription")
+	assert.Equal(t, botswitch.HeldByBot, w.held())
+	read := w.read(w.admin)
+	assert.False(t, read.StartsItself)
+	assert.False(t, read.MayTurn)
+}
+
+func TestBotSwitch_ADeclarationThatIsGoneOrDoesNotReadLetsNothingStart(t *testing.T) {
+	w := newSwitchWorld(t, "switchgone")
+	require.NoError(t, w.switches.SetBot(t.Context(), w.org, w.bot, false, w.admin))
+	require.NoError(t, w.switches.SetBot(t.Context(), w.org, w.bot, true, w.admin))
+	require.Equal(t, botswitch.HeldNone, w.held())
+
+	execSQL(t, w.pool, `UPDATE bot_declarations SET object = jsonb_set(object, '{spec,agent,auth}', '7') WHERE id = $1`,
+		w.bot.Identifier)
+	held, err := w.ask()
+	require.Error(t, err)
+	assert.Equal(t, botswitch.HeldUnknown, held)
+
+	w.declare("apiKey")
+	require.Equal(t, 1, w.rows())
+	execSQL(t, w.pool, `UPDATE bot_declarations SET tombstoned = true WHERE id = $1`, w.bot.Identifier)
+	assert.Zero(t, w.rows(), "the switch goes with the declaration")
+	held, err = w.ask()
+	assert.ErrorIs(t, err, bot.ErrDeclarationNotFound)
+	assert.Equal(t, botswitch.HeldUnknown, held)
 }
 
 // A declaration written before the API refused a subscription may be
@@ -346,6 +405,13 @@ func TestBotSwitch_TheOrganizationsIsChangedByWhoMayChangeIt(t *testing.T) {
 	assert.True(t, *stopped.OrgStopped)
 	assert.True(t, stopped.StartsItself, "the bot's own switch stands as it was")
 
+	// A body that does not say which lifts no stop.
+	for _, said := range []any{map[string]any{}, nil, map[string]any{"stoped": true}, map[string]any{"stopped": nil}} {
+		status, body = w.send(w.admin, http.MethodPut, "/bot-work", said, nil)
+		assert.Equal(t, http.StatusBadRequest, status, "%v: %s", said, body)
+	}
+	assert.True(t, *w.read(w.admin).OrgStopped)
+
 	var again apigen.OrgBotWork
 	status, body = w.send(w.owner, http.MethodPut, "/bot-work", stop, &again)
 	require.Equal(t, http.StatusOK, status, body)
@@ -376,7 +442,7 @@ func TestBotSwitch_APressIsALineOfTheAccessLog(t *testing.T) {
 	w := newSwitchWorld(t, "switchlog")
 	// The pool the served program has tells the database who acts.
 	acting := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) { cfg.PrepareConn = orgchange.Prepare })
-	w.api.WithBotSwitches(botswitchpg.New(acting, keySpace(t, acting)))
+	w.api.WithBotSwitches(botswitchpg.New(acting))
 	w.server.Config.Handler = apigen.HandlerWithOptions(w.api, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.RecordChanges},

@@ -18,6 +18,8 @@ const (
 	HeldNone  Hold = ""
 	HeldByOrg Hold = "org_stopped"
 	HeldByBot Hold = "bot_off"
+	// HeldUnknown is what stands beside an error: it lets nothing start.
+	HeldUnknown Hold = "unknown"
 )
 
 // Setting is how a switch stands.

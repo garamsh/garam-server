@@ -109,7 +109,8 @@ func (q *Queries) OrgSwitch(ctx context.Context, orgGrn string) (OrgSwitchRow, e
 
 const setBotSwitch = `-- name: SetBotSwitch :exec
 INSERT INTO bot_work_settings (org_grn, bot_grn, switched_on, changed_by)
-VALUES ($1, $2, $3, $4::text)
+SELECT $1::text, $2::text, $3::boolean, $4::text
+WHERE NOT $3::boolean OR EXISTS (SELECT 1 FROM bot_work_settings WHERE bot_grn = $2::text)
 ON CONFLICT (bot_grn) DO UPDATE SET
     switched_on = excluded.switched_on, changed_by = excluded.changed_by, changed_at = now()
 WHERE bot_work_settings.switched_on <> excluded.switched_on
@@ -122,6 +123,7 @@ type SetBotSwitchParams struct {
 	ChangedBy  string
 }
 
+// No row is on, so turning on a bot that has none writes nothing.
 func (q *Queries) SetBotSwitch(ctx context.Context, arg SetBotSwitchParams) error {
 	_, err := q.db.Exec(ctx, setBotSwitch,
 		arg.OrgGrn,

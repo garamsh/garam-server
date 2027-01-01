@@ -639,14 +639,18 @@ them.
   `unavailable`: it could not tell a place that names its runs.
 - **Two switches keep given work from starting a cluster's bot** (ADR-0475
   decision 11): the bot's (`bot_work_settings`, `updateBotWork`) and its
-  organization's (`updateOrgBotWork`). No row is on, and off for a bot
-  whose declaration names a subscription. A hand-out asks
+  organization's (`updateOrgBotWork`). No row is on. A bot whose
+  declaration names a subscription is off whatever its row says, as
+  garam does not know who signed in with it. A row stays when how the
+  bot reaches its model changes, since deleting it would turn on a bot a
+  person turned off, and goes with the declaration. Nothing asks the
+  switches at a hand-out yet. The hand-out of given work is to ask
   `botswitch/postgres.Store.Held` in the transaction that makes the run,
-  which holds both switches, so a stop pressed meanwhile waits and then
-  reaches the run. Turning one off tells the open runs that nobody's turn
-  began to stop, and writes the stop on their turns. Who may give a bot
-  work (decision 12) is not built: `updateBotWork` answers 503 to
-  `giving`.
+  before it locks a turn, which holds both switches, so a stop pressed
+  meanwhile waits and then reaches the run. Turning one off tells the
+  open runs that nobody's turn began to stop, and writes the stop on
+  their turns. Who may give a bot work (decision 12) is not built:
+  `updateBotWork` answers 503 to `giving`.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose
