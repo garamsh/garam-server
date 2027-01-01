@@ -6,8 +6,8 @@ either party it decided between. Implemented by
 `platform/internal/audit/postgres`.
 
 **Send events, machine credential events, change events, app
-connection events and app connection token events are the events
-built.** The policy service holds the
+connection events, app connection token events and connection call
+events are the events built.** The policy service holds the
 record of policy writes and denials
 ([ADR-0148](./adr/0148-the-policy-service-records-every-policy-write-and-every-denial-for-the-organization-it-concerns.md),
 §The policy service's record). Send events and change events are read
@@ -24,6 +24,7 @@ credential events through `listCredentialEvents`
 | `Credential` | one issuance, renewal or refusal of a machine credential: the subject, the credential, the outcome, and for a certificate its serial and validity — never the credential |
 | `connection.Event` | one change to an organization's app connection: connected, connected again, disconnected, its allow list changed, or a refused renewal that needs it connected again; the person who acted, none for garam's own renewal — never a token (garam ADR-0342), a row of `org_changes` written in the change's transaction; no route reads it yet |
 | `connection.IssueEvent` | one access token a cluster's connector asked for for one of its workspaces, or a registered bot's PC asked for for that bot, and what it came to: issued, or refused as the Bot not placed on the record, a principal that is not its GRN, the allow list, no such connection, a connection to connect again, or garam unable to answer; the record, the Bot, the Sandbox and the connection, the record and the Sandbox empty for a PC — never the token (garam ADR-0344, ADR-0346, CTOK-5), a row of `audit_connection_tokens` written before the answer is given; no route reads it yet |
+| a connection call event | one call a bot made of a connected service: the bot, the run, who asked for the run, the connection, the tool, whether it reads, who allowed it, the outcome and why — never an argument or a word of the service (ADR-0477), a row of `audit_connection_calls`, kept by a trigger on `connection_calls` for a call that writes and written with the answer for a read. It is the record of the calls that got a row: a refused call has none; no route reads it yet |
 | a skill event | one change to what an organization's bots are served of a skill: `applied`, `changed` (switched on or off, the teams, or which version is in use) or `deleted`, with the page's ID, the version's number and when — no actor and none of the skill's text (garam ADR-0429), a row of `org_changes` written in the change's transaction; no route reads it yet |
 
 ## Current decisions
@@ -258,6 +259,13 @@ decides it. The platform's database holds none of it, and
   are answered as they were written; what a reader may not read is left
   out by the platform. A page read while a denial still waits for its
   record says denials are missing.
+- **`ExportPolicies` and `ExportAuditRecords` answer an organization's
+  whole, for the file of its data**
+  ([organizations.md](./organizations.md), ADR-0479 decision 4): every
+  version of every policy, and every write and denial kept, 100 at a
+  time. They name no reader and evaluate nothing, since a read under a
+  reader's rules leaves rows out and does not say so. The platform's own
+  credential alone is answered. Trials are not in them.
 - **What the platform did not record before its own record of changes
   began is not in the access log.** A team's and a project's role, a
   team's grant and a bot's links were written with no writer under an

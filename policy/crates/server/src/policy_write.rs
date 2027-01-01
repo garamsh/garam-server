@@ -167,7 +167,7 @@ impl<P, E> Service<P, E> {
         self.stores.as_ref().ok_or(ServiceError::WritesUnavailable)
     }
 
-    fn store(&self) -> Result<&PolicyStore, ServiceError> {
+    pub(crate) fn store(&self) -> Result<&PolicyStore, ServiceError> {
         Ok(&self.stores()?.policies)
     }
 
@@ -1099,7 +1099,7 @@ const MAX_AUDIT_PAGE: i64 = 100;
 const SETTLE_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Refuses a scoped caller whole: what is asked is the platform's.
-fn platform_only(principal: &Principal, what: &'static str) -> Result<(), ServiceError> {
+pub(crate) fn platform_only(principal: &Principal, what: &'static str) -> Result<(), ServiceError> {
     if principal.caller().is_none_or(Caller::scoped) {
         return Err(ServiceError::OutOfScope(what));
     }
@@ -1107,7 +1107,7 @@ fn platform_only(principal: &Principal, what: &'static str) -> Result<(), Servic
 }
 
 /// A time held as microseconds since the epoch.
-fn at(micros: i64) -> prost_types::Timestamp {
+pub(crate) fn at(micros: i64) -> prost_types::Timestamp {
     prost_types::Timestamp {
         seconds: micros.div_euclid(1_000_000),
         nanos: i32::try_from(micros.rem_euclid(1_000_000) * 1000).unwrap_or(0),
@@ -1125,7 +1125,7 @@ fn micros_of(time: Option<&prost_types::Timestamp>) -> Option<i64> {
 
 /// A record as the contract carries it: a time is a `Timestamp`, and
 /// what a record does not hold is empty or zero.
-fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
+pub(crate) fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
     proto::AuditRecord {
         id: record.id,
         kind: match record.kind {
@@ -1252,7 +1252,7 @@ fn id_prefix_of<'a>(field: &str, prefix: &'a str) -> Result<Option<&'a str>, Ser
     }
 }
 
-fn summary_of(summary: &Summary) -> proto::PolicySummary {
+pub(crate) fn summary_of(summary: &Summary) -> proto::PolicySummary {
     proto::PolicySummary {
         policy: summary.grn.clone(),
         name: summary.name.clone(),
@@ -1340,7 +1340,7 @@ fn listed_of(listed: &Listed) -> proto::PolicySummary {
     }
 }
 
-fn body_to_proto(content: &Content) -> proto::PolicyBody {
+pub(crate) fn body_to_proto(content: &Content) -> proto::PolicyBody {
     use proto::policy_body::Body as Wire;
     let entity = |(r#type, id): &(String, String)| proto::EntityRef {
         r#type: r#type.clone(),

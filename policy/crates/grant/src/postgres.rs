@@ -100,6 +100,19 @@ pub struct Listed {
     pub updated_at: i64,
 }
 
+/// A version with the policy it is of.
+#[derive(Debug, Clone)]
+pub struct KeptVersion {
+    /// The policy.
+    pub summary: Summary,
+    /// When the policy was created, in microseconds since the epoch.
+    pub created_at: i64,
+    /// When it or its versions last changed, as `created_at`.
+    pub updated_at: i64,
+    /// The version.
+    pub version: Version,
+}
+
 /// The policies in the service's own database. Every write goes
 /// through [`PolicyStore::begin`] and is recorded in its own
 /// transaction, as made by the store's origin (ADR-0148), unless the organization is not held: the write is then
@@ -276,6 +289,45 @@ impl PolicyStore {
         versions_on(&self.pool, org, grn).await
     }
 
+    /// Every version of every policy of the organization, by the
+    /// policy's GRN and the version's number, `limit` at a time after the
+    /// version `after` names.
+    pub async fn kept(
+        &self,
+        org: &OrgGrn,
+        after: (&str, i32),
+        limit: i64,
+    ) -> Result<Vec<KeptVersion>, Error> {
+        let rows = sqlx::query(summary_sql!(
+            "JOIN policy_versions held ON held.policy_grn = policies.grn
+             WHERE policies.org_grn = $1
+               AND (policies.grn, held.version) > ($2, $3)
+             ORDER BY policies.grn, held.version
+             LIMIT $4",
+            ", (extract(epoch FROM policies.created_at) * 1000000)::bigint AS policy_created_at,
+              (extract(epoch FROM policies.updated_at) * 1000000)::bigint AS updated_at,
+              held.version, held.body, held.created_by,
+              (extract(epoch FROM held.created_at) * 1000000)::bigint AS created_at"
+        ))
+        .bind(org.as_str())
+        .bind(after.0)
+        .bind(after.1)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Error::Store)?;
+        rows.iter()
+            .map(|row| {
+                Ok(KeptVersion {
+                    summary: summary(row)?,
+                    created_at: row.try_get("policy_created_at").map_err(Error::Store)?,
+                    updated_at: row.try_get("updated_at").map_err(Error::Store)?,
+                    version: version(row)?,
+                })
+            })
+            .collect()
+    }
+
     /// The organization's active policies at their default versions.
     pub async fn active_policies(&self, org: &OrgGrn) -> Result<OrgPolicies, Error> {
         active_on(&self.pool, &self.parsed, org).await
@@ -325,17 +377,17 @@ async fn versions_on(
     .fetch_all(connection)
     .await
     .map_err(Error::Store)?;
-    rows.into_iter()
-        .map(|row| {
-            let body: Json<Stored> = row.try_get("body").map_err(Error::Store)?;
-            Ok(Version {
-                version: row.try_get("version").map_err(Error::Store)?,
-                body: Body(body.0),
-                created_by: row.try_get("created_by").map_err(Error::Store)?,
-                created_at: row.try_get("created_at").map_err(Error::Store)?,
-            })
-        })
-        .collect()
+    rows.iter().map(version).collect()
+}
+
+fn version(row: &sqlx::postgres::PgRow) -> Result<Version, Error> {
+    let body: Json<Stored> = row.try_get("body").map_err(Error::Store)?;
+    Ok(Version {
+        version: row.try_get("version").map_err(Error::Store)?,
+        body: Body(body.0),
+        created_by: row.try_get("created_by").map_err(Error::Store)?,
+        created_at: row.try_get("created_at").map_err(Error::Store)?,
+    })
 }
 
 async fn active_on(

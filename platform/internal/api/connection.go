@@ -3,11 +3,14 @@ package api
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -76,9 +79,26 @@ func (s *Server) ListConnections(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
+	detail, err := s.connectionDetail(r, orgSlug, u)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var given map[string][]connection.GivenBot
+	if detail {
+		if given, err = s.connections.GivenBots(r.Context(), orgGRN(orgSlug)); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	out := apigen.ConnectionList{Connections: make([]apigen.Connection, 0, len(records))}
 	for _, rec := range records {
-		out.Connections = append(out.Connections, connectionToAPI(rec))
+		c := connectionToAPI(rec)
+		if detail {
+			c.Account = optional(rec.Account)
+			c.GivenBots = givenToAPI(rec, given[rec.Name])
+		}
+		out.Connections = append(out.Connections, c)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -168,6 +188,13 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 	if err != nil {
 		return err
 	}
+	// Asked before anything is held: the policy service is asked once for
+	// each member and bot.
+	told, err := s.toldOfConnection(r, flow.Org, exchanged)
+	if err != nil {
+		s.connections.Discard(r.Context(), exchanged, err)
+		return err
+	}
 	var kept connection.Record
 	err = s.heldTo(r, flow.Org, func(r *http.Request) error {
 		u, err := s.manager(r)
@@ -175,7 +202,7 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 			err = s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionOrgUpdate)
 		}
 		if err == nil {
-			kept, err = s.connections.Keep(r.Context(), exchanged)
+			kept, err = s.connections.Keep(r.Context(), exchanged, told...)
 		}
 		return err
 	})
@@ -185,6 +212,38 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 	}
 	s.connections.ReadAsConnected(r.Context(), kept)
 	return nil
+}
+
+// toldOfConnection are who is told that the connection made by exchanged
+// reaches more than it did: each member who may configure a bot that has
+// it (ADR-0477 decision 4).
+func (s *Server) toldOfConnection(r *http.Request, of grn.GRN, exchanged connection.Exchanged) ([]connection.Told, error) {
+	bots, err := s.connections.ReachedBots(r.Context(), exchanged)
+	if err != nil || len(bots) == 0 {
+		return nil, err
+	}
+	members, err := s.orgs.ListMembers(r.Context(), of)
+	if err != nil {
+		return nil, err
+	}
+	probe := r.WithContext(policydecision.AsProbe(r.Context()))
+	var told []connection.Told
+	for _, m := range members {
+		if m.SuspendedAt != nil {
+			continue
+		}
+		c := &caller{org: of, user: &user.User{GRN: m.User}}
+		for _, bot := range bots {
+			may, err := s.allows(probe, c, bot, org.ActionBotConfigure)
+			if err != nil {
+				return nil, err
+			}
+			if may {
+				told = append(told, connection.Told{Person: m.User, Bot: bot})
+			}
+		}
+	}
+	return told, nil
 }
 
 // DeleteConnection disconnects an app and forgets its tokens.
@@ -238,8 +297,48 @@ func connectionToAPI(rec connection.Record) apigen.Connection {
 	for _, b := range rec.AllowList.Bots {
 		bots = append(bots, b.String())
 	}
-	return apigen.Connection{Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
+	var tools *bool
+	if rec.Called {
+		tools = &rec.Called
+	}
+	return apigen.Connection{Tools: tools, Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
 		ConnectedBy: rec.ConnectedBy, ConnectedAt: rec.ConnectedAt.UTC().Truncate(time.Microsecond),
 		Status:    apigen.ConnectionStatus(rec.Status),
 		AllowList: apigen.ConnectionAllowList{AllBots: rec.AllowList.All, Bots: bots}}
+}
+
+// connectionDetail reports whether u is told which account a connection
+// acts as and which bots were given it: who holds iam:org.update or
+// iam:bot.configure on the organization.
+func (s *Server) connectionDetail(r *http.Request, orgSlug apigen.Org, u *user.User) (bool, error) {
+	c, err := s.callerIn(r, orgGRN(orgSlug), u)
+	if err != nil {
+		return false, err
+	}
+	for _, action := range []string{org.ActionOrgUpdate, org.ActionBotConfigure} {
+		if !u.OnBehalfOf.IsZero() && !slices.Contains(u.Scope, action) {
+			continue
+		}
+		allowed, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, orgGRN(orgSlug), action)
+		if err != nil || allowed {
+			return allowed, err
+		}
+	}
+	return false, nil
+}
+
+// givenToAPI is the bots given rec of those its list allows.
+func givenToAPI(rec connection.Record, given []connection.GivenBot) *[]apigen.GivenBot {
+	out := []apigen.GivenBot{}
+	for _, g := range given {
+		if !connection.Allows(rec, g.Bot) {
+			continue
+		}
+		b := apigen.GivenBot{Bot: g.Bot.String()}
+		if rec.Called {
+			b.Value = optional(string(g.Value))
+		}
+		out = append(out, b)
+	}
+	return &out
 }

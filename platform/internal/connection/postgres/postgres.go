@@ -130,8 +130,8 @@ func (s *Store) changing(ctx context.Context, org grn.GRN, do func(tx pgx.Tx, q 
 // Connect implements connection.Store: the name is locked, its
 // provider and the organization's count checked, and the connection
 // kept with its audit event in one transaction.
-func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connection.Sealed) (bool, error) {
-	var replaced bool
+func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connection.Sealed, told ...connection.Told) (bool, error) {
+	var replaced, reachesMore bool
 	err := s.changing(ctx, r.Org, func(tx pgx.Tx, q *db.Queries) error {
 		by, err := grn.Parse(r.ConnectedBy)
 		if err != nil {
@@ -147,6 +147,7 @@ func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connect
 				return connection.ErrProviderMismatch
 			}
 			replaced = true
+			reachesMore = connection.ReachesMore(connection.Record{Account: held.Account.String, Scopes: held.Scopes}, r)
 		case errors.Is(err, pgx.ErrNoRows):
 			n, err := q.CountConnections(ctx, r.Org.String())
 			if err != nil {
@@ -169,6 +170,15 @@ func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connect
 		}
 		if err := q.DeleteConnectionTools(ctx, db.DeleteConnectionToolsParams{OrgGrn: r.Org.String(), Name: r.Name}); err != nil {
 			return err
+		}
+		if reachesMore {
+			for _, t := range told {
+				if err := q.AddConnectionNotice(ctx, db.AddConnectionNoticeParams{OwnerGrn: t.Person.String(),
+					OrgGrn: r.Org.String(), Link: t.Bot.String(), Notice: string(connection.NoticeAccountChanged),
+					Subject: r.Name}); err != nil {
+					return err
+				}
+			}
 		}
 		event := connection.EventConnected
 		if replaced {
@@ -318,6 +328,16 @@ func (s *Store) SetAllowList(ctx context.Context, org grn.GRN, name string, list
 			}
 			if err := q.InsertConnectionAllowedBot(ctx, db.InsertConnectionAllowedBotParams{
 				OrgGrn: org.String(), Name: name, BotGrn: b.String()}); err != nil {
+				return err
+			}
+		}
+		if !list.All {
+			listed := make([]string, len(list.Bots))
+			for i, b := range list.Bots {
+				listed[i] = b.String()
+			}
+			if err := q.DeleteBotsOffTheList(ctx, db.DeleteBotsOffTheListParams{
+				OrgGrn: org.String(), Name: name, Listed: listed}); err != nil {
 				return err
 			}
 		}

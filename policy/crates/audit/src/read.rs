@@ -175,6 +175,39 @@ pub(crate) async fn list(
     Ok(Page { records, next })
 }
 
+/// Reads what the organization has of writes and denials, lowest ID
+/// first, `limit` at a time after the record `after` names. A denial
+/// past its retention is answered by nothing, as [`list`] has it.
+pub(crate) async fn kept(
+    pool: &PgPool,
+    org: &str,
+    after: i64,
+    limit: i64,
+) -> Result<Vec<Record>, Error> {
+    let rows = sqlx::query(
+        "SELECT id, kind,
+                (extract(epoch FROM first_at) * 1000000)::bigint AS first_at,
+                (extract(epoch FROM last_at) * 1000000)::bigint AS last_at,
+                count, service, subject, actor, action, resource, outcome,
+                policy_ids, version_from, version_to,
+                CASE WHEN kind = 'denial-overflow' THEN bucket * 86400 END AS day,
+                name_from, name_to, askers, part_of_change
+         FROM audit_records
+         WHERE org_grn = $1 AND id > $2
+           AND (kind = 'write' OR last_at > now() - make_interval(days => $3))
+         ORDER BY id
+         LIMIT $4",
+    )
+    .bind(org)
+    .bind(after)
+    .bind(RETENTION_DAYS)
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+    .map_err(Error::Store)?;
+    rows.iter().map(record).collect()
+}
+
 /// Removes the denials and trials past their retention. A write stays.
 pub(crate) async fn sweep(pool: &PgPool) -> Result<u64, Error> {
     let trials =
