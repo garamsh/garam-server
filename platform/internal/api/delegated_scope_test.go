@@ -50,6 +50,8 @@ func TestDelegatedToken_NoOperationServesOneItsScopeDoesNotName(t *testing.T) {
 
 	// The one operation that reads its body before it asks who calls.
 	bodies := map[string]string{"setOperatorControlEndpoint": `{"url":"https://control.example"}`}
+	// An owner does these in a browser alone.
+	inPerson := []string{"prepareOrgExport", "downloadOrgExport"}
 	taken := 0
 	unbuilt := unbuiltOperations(t)
 	for _, op := range spectest.Operations(t, garamapi.OpenAPI, map[string]string{
@@ -64,6 +66,8 @@ func TestDelegatedToken_NoOperationServesOneItsScopeDoesNotName(t *testing.T) {
 		}
 		rec := d.sendWith(t, op.Method, op.Path, body, d.issueFor(t, d.bot, scopeOfNoRoute), d.proving, op.Header)
 		switch {
+		case slices.Contains(inPerson, op.ID):
+			assert.Equal(t, http.StatusForbidden, rec.Code, "%s takes no bearer at all", op.ID)
 		case rec.Code == http.StatusUnauthorized:
 		case rec.Code == http.StatusForbidden && refusedForScope(rec.Body.Bytes()):
 			taken++
