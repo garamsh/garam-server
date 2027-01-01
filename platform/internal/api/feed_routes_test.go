@@ -325,6 +325,8 @@ var feedClassification = map[string]string{
 	"putPluginRegistryCredential":       "writes plugin_registry_credentials, which feeds nothing",
 	"deletePluginRegistryCredential":    "writes plugin_registry_credentials, which feeds nothing",
 	"startConnection":                   "writes connection_flows, which feeds nothing",
+	"startSlackLink":                    "writes slack_link_tries, which feeds nothing",
+	"endSlackLink":                      "writes slack_people and org_changes, which feed nothing",
 	"deleteConnection":                  "writes connections and audit_connection_events, which feed nothing",
 	"putConnectionAllowList":            "writes connection_allowed_bots and audit_connection_events, which feed nothing",
 	"setBotConnection":                  "writes connection_bots, which feeds nothing",

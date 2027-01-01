@@ -673,6 +673,14 @@ is; `account` rides along for the way back to `/console/account`. What
 the screen could not read it says where it would stand. `/console/in-app` says a removed screen's work is done in
 the app and links the download; no address leads to it yet.
 
+`/console/slack-link` is where a member links their own Slack account
+([ADR-0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
+decision 5). The app opens it with `?org=` and `?account=`, which is
+compared as the account screen does it, and the button opens Slack's own
+sign-in. garam sends the browser back with `?result=`, which words why an
+account was not linked; whether one is linked is read from garam and
+never from the address.
+
 Both screens end with deleting the account (garam ADR-0420): its
 button signs the person in again, `/auth/sign-in?again=1`, which asks
 the issuer for `prompt=login`, and the dialog opens on the page they

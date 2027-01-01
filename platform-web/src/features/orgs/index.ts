@@ -63,6 +63,7 @@ export {
   type Connection,
   type ConnectionProvider,
 } from "./api/connections";
+export { getMySlackLink, type SlackLink } from "./api/slack-link";
 export {
   readBotPlugins,
   type BotPlugin,
