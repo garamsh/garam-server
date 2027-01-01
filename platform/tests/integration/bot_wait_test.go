@@ -347,11 +347,12 @@ func TestBotWait_ItIsHeldOrEndedAsWhatStartsByItselfIs(t *testing.T) {
 		assert.Zero(t, w.count(`SELECT count(*) FROM bot_waits`))
 	})
 	t.Run("its bot is gone", func(t *testing.T) {
-		w, asked := due(t, "waitgone")
+		w, _ := due(t, "waitgone")
 		execSQL(t, w.pool, `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE id = $1`, w.bot.Identifier)
 		assert.Zero(t, w.count(`SELECT count(*) FROM bot_waits`))
-		execSQL(t, w.pool, `UPDATE bot_runs SET ended_at = NULL, ended = NULL, stop_at = NULL WHERE id = $1`, asked.Run)
-		_, err := w.make(asked.Run, "")
+		run := uuid.NewString()
+		execSQL(t, w.pool, `INSERT INTO bot_runs (id, org_grn, bot_grn, kind) VALUES ($1, $2, $3, 'given')`, run, w.org.String(), w.bot.String())
+		_, err := w.make(run, "")
 		assert.ErrorIs(t, err, botwait.ErrNotFound)
 	})
 }
