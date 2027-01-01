@@ -5029,9 +5029,15 @@ func (x *PoliciesNamingResponse) GetPolicies() []*NamingPolicy {
 
 // NamingPolicy is a policy and what its default version says.
 type NamingPolicy struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Policy        *PolicySummary         `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`
-	Body          *PolicyBody            `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Policy *PolicySummary         `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`
+	Body   *PolicyBody            `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
+	// gives is what a permit gives, each action on each entity its head
+	// and its conditions name. It is empty for a policy that is no
+	// permit, and for a permit that cannot be told so: one that asks the
+	// request's context, or whose actions or resources are left open or
+	// named by a group or a kind.
+	Gives         []*Given `protobuf:"bytes,3,rep,name=gives,proto3" json:"gives,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5076,6 +5082,66 @@ func (x *NamingPolicy) GetPolicy() *PolicySummary {
 func (x *NamingPolicy) GetBody() *PolicyBody {
 	if x != nil {
 		return x.Body
+	}
+	return nil
+}
+
+func (x *NamingPolicy) GetGives() []*Given {
+	if x != nil {
+		return x.Gives
+	}
+	return nil
+}
+
+// Given is one action a permit gives on one entity.
+type Given struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Action        string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
+	Resource      *EntityRef             `protobuf:"bytes,2,opt,name=resource,proto3" json:"resource,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Given) Reset() {
+	*x = Given{}
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[66]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Given) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Given) ProtoMessage() {}
+
+func (x *Given) ProtoReflect() protoreflect.Message {
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[66]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Given.ProtoReflect.Descriptor instead.
+func (*Given) Descriptor() ([]byte, []int) {
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{66}
+}
+
+func (x *Given) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *Given) GetResource() *EntityRef {
+	if x != nil {
+		return x.Resource
 	}
 	return nil
 }
@@ -5142,7 +5208,7 @@ type AuditRecord struct {
 
 func (x *AuditRecord) Reset() {
 	*x = AuditRecord{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[66]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5154,7 +5220,7 @@ func (x *AuditRecord) String() string {
 func (*AuditRecord) ProtoMessage() {}
 
 func (x *AuditRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[66]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5167,7 +5233,7 @@ func (x *AuditRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditRecord.ProtoReflect.Descriptor instead.
 func (*AuditRecord) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{66}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *AuditRecord) GetId() int64 {
@@ -5323,7 +5389,7 @@ type AuditTrial struct {
 
 func (x *AuditTrial) Reset() {
 	*x = AuditTrial{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[67]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5335,7 +5401,7 @@ func (x *AuditTrial) String() string {
 func (*AuditTrial) ProtoMessage() {}
 
 func (x *AuditTrial) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[67]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5348,7 +5414,7 @@ func (x *AuditTrial) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditTrial.ProtoReflect.Descriptor instead.
 func (*AuditTrial) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{67}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *AuditTrial) GetBy() string {
@@ -5394,7 +5460,7 @@ type ListAuditRecordsRequest struct {
 
 func (x *ListAuditRecordsRequest) Reset() {
 	*x = ListAuditRecordsRequest{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[68]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5406,7 +5472,7 @@ func (x *ListAuditRecordsRequest) String() string {
 func (*ListAuditRecordsRequest) ProtoMessage() {}
 
 func (x *ListAuditRecordsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[68]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5419,7 +5485,7 @@ func (x *ListAuditRecordsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditRecordsRequest.ProtoReflect.Descriptor instead.
 func (*ListAuditRecordsRequest) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{68}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *ListAuditRecordsRequest) GetWriter() *Subject {
@@ -5483,7 +5549,7 @@ type ListAuditRecordsResponse struct {
 
 func (x *ListAuditRecordsResponse) Reset() {
 	*x = ListAuditRecordsResponse{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[69]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5495,7 +5561,7 @@ func (x *ListAuditRecordsResponse) String() string {
 func (*ListAuditRecordsResponse) ProtoMessage() {}
 
 func (x *ListAuditRecordsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[69]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5508,7 +5574,7 @@ func (x *ListAuditRecordsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditRecordsResponse.ProtoReflect.Descriptor instead.
 func (*ListAuditRecordsResponse) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{69}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *ListAuditRecordsResponse) GetRecords() []*AuditRecord {
@@ -5542,7 +5608,7 @@ type AccessSearch struct {
 
 func (x *AccessSearch) Reset() {
 	*x = AccessSearch{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[70]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5554,7 +5620,7 @@ func (x *AccessSearch) String() string {
 func (*AccessSearch) ProtoMessage() {}
 
 func (x *AccessSearch) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[70]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5567,7 +5633,7 @@ func (x *AccessSearch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessSearch.ProtoReflect.Descriptor instead.
 func (*AccessSearch) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{70}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *AccessSearch) GetGrns() []string {
@@ -5596,7 +5662,7 @@ type AccessPosition struct {
 
 func (x *AccessPosition) Reset() {
 	*x = AccessPosition{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[71]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5608,7 +5674,7 @@ func (x *AccessPosition) String() string {
 func (*AccessPosition) ProtoMessage() {}
 
 func (x *AccessPosition) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[71]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5621,7 +5687,7 @@ func (x *AccessPosition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessPosition.ProtoReflect.Descriptor instead.
 func (*AccessPosition) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{71}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *AccessPosition) GetAt() *timestamppb.Timestamp {
@@ -5679,7 +5745,7 @@ type ListAccessRequest struct {
 
 func (x *ListAccessRequest) Reset() {
 	*x = ListAccessRequest{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[72]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5691,7 +5757,7 @@ func (x *ListAccessRequest) String() string {
 func (*ListAccessRequest) ProtoMessage() {}
 
 func (x *ListAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[72]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5704,7 +5770,7 @@ func (x *ListAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccessRequest.ProtoReflect.Descriptor instead.
 func (*ListAccessRequest) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{72}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ListAccessRequest) GetWriter() *Subject {
@@ -5837,7 +5903,7 @@ type ListAccessResponse struct {
 
 func (x *ListAccessResponse) Reset() {
 	*x = ListAccessResponse{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[73]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5849,7 +5915,7 @@ func (x *ListAccessResponse) String() string {
 func (*ListAccessResponse) ProtoMessage() {}
 
 func (x *ListAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[73]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5862,7 +5928,7 @@ func (x *ListAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccessResponse.ProtoReflect.Descriptor instead.
 func (*ListAccessResponse) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{73}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *ListAccessResponse) GetRecords() []*AuditRecord {
@@ -5903,7 +5969,7 @@ type ExportPoliciesRequest struct {
 
 func (x *ExportPoliciesRequest) Reset() {
 	*x = ExportPoliciesRequest{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[74]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5915,7 +5981,7 @@ func (x *ExportPoliciesRequest) String() string {
 func (*ExportPoliciesRequest) ProtoMessage() {}
 
 func (x *ExportPoliciesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[74]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5928,7 +5994,7 @@ func (x *ExportPoliciesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportPoliciesRequest.ProtoReflect.Descriptor instead.
 func (*ExportPoliciesRequest) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{74}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *ExportPoliciesRequest) GetOrg() string {
@@ -5970,7 +6036,7 @@ type ExportPoliciesResponse struct {
 
 func (x *ExportPoliciesResponse) Reset() {
 	*x = ExportPoliciesResponse{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[75]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5982,7 +6048,7 @@ func (x *ExportPoliciesResponse) String() string {
 func (*ExportPoliciesResponse) ProtoMessage() {}
 
 func (x *ExportPoliciesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[75]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5995,7 +6061,7 @@ func (x *ExportPoliciesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportPoliciesResponse.ProtoReflect.Descriptor instead.
 func (*ExportPoliciesResponse) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{75}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *ExportPoliciesResponse) GetVersions() []*ExportedVersion {
@@ -6024,7 +6090,7 @@ type ExportedVersion struct {
 
 func (x *ExportedVersion) Reset() {
 	*x = ExportedVersion{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[76]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6036,7 +6102,7 @@ func (x *ExportedVersion) String() string {
 func (*ExportedVersion) ProtoMessage() {}
 
 func (x *ExportedVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[76]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6049,7 +6115,7 @@ func (x *ExportedVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportedVersion.ProtoReflect.Descriptor instead.
 func (*ExportedVersion) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{76}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *ExportedVersion) GetPolicy() *PolicySummary {
@@ -6096,7 +6162,7 @@ type ExportAuditRecordsRequest struct {
 
 func (x *ExportAuditRecordsRequest) Reset() {
 	*x = ExportAuditRecordsRequest{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[77]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6108,7 +6174,7 @@ func (x *ExportAuditRecordsRequest) String() string {
 func (*ExportAuditRecordsRequest) ProtoMessage() {}
 
 func (x *ExportAuditRecordsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[77]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6121,7 +6187,7 @@ func (x *ExportAuditRecordsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportAuditRecordsRequest.ProtoReflect.Descriptor instead.
 func (*ExportAuditRecordsRequest) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{77}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *ExportAuditRecordsRequest) GetOrg() string {
@@ -6157,7 +6223,7 @@ type ExportAuditRecordsResponse struct {
 
 func (x *ExportAuditRecordsResponse) Reset() {
 	*x = ExportAuditRecordsResponse{}
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[78]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6169,7 +6235,7 @@ func (x *ExportAuditRecordsResponse) String() string {
 func (*ExportAuditRecordsResponse) ProtoMessage() {}
 
 func (x *ExportAuditRecordsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_garam_policy_v1_policy_proto_msgTypes[78]
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6182,7 +6248,7 @@ func (x *ExportAuditRecordsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportAuditRecordsResponse.ProtoReflect.Descriptor instead.
 func (*ExportAuditRecordsResponse) Descriptor() ([]byte, []int) {
-	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{78}
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *ExportAuditRecordsResponse) GetRecords() []*AuditRecord {
@@ -6514,10 +6580,14 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x03org\x18\x01 \x01(\tR\x03org\x122\n" +
 	"\x06entity\x18\x02 \x01(\v2\x1a.garam.policy.v1.EntityRefR\x06entity\"S\n" +
 	"\x16PoliciesNamingResponse\x129\n" +
-	"\bpolicies\x18\x01 \x03(\v2\x1d.garam.policy.v1.NamingPolicyR\bpolicies\"w\n" +
+	"\bpolicies\x18\x01 \x03(\v2\x1d.garam.policy.v1.NamingPolicyR\bpolicies\"\xa5\x01\n" +
 	"\fNamingPolicy\x126\n" +
 	"\x06policy\x18\x01 \x01(\v2\x1e.garam.policy.v1.PolicySummaryR\x06policy\x12/\n" +
-	"\x04body\x18\x02 \x01(\v2\x1b.garam.policy.v1.PolicyBodyR\x04body\"\xa3\x05\n" +
+	"\x04body\x18\x02 \x01(\v2\x1b.garam.policy.v1.PolicyBodyR\x04body\x12,\n" +
+	"\x05gives\x18\x03 \x03(\v2\x16.garam.policy.v1.GivenR\x05gives\"W\n" +
+	"\x05Given\x12\x16\n" +
+	"\x06action\x18\x01 \x01(\tR\x06action\x126\n" +
+	"\bresource\x18\x02 \x01(\v2\x1a.garam.policy.v1.EntityRefR\bresource\"\xa3\x05\n" +
 	"\vAuditRecord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x124\n" +
 	"\x04kind\x18\x02 \x01(\x0e2 .garam.policy.v1.AuditRecordKindR\x04kind\x125\n" +
@@ -6687,7 +6757,7 @@ func file_garam_policy_v1_policy_proto_rawDescGZIP() []byte {
 }
 
 var file_garam_policy_v1_policy_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_garam_policy_v1_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 81)
+var file_garam_policy_v1_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 82)
 var file_garam_policy_v1_policy_proto_goTypes = []any{
 	(Read)(0),                           // 0: garam.policy.v1.Read
 	(Role)(0),                           // 1: garam.policy.v1.Role
@@ -6763,30 +6833,31 @@ var file_garam_policy_v1_policy_proto_goTypes = []any{
 	(*PoliciesNamingRequest)(nil),       // 71: garam.policy.v1.PoliciesNamingRequest
 	(*PoliciesNamingResponse)(nil),      // 72: garam.policy.v1.PoliciesNamingResponse
 	(*NamingPolicy)(nil),                // 73: garam.policy.v1.NamingPolicy
-	(*AuditRecord)(nil),                 // 74: garam.policy.v1.AuditRecord
-	(*AuditTrial)(nil),                  // 75: garam.policy.v1.AuditTrial
-	(*ListAuditRecordsRequest)(nil),     // 76: garam.policy.v1.ListAuditRecordsRequest
-	(*ListAuditRecordsResponse)(nil),    // 77: garam.policy.v1.ListAuditRecordsResponse
-	(*AccessSearch)(nil),                // 78: garam.policy.v1.AccessSearch
-	(*AccessPosition)(nil),              // 79: garam.policy.v1.AccessPosition
-	(*ListAccessRequest)(nil),           // 80: garam.policy.v1.ListAccessRequest
-	(*ListAccessResponse)(nil),          // 81: garam.policy.v1.ListAccessResponse
-	(*ExportPoliciesRequest)(nil),       // 82: garam.policy.v1.ExportPoliciesRequest
-	(*ExportPoliciesResponse)(nil),      // 83: garam.policy.v1.ExportPoliciesResponse
-	(*ExportedVersion)(nil),             // 84: garam.policy.v1.ExportedVersion
-	(*ExportAuditRecordsRequest)(nil),   // 85: garam.policy.v1.ExportAuditRecordsRequest
-	(*ExportAuditRecordsResponse)(nil),  // 86: garam.policy.v1.ExportAuditRecordsResponse
-	nil,                                 // 87: garam.policy.v1.TestPermissionsRequest.ContextEntry
-	nil,                                 // 88: garam.policy.v1.TryPolicyRequest.ContextEntry
-	(*structpb.Struct)(nil),             // 89: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),       // 90: google.protobuf.Timestamp
+	(*Given)(nil),                       // 74: garam.policy.v1.Given
+	(*AuditRecord)(nil),                 // 75: garam.policy.v1.AuditRecord
+	(*AuditTrial)(nil),                  // 76: garam.policy.v1.AuditTrial
+	(*ListAuditRecordsRequest)(nil),     // 77: garam.policy.v1.ListAuditRecordsRequest
+	(*ListAuditRecordsResponse)(nil),    // 78: garam.policy.v1.ListAuditRecordsResponse
+	(*AccessSearch)(nil),                // 79: garam.policy.v1.AccessSearch
+	(*AccessPosition)(nil),              // 80: garam.policy.v1.AccessPosition
+	(*ListAccessRequest)(nil),           // 81: garam.policy.v1.ListAccessRequest
+	(*ListAccessResponse)(nil),          // 82: garam.policy.v1.ListAccessResponse
+	(*ExportPoliciesRequest)(nil),       // 83: garam.policy.v1.ExportPoliciesRequest
+	(*ExportPoliciesResponse)(nil),      // 84: garam.policy.v1.ExportPoliciesResponse
+	(*ExportedVersion)(nil),             // 85: garam.policy.v1.ExportedVersion
+	(*ExportAuditRecordsRequest)(nil),   // 86: garam.policy.v1.ExportAuditRecordsRequest
+	(*ExportAuditRecordsResponse)(nil),  // 87: garam.policy.v1.ExportAuditRecordsResponse
+	nil,                                 // 88: garam.policy.v1.TestPermissionsRequest.ContextEntry
+	nil,                                 // 89: garam.policy.v1.TryPolicyRequest.ContextEntry
+	(*structpb.Struct)(nil),             // 90: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),       // 91: google.protobuf.Timestamp
 }
 var file_garam_policy_v1_policy_proto_depIdxs = []int32{
-	89,  // 0: garam.policy.v1.Resource.properties:type_name -> google.protobuf.Struct
+	90,  // 0: garam.policy.v1.Resource.properties:type_name -> google.protobuf.Struct
 	8,   // 1: garam.policy.v1.EvaluateRequest.subject:type_name -> garam.policy.v1.Subject
 	9,   // 2: garam.policy.v1.EvaluateRequest.action:type_name -> garam.policy.v1.Action
 	10,  // 3: garam.policy.v1.EvaluateRequest.resource:type_name -> garam.policy.v1.Resource
-	89,  // 4: garam.policy.v1.EvaluateRequest.context:type_name -> google.protobuf.Struct
+	90,  // 4: garam.policy.v1.EvaluateRequest.context:type_name -> google.protobuf.Struct
 	0,   // 5: garam.policy.v1.EvaluateRequest.read:type_name -> garam.policy.v1.Read
 	11,  // 6: garam.policy.v1.EvaluateRequest.actor:type_name -> garam.policy.v1.Actor
 	13,  // 7: garam.policy.v1.DecisionContext.reasons:type_name -> garam.policy.v1.Reason
@@ -6794,12 +6865,12 @@ var file_garam_policy_v1_policy_proto_depIdxs = []int32{
 	8,   // 9: garam.policy.v1.Evaluation.subject:type_name -> garam.policy.v1.Subject
 	9,   // 10: garam.policy.v1.Evaluation.action:type_name -> garam.policy.v1.Action
 	10,  // 11: garam.policy.v1.Evaluation.resource:type_name -> garam.policy.v1.Resource
-	89,  // 12: garam.policy.v1.Evaluation.context:type_name -> google.protobuf.Struct
+	90,  // 12: garam.policy.v1.Evaluation.context:type_name -> google.protobuf.Struct
 	11,  // 13: garam.policy.v1.Evaluation.actor:type_name -> garam.policy.v1.Actor
 	8,   // 14: garam.policy.v1.EvaluationsRequest.subject:type_name -> garam.policy.v1.Subject
 	9,   // 15: garam.policy.v1.EvaluationsRequest.action:type_name -> garam.policy.v1.Action
 	10,  // 16: garam.policy.v1.EvaluationsRequest.resource:type_name -> garam.policy.v1.Resource
-	89,  // 17: garam.policy.v1.EvaluationsRequest.context:type_name -> google.protobuf.Struct
+	90,  // 17: garam.policy.v1.EvaluationsRequest.context:type_name -> google.protobuf.Struct
 	0,   // 18: garam.policy.v1.EvaluationsRequest.read:type_name -> garam.policy.v1.Read
 	16,  // 19: garam.policy.v1.EvaluationsRequest.evaluations:type_name -> garam.policy.v1.Evaluation
 	11,  // 20: garam.policy.v1.EvaluationsRequest.actor:type_name -> garam.policy.v1.Actor
@@ -6821,11 +6892,11 @@ var file_garam_policy_v1_policy_proto_depIdxs = []int32{
 	19,  // 36: garam.policy.v1.RoleLink.resource:type_name -> garam.policy.v1.EntityRef
 	29,  // 37: garam.policy.v1.PolicyBody.role_link:type_name -> garam.policy.v1.RoleLink
 	30,  // 38: garam.policy.v1.PolicyVersion.body:type_name -> garam.policy.v1.PolicyBody
-	90,  // 39: garam.policy.v1.PolicyVersion.created_at:type_name -> google.protobuf.Timestamp
+	91,  // 39: garam.policy.v1.PolicyVersion.created_at:type_name -> google.protobuf.Timestamp
 	4,   // 40: garam.policy.v1.PolicySummary.status:type_name -> garam.policy.v1.PolicyStatus
 	3,   // 41: garam.policy.v1.PolicySummary.kind:type_name -> garam.policy.v1.PolicyKind
 	30,  // 42: garam.policy.v1.PolicySummary.body:type_name -> garam.policy.v1.PolicyBody
-	90,  // 43: garam.policy.v1.PolicySummary.updated_at:type_name -> google.protobuf.Timestamp
+	91,  // 43: garam.policy.v1.PolicySummary.updated_at:type_name -> google.protobuf.Timestamp
 	51,  // 44: garam.policy.v1.PolicySummary.choices:type_name -> garam.policy.v1.PolicyChoices
 	8,   // 45: garam.policy.v1.RenamePolicyRequest.writer:type_name -> garam.policy.v1.Subject
 	11,  // 46: garam.policy.v1.RenamePolicyRequest.actor:type_name -> garam.policy.v1.Actor
@@ -6838,7 +6909,7 @@ var file_garam_policy_v1_policy_proto_depIdxs = []int32{
 	8,   // 53: garam.policy.v1.TestPermissionsRequest.subject:type_name -> garam.policy.v1.Subject
 	10,  // 54: garam.policy.v1.TestPermissionsRequest.resource:type_name -> garam.policy.v1.Resource
 	9,   // 55: garam.policy.v1.TestPermissionsRequest.actions:type_name -> garam.policy.v1.Action
-	87,  // 56: garam.policy.v1.TestPermissionsRequest.context:type_name -> garam.policy.v1.TestPermissionsRequest.ContextEntry
+	88,  // 56: garam.policy.v1.TestPermissionsRequest.context:type_name -> garam.policy.v1.TestPermissionsRequest.ContextEntry
 	37,  // 57: garam.policy.v1.TestPermissionsRequest.draft:type_name -> garam.policy.v1.PermissionDraft
 	11,  // 58: garam.policy.v1.TestPermissionsRequest.actor:type_name -> garam.policy.v1.Actor
 	8,   // 59: garam.policy.v1.TestPermissionsRequest.askers:type_name -> garam.policy.v1.Subject
@@ -6865,7 +6936,7 @@ var file_garam_policy_v1_policy_proto_depIdxs = []int32{
 	8,   // 80: garam.policy.v1.TryPolicyRequest.subject:type_name -> garam.policy.v1.Subject
 	9,   // 81: garam.policy.v1.TryPolicyRequest.action:type_name -> garam.policy.v1.Action
 	10,  // 82: garam.policy.v1.TryPolicyRequest.resource:type_name -> garam.policy.v1.Resource
-	88,  // 83: garam.policy.v1.TryPolicyRequest.context:type_name -> garam.policy.v1.TryPolicyRequest.ContextEntry
+	89,  // 83: garam.policy.v1.TryPolicyRequest.context:type_name -> garam.policy.v1.TryPolicyRequest.ContextEntry
 	11,  // 84: garam.policy.v1.TryPolicyRequest.actor:type_name -> garam.policy.v1.Actor
 	8,   // 85: garam.policy.v1.TryPolicyRequest.askers:type_name -> garam.policy.v1.Subject
 	50,  // 86: garam.policy.v1.TryPolicyResponse.problems:type_name -> garam.policy.v1.PolicyProblem
@@ -6911,83 +6982,85 @@ var file_garam_policy_v1_policy_proto_depIdxs = []int32{
 	73,  // 126: garam.policy.v1.PoliciesNamingResponse.policies:type_name -> garam.policy.v1.NamingPolicy
 	32,  // 127: garam.policy.v1.NamingPolicy.policy:type_name -> garam.policy.v1.PolicySummary
 	30,  // 128: garam.policy.v1.NamingPolicy.body:type_name -> garam.policy.v1.PolicyBody
-	6,   // 129: garam.policy.v1.AuditRecord.kind:type_name -> garam.policy.v1.AuditRecordKind
-	90,  // 130: garam.policy.v1.AuditRecord.first_at:type_name -> google.protobuf.Timestamp
-	90,  // 131: garam.policy.v1.AuditRecord.last_at:type_name -> google.protobuf.Timestamp
-	90,  // 132: garam.policy.v1.AuditRecord.day:type_name -> google.protobuf.Timestamp
-	75,  // 133: garam.policy.v1.AuditRecord.trial:type_name -> garam.policy.v1.AuditTrial
-	5,   // 134: garam.policy.v1.AuditTrial.now:type_name -> garam.policy.v1.TrialDecision
-	5,   // 135: garam.policy.v1.AuditTrial.applied:type_name -> garam.policy.v1.TrialDecision
-	8,   // 136: garam.policy.v1.ListAuditRecordsRequest.writer:type_name -> garam.policy.v1.Subject
-	11,  // 137: garam.policy.v1.ListAuditRecordsRequest.actor:type_name -> garam.policy.v1.Actor
-	8,   // 138: garam.policy.v1.ListAuditRecordsRequest.askers:type_name -> garam.policy.v1.Subject
-	74,  // 139: garam.policy.v1.ListAuditRecordsResponse.records:type_name -> garam.policy.v1.AuditRecord
-	90,  // 140: garam.policy.v1.AccessPosition.at:type_name -> google.protobuf.Timestamp
-	8,   // 141: garam.policy.v1.ListAccessRequest.writer:type_name -> garam.policy.v1.Subject
-	11,  // 142: garam.policy.v1.ListAccessRequest.actor:type_name -> garam.policy.v1.Actor
-	7,   // 143: garam.policy.v1.ListAccessRequest.who_kind:type_name -> garam.policy.v1.AccessWhoKind
-	78,  // 144: garam.policy.v1.ListAccessRequest.search:type_name -> garam.policy.v1.AccessSearch
-	90,  // 145: garam.policy.v1.ListAccessRequest.from:type_name -> google.protobuf.Timestamp
-	90,  // 146: garam.policy.v1.ListAccessRequest.to:type_name -> google.protobuf.Timestamp
-	79,  // 147: garam.policy.v1.ListAccessRequest.before:type_name -> garam.policy.v1.AccessPosition
-	8,   // 148: garam.policy.v1.ListAccessRequest.askers:type_name -> garam.policy.v1.Subject
-	74,  // 149: garam.policy.v1.ListAccessResponse.records:type_name -> garam.policy.v1.AuditRecord
-	84,  // 150: garam.policy.v1.ExportPoliciesResponse.versions:type_name -> garam.policy.v1.ExportedVersion
-	32,  // 151: garam.policy.v1.ExportedVersion.policy:type_name -> garam.policy.v1.PolicySummary
-	90,  // 152: garam.policy.v1.ExportedVersion.policy_created_at:type_name -> google.protobuf.Timestamp
-	31,  // 153: garam.policy.v1.ExportedVersion.version:type_name -> garam.policy.v1.PolicyVersion
-	74,  // 154: garam.policy.v1.ExportAuditRecordsResponse.records:type_name -> garam.policy.v1.AuditRecord
-	12,  // 155: garam.policy.v1.PolicyService.Evaluate:input_type -> garam.policy.v1.EvaluateRequest
-	17,  // 156: garam.policy.v1.PolicyService.Evaluations:input_type -> garam.policy.v1.EvaluationsRequest
-	23,  // 157: garam.policy.v1.PolicyService.ApplyEntityChanges:input_type -> garam.policy.v1.ApplyEntityChangesRequest
-	27,  // 158: garam.policy.v1.PolicyService.RecordCarried:input_type -> garam.policy.v1.RecordCarriedRequest
-	43,  // 159: garam.policy.v1.PolicyService.CreatePolicy:input_type -> garam.policy.v1.CreatePolicyRequest
-	45,  // 160: garam.policy.v1.PolicyService.CheckPolicy:input_type -> garam.policy.v1.CheckPolicyRequest
-	47,  // 161: garam.policy.v1.PolicyService.TryPolicy:input_type -> garam.policy.v1.TryPolicyRequest
-	55,  // 162: garam.policy.v1.PolicyService.AppendPolicyVersion:input_type -> garam.policy.v1.AppendPolicyVersionRequest
-	57,  // 163: garam.policy.v1.PolicyService.ActivatePolicy:input_type -> garam.policy.v1.ActivatePolicyRequest
-	59,  // 164: garam.policy.v1.PolicyService.RollBackPolicy:input_type -> garam.policy.v1.RollBackPolicyRequest
-	33,  // 165: garam.policy.v1.PolicyService.RenamePolicy:input_type -> garam.policy.v1.RenamePolicyRequest
-	35,  // 166: garam.policy.v1.PolicyService.DeactivatePolicy:input_type -> garam.policy.v1.DeactivatePolicyRequest
-	38,  // 167: garam.policy.v1.PolicyService.TestPermissions:input_type -> garam.policy.v1.TestPermissionsRequest
-	61,  // 168: garam.policy.v1.PolicyService.DeletePolicy:input_type -> garam.policy.v1.DeletePolicyRequest
-	63,  // 169: garam.policy.v1.PolicyService.PurgePolicies:input_type -> garam.policy.v1.PurgePoliciesRequest
-	65,  // 170: garam.policy.v1.PolicyService.GetPolicy:input_type -> garam.policy.v1.GetPolicyRequest
-	67,  // 171: garam.policy.v1.PolicyService.ListPolicies:input_type -> garam.policy.v1.ListPoliciesRequest
-	69,  // 172: garam.policy.v1.PolicyService.AnyPolicyDecides:input_type -> garam.policy.v1.AnyPolicyDecidesRequest
-	71,  // 173: garam.policy.v1.PolicyService.PoliciesNaming:input_type -> garam.policy.v1.PoliciesNamingRequest
-	76,  // 174: garam.policy.v1.PolicyService.ListAuditRecords:input_type -> garam.policy.v1.ListAuditRecordsRequest
-	80,  // 175: garam.policy.v1.PolicyService.ListAccess:input_type -> garam.policy.v1.ListAccessRequest
-	82,  // 176: garam.policy.v1.PolicyService.ExportPolicies:input_type -> garam.policy.v1.ExportPoliciesRequest
-	85,  // 177: garam.policy.v1.PolicyService.ExportAuditRecords:input_type -> garam.policy.v1.ExportAuditRecordsRequest
-	15,  // 178: garam.policy.v1.PolicyService.Evaluate:output_type -> garam.policy.v1.EvaluateResponse
-	18,  // 179: garam.policy.v1.PolicyService.Evaluations:output_type -> garam.policy.v1.EvaluationsResponse
-	25,  // 180: garam.policy.v1.PolicyService.ApplyEntityChanges:output_type -> garam.policy.v1.ApplyEntityChangesResponse
-	28,  // 181: garam.policy.v1.PolicyService.RecordCarried:output_type -> garam.policy.v1.RecordCarriedResponse
-	44,  // 182: garam.policy.v1.PolicyService.CreatePolicy:output_type -> garam.policy.v1.CreatePolicyResponse
-	46,  // 183: garam.policy.v1.PolicyService.CheckPolicy:output_type -> garam.policy.v1.CheckPolicyResponse
-	48,  // 184: garam.policy.v1.PolicyService.TryPolicy:output_type -> garam.policy.v1.TryPolicyResponse
-	56,  // 185: garam.policy.v1.PolicyService.AppendPolicyVersion:output_type -> garam.policy.v1.AppendPolicyVersionResponse
-	58,  // 186: garam.policy.v1.PolicyService.ActivatePolicy:output_type -> garam.policy.v1.ActivatePolicyResponse
-	60,  // 187: garam.policy.v1.PolicyService.RollBackPolicy:output_type -> garam.policy.v1.RollBackPolicyResponse
-	34,  // 188: garam.policy.v1.PolicyService.RenamePolicy:output_type -> garam.policy.v1.RenamePolicyResponse
-	36,  // 189: garam.policy.v1.PolicyService.DeactivatePolicy:output_type -> garam.policy.v1.DeactivatePolicyResponse
-	39,  // 190: garam.policy.v1.PolicyService.TestPermissions:output_type -> garam.policy.v1.TestPermissionsResponse
-	62,  // 191: garam.policy.v1.PolicyService.DeletePolicy:output_type -> garam.policy.v1.DeletePolicyResponse
-	64,  // 192: garam.policy.v1.PolicyService.PurgePolicies:output_type -> garam.policy.v1.PurgePoliciesResponse
-	66,  // 193: garam.policy.v1.PolicyService.GetPolicy:output_type -> garam.policy.v1.GetPolicyResponse
-	68,  // 194: garam.policy.v1.PolicyService.ListPolicies:output_type -> garam.policy.v1.ListPoliciesResponse
-	70,  // 195: garam.policy.v1.PolicyService.AnyPolicyDecides:output_type -> garam.policy.v1.AnyPolicyDecidesResponse
-	72,  // 196: garam.policy.v1.PolicyService.PoliciesNaming:output_type -> garam.policy.v1.PoliciesNamingResponse
-	77,  // 197: garam.policy.v1.PolicyService.ListAuditRecords:output_type -> garam.policy.v1.ListAuditRecordsResponse
-	81,  // 198: garam.policy.v1.PolicyService.ListAccess:output_type -> garam.policy.v1.ListAccessResponse
-	83,  // 199: garam.policy.v1.PolicyService.ExportPolicies:output_type -> garam.policy.v1.ExportPoliciesResponse
-	86,  // 200: garam.policy.v1.PolicyService.ExportAuditRecords:output_type -> garam.policy.v1.ExportAuditRecordsResponse
-	178, // [178:201] is the sub-list for method output_type
-	155, // [155:178] is the sub-list for method input_type
-	155, // [155:155] is the sub-list for extension type_name
-	155, // [155:155] is the sub-list for extension extendee
-	0,   // [0:155] is the sub-list for field type_name
+	74,  // 129: garam.policy.v1.NamingPolicy.gives:type_name -> garam.policy.v1.Given
+	19,  // 130: garam.policy.v1.Given.resource:type_name -> garam.policy.v1.EntityRef
+	6,   // 131: garam.policy.v1.AuditRecord.kind:type_name -> garam.policy.v1.AuditRecordKind
+	91,  // 132: garam.policy.v1.AuditRecord.first_at:type_name -> google.protobuf.Timestamp
+	91,  // 133: garam.policy.v1.AuditRecord.last_at:type_name -> google.protobuf.Timestamp
+	91,  // 134: garam.policy.v1.AuditRecord.day:type_name -> google.protobuf.Timestamp
+	76,  // 135: garam.policy.v1.AuditRecord.trial:type_name -> garam.policy.v1.AuditTrial
+	5,   // 136: garam.policy.v1.AuditTrial.now:type_name -> garam.policy.v1.TrialDecision
+	5,   // 137: garam.policy.v1.AuditTrial.applied:type_name -> garam.policy.v1.TrialDecision
+	8,   // 138: garam.policy.v1.ListAuditRecordsRequest.writer:type_name -> garam.policy.v1.Subject
+	11,  // 139: garam.policy.v1.ListAuditRecordsRequest.actor:type_name -> garam.policy.v1.Actor
+	8,   // 140: garam.policy.v1.ListAuditRecordsRequest.askers:type_name -> garam.policy.v1.Subject
+	75,  // 141: garam.policy.v1.ListAuditRecordsResponse.records:type_name -> garam.policy.v1.AuditRecord
+	91,  // 142: garam.policy.v1.AccessPosition.at:type_name -> google.protobuf.Timestamp
+	8,   // 143: garam.policy.v1.ListAccessRequest.writer:type_name -> garam.policy.v1.Subject
+	11,  // 144: garam.policy.v1.ListAccessRequest.actor:type_name -> garam.policy.v1.Actor
+	7,   // 145: garam.policy.v1.ListAccessRequest.who_kind:type_name -> garam.policy.v1.AccessWhoKind
+	79,  // 146: garam.policy.v1.ListAccessRequest.search:type_name -> garam.policy.v1.AccessSearch
+	91,  // 147: garam.policy.v1.ListAccessRequest.from:type_name -> google.protobuf.Timestamp
+	91,  // 148: garam.policy.v1.ListAccessRequest.to:type_name -> google.protobuf.Timestamp
+	80,  // 149: garam.policy.v1.ListAccessRequest.before:type_name -> garam.policy.v1.AccessPosition
+	8,   // 150: garam.policy.v1.ListAccessRequest.askers:type_name -> garam.policy.v1.Subject
+	75,  // 151: garam.policy.v1.ListAccessResponse.records:type_name -> garam.policy.v1.AuditRecord
+	85,  // 152: garam.policy.v1.ExportPoliciesResponse.versions:type_name -> garam.policy.v1.ExportedVersion
+	32,  // 153: garam.policy.v1.ExportedVersion.policy:type_name -> garam.policy.v1.PolicySummary
+	91,  // 154: garam.policy.v1.ExportedVersion.policy_created_at:type_name -> google.protobuf.Timestamp
+	31,  // 155: garam.policy.v1.ExportedVersion.version:type_name -> garam.policy.v1.PolicyVersion
+	75,  // 156: garam.policy.v1.ExportAuditRecordsResponse.records:type_name -> garam.policy.v1.AuditRecord
+	12,  // 157: garam.policy.v1.PolicyService.Evaluate:input_type -> garam.policy.v1.EvaluateRequest
+	17,  // 158: garam.policy.v1.PolicyService.Evaluations:input_type -> garam.policy.v1.EvaluationsRequest
+	23,  // 159: garam.policy.v1.PolicyService.ApplyEntityChanges:input_type -> garam.policy.v1.ApplyEntityChangesRequest
+	27,  // 160: garam.policy.v1.PolicyService.RecordCarried:input_type -> garam.policy.v1.RecordCarriedRequest
+	43,  // 161: garam.policy.v1.PolicyService.CreatePolicy:input_type -> garam.policy.v1.CreatePolicyRequest
+	45,  // 162: garam.policy.v1.PolicyService.CheckPolicy:input_type -> garam.policy.v1.CheckPolicyRequest
+	47,  // 163: garam.policy.v1.PolicyService.TryPolicy:input_type -> garam.policy.v1.TryPolicyRequest
+	55,  // 164: garam.policy.v1.PolicyService.AppendPolicyVersion:input_type -> garam.policy.v1.AppendPolicyVersionRequest
+	57,  // 165: garam.policy.v1.PolicyService.ActivatePolicy:input_type -> garam.policy.v1.ActivatePolicyRequest
+	59,  // 166: garam.policy.v1.PolicyService.RollBackPolicy:input_type -> garam.policy.v1.RollBackPolicyRequest
+	33,  // 167: garam.policy.v1.PolicyService.RenamePolicy:input_type -> garam.policy.v1.RenamePolicyRequest
+	35,  // 168: garam.policy.v1.PolicyService.DeactivatePolicy:input_type -> garam.policy.v1.DeactivatePolicyRequest
+	38,  // 169: garam.policy.v1.PolicyService.TestPermissions:input_type -> garam.policy.v1.TestPermissionsRequest
+	61,  // 170: garam.policy.v1.PolicyService.DeletePolicy:input_type -> garam.policy.v1.DeletePolicyRequest
+	63,  // 171: garam.policy.v1.PolicyService.PurgePolicies:input_type -> garam.policy.v1.PurgePoliciesRequest
+	65,  // 172: garam.policy.v1.PolicyService.GetPolicy:input_type -> garam.policy.v1.GetPolicyRequest
+	67,  // 173: garam.policy.v1.PolicyService.ListPolicies:input_type -> garam.policy.v1.ListPoliciesRequest
+	69,  // 174: garam.policy.v1.PolicyService.AnyPolicyDecides:input_type -> garam.policy.v1.AnyPolicyDecidesRequest
+	71,  // 175: garam.policy.v1.PolicyService.PoliciesNaming:input_type -> garam.policy.v1.PoliciesNamingRequest
+	77,  // 176: garam.policy.v1.PolicyService.ListAuditRecords:input_type -> garam.policy.v1.ListAuditRecordsRequest
+	81,  // 177: garam.policy.v1.PolicyService.ListAccess:input_type -> garam.policy.v1.ListAccessRequest
+	83,  // 178: garam.policy.v1.PolicyService.ExportPolicies:input_type -> garam.policy.v1.ExportPoliciesRequest
+	86,  // 179: garam.policy.v1.PolicyService.ExportAuditRecords:input_type -> garam.policy.v1.ExportAuditRecordsRequest
+	15,  // 180: garam.policy.v1.PolicyService.Evaluate:output_type -> garam.policy.v1.EvaluateResponse
+	18,  // 181: garam.policy.v1.PolicyService.Evaluations:output_type -> garam.policy.v1.EvaluationsResponse
+	25,  // 182: garam.policy.v1.PolicyService.ApplyEntityChanges:output_type -> garam.policy.v1.ApplyEntityChangesResponse
+	28,  // 183: garam.policy.v1.PolicyService.RecordCarried:output_type -> garam.policy.v1.RecordCarriedResponse
+	44,  // 184: garam.policy.v1.PolicyService.CreatePolicy:output_type -> garam.policy.v1.CreatePolicyResponse
+	46,  // 185: garam.policy.v1.PolicyService.CheckPolicy:output_type -> garam.policy.v1.CheckPolicyResponse
+	48,  // 186: garam.policy.v1.PolicyService.TryPolicy:output_type -> garam.policy.v1.TryPolicyResponse
+	56,  // 187: garam.policy.v1.PolicyService.AppendPolicyVersion:output_type -> garam.policy.v1.AppendPolicyVersionResponse
+	58,  // 188: garam.policy.v1.PolicyService.ActivatePolicy:output_type -> garam.policy.v1.ActivatePolicyResponse
+	60,  // 189: garam.policy.v1.PolicyService.RollBackPolicy:output_type -> garam.policy.v1.RollBackPolicyResponse
+	34,  // 190: garam.policy.v1.PolicyService.RenamePolicy:output_type -> garam.policy.v1.RenamePolicyResponse
+	36,  // 191: garam.policy.v1.PolicyService.DeactivatePolicy:output_type -> garam.policy.v1.DeactivatePolicyResponse
+	39,  // 192: garam.policy.v1.PolicyService.TestPermissions:output_type -> garam.policy.v1.TestPermissionsResponse
+	62,  // 193: garam.policy.v1.PolicyService.DeletePolicy:output_type -> garam.policy.v1.DeletePolicyResponse
+	64,  // 194: garam.policy.v1.PolicyService.PurgePolicies:output_type -> garam.policy.v1.PurgePoliciesResponse
+	66,  // 195: garam.policy.v1.PolicyService.GetPolicy:output_type -> garam.policy.v1.GetPolicyResponse
+	68,  // 196: garam.policy.v1.PolicyService.ListPolicies:output_type -> garam.policy.v1.ListPoliciesResponse
+	70,  // 197: garam.policy.v1.PolicyService.AnyPolicyDecides:output_type -> garam.policy.v1.AnyPolicyDecidesResponse
+	72,  // 198: garam.policy.v1.PolicyService.PoliciesNaming:output_type -> garam.policy.v1.PoliciesNamingResponse
+	78,  // 199: garam.policy.v1.PolicyService.ListAuditRecords:output_type -> garam.policy.v1.ListAuditRecordsResponse
+	82,  // 200: garam.policy.v1.PolicyService.ListAccess:output_type -> garam.policy.v1.ListAccessResponse
+	84,  // 201: garam.policy.v1.PolicyService.ExportPolicies:output_type -> garam.policy.v1.ExportPoliciesResponse
+	87,  // 202: garam.policy.v1.PolicyService.ExportAuditRecords:output_type -> garam.policy.v1.ExportAuditRecordsResponse
+	180, // [180:203] is the sub-list for method output_type
+	157, // [157:180] is the sub-list for method input_type
+	157, // [157:157] is the sub-list for extension type_name
+	157, // [157:157] is the sub-list for extension extendee
+	0,   // [0:157] is the sub-list for field type_name
 }
 
 func init() { file_garam_policy_v1_policy_proto_init() }
@@ -7021,7 +7094,7 @@ func file_garam_policy_v1_policy_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_garam_policy_v1_policy_proto_rawDesc), len(file_garam_policy_v1_policy_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   81,
+			NumMessages:   82,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

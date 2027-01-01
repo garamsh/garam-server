@@ -404,3 +404,31 @@ fn what_a_write_takes_is_checked_without_overflowing() {
         .unwrap();
     checking.join().unwrap();
 }
+
+/// ADR-0473 decision 4: what a permit gives is each action on each
+/// entity it names, and nothing is told of one that asks more of a
+/// request or leaves a part open.
+#[test]
+fn a_permit_gives_each_action_on_each_entity_it_names() {
+    let fixture = fixture();
+    let gives = |text: &str| crate::gives(&fixture.engine, &fixture.org, text);
+    let team = format!("principal in Iam::Team::\"{TEAM}\"");
+    let read = "action == Iam::Action::\"document.read\"";
+    let doc = format!("resource == Iam::Document::\"{DOC}\"");
+
+    assert_eq!(
+        gives(&format!("permit ({team}, {read}, {doc});")),
+        Some(vec![(
+            "iam:document.read".to_owned(),
+            named("Iam::Document", DOC)
+        )]),
+    );
+    for untold in [
+        format!("permit ({team}, action, {doc});"),
+        format!("permit ({team}, {read}, resource is Iam::Document in Iam::Org::\"{ORG}\");"),
+        format!("permit ({team}, {read}, {doc}) when {{ context.via == \"web\" }};"),
+        format!("permit ({team}, {read}, {doc}) unless {{ true }};"),
+    ] {
+        assert_eq!(gives(&untold), None, "{untold}");
+    }
+}

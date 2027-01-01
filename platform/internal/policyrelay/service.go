@@ -212,6 +212,15 @@ type Version struct {
 type Named struct {
 	Policy Policy
 	Body   Body
+	// Gives is what a permit gives, empty where the policy service
+	// cannot tell.
+	Gives []Given
+}
+
+// Given is one action a permit gives on one entity.
+type Given struct {
+	Action   string
+	Resource grn.GRN
 }
 
 // Detail is a policy with its versions, oldest first.

@@ -687,12 +687,39 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         Ok(proto::PoliciesNamingResponse {
             policies: policies
                 .iter()
-                .map(|(summary, body)| proto::NamingPolicy {
-                    policy: Some(summary_of(summary)),
-                    body: Some(body_to_proto(&body.content())),
+                .map(|(summary, body)| {
+                    let content = body.content();
+                    proto::NamingPolicy {
+                        policy: Some(summary_of(summary)),
+                        body: Some(body_to_proto(&content)),
+                        gives: self.given(&org, &content),
+                    }
                 })
                 .collect(),
         })
+    }
+
+    /// What a permit gives, as [`grant::gives`] tells it.
+    fn given(&self, org: &OrgGrn, content: &Content) -> Vec<proto::Given> {
+        let Content::Permit(source) = content else {
+            return Vec::new();
+        };
+        grant::gives(&self.engine, org, source)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(action, resource)| proto::Given {
+                action,
+                resource: Some(proto::EntityRef {
+                    r#type: resource
+                        .r#type
+                        .rsplit("::")
+                        .next()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    id: resource.id,
+                }),
+            })
+            .collect()
     }
 
     pub(crate) async fn get_policy(
