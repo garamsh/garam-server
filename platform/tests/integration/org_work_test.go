@@ -161,10 +161,12 @@ func TestOrgWork_CountsWhatEachBotFinishedInThirtyDays(t *testing.T) {
 	for i := range 3 {
 		done = append(done, w.moved(w.by, w.made(w.giver, fmt.Sprint("Done ", i), w.by.ID), task.Step{Move: rules.MoveFinish}))
 	}
-	// One finished longer ago, and one its giver finished while it was
-	// theirs.
+	// One finished longer ago, and those a person finished.
 	execSQL(t, w.pool, `UPDATE tasks SET done_at = now() - interval '31 days' WHERE id = $1`, done[0].ID)
 	w.moved(w.giver, w.made(w.giver, "Theirs", w.giver.ID), task.Step{Move: rules.MoveFinish})
+	asks := w.by
+	asks.Messages = true
+	w.moved(w.giver, w.made(asks, "Given by the bot", w.giver.ID), task.Step{Move: rules.MoveFinish})
 	given := w.made(w.giver, "Taken back", w.by.ID)
 	given = w.moved(w.giver, given, task.Step{Move: rules.MoveAssign, To: w.giver.ID})
 	w.moved(w.giver, given, task.Step{Move: rules.MoveFinish})
