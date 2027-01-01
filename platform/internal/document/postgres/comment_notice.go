@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 )
 
@@ -81,6 +82,13 @@ func (c *commented) tells(ctx context.Context, t document.CommentTelling, w tell
 // tell keeps what w tells, once its comment stands. Whoever is mentioned
 // no more is told nothing of it, or of a reply where one tells them.
 func (c *commented) tell(ctx context.Context, w telling, t told) error {
+	moved, err := c.q.moved(ctx, c.org)
+	if err != nil {
+		return err
+	}
+	if moved {
+		return c.events(ctx, w, t)
+	}
 	at := commentPlace{comment: w.id, copy: c.id}
 	if c.node != nil {
 		at = commentPlace{comment: w.id, node: c.id}
@@ -95,4 +103,52 @@ func (c *commented) tell(ctx context.Context, w telling, t told) error {
 		return nil
 	}
 	return takeBackNotices(ctx, c.q, w.id, t.dropped)
+}
+
+// commentLocator is the place of the comment id on its link.
+func commentLocator(id pgtype.UUID) string { return "comment=" + uuidString(id) }
+
+// events tells what w tells as events.
+func (c *commented) events(ctx context.Context, w telling, t told) error {
+	link, place := eventLink(c.org, c.id), commentLocator(w.id)
+	for _, e := range []struct {
+		kind string
+		whom []string
+	}{{orgservice.Mentioned, t.mentioned}, {orgservice.Replied, t.replied}, {orgservice.Gone, t.dropped}} {
+		if err := addEvents(ctx, c.q, c.org, e.kind, link, place, w.author, e.whom); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// takeBack takes back what each of the comments told: the notices of
+// one, or, once moved, a gone to whoever a comment of the conversation
+// may have told. One that told nobody takes nothing back.
+func (c *commented) takeBack(ctx context.Context, thread pgtype.UUID, body string, comments ...pgtype.UUID) error {
+	moved, err := c.q.moved(ctx, c.org)
+	if err != nil {
+		return err
+	}
+	if !moved {
+		for _, id := range comments {
+			if err := takeBackNotices(ctx, c.q, id, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	writers, err := c.q.ThreadAuthors(ctx, thread)
+	if err != nil {
+		return pgxerr.Classify(err, "read who wrote in the conversation", nil, nil)
+	}
+	whom := append(writers, document.NewMentions("", "", body)...)
+	for _, id := range comments {
+		// Nobody is left out as who did it: a comment deleted by another
+		// may have told its writer of a reply.
+		if err := addEvents(ctx, c.q, c.org, orgservice.Gone, eventLink(c.org, c.id), commentLocator(id), "", whom); err != nil {
+			return err
+		}
+	}
+	return nil
 }

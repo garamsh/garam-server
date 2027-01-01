@@ -1,16 +1,19 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/task"
@@ -25,6 +28,9 @@ func (s *Store) Inbox(ctx context.Context, org grn.GRN, l task.InboxListing) (ta
 		return task.InboxPage{}, err
 	}
 	var out task.InboxPage
+	if org.IsZero() {
+		return s.outsideInbox(ctx, l, afterAt, afterID)
+	}
 	err = s.reading(ctx, org, l.Who, "read the Inbox", func(o ofOrg) error {
 		var rows []db.ListInboxLatestRow
 		var err error
@@ -40,6 +46,11 @@ func (s *Store) Inbox(ctx context.Context, org grn.GRN, l task.InboxListing) (ta
 		if err := read.fill(ctx, out.Groups, rows); err != nil {
 			return err
 		}
+		events, err := eventGroups(ctx, o.q, o.org.String(), l, afterAt)
+		if err != nil {
+			return err
+		}
+		out.Groups = mergeGroups(out.Groups, events, l)
 		if out.Waiting, err = read.waiting(ctx); err != nil {
 			return err
 		}
@@ -55,6 +66,113 @@ func (s *Store) Inbox(ctx context.Context, org grn.GRN, l task.InboxListing) (ta
 		return task.InboxPage{}, err
 	}
 	return out, nil
+}
+
+// outsideInbox reads the rows of no organization, which only events
+// have.
+func (s *Store) outsideInbox(ctx context.Context, l task.InboxListing, afterAt pgtype.Timestamptz, _ pgtype.UUID) (task.InboxPage, error) {
+	var out task.InboxPage
+	err := s.keys.WithPages(ctx, "read the Inbox", func(tx pgx.Tx, _ seal.PageKeys) error {
+		q := db.New(tx)
+		events, err := eventGroups(ctx, q, "", l, afterAt)
+		if err != nil {
+			return err
+		}
+		out.Groups = mergeGroups(nil, events, l)
+		unread, err := q.CountInboxUnread(ctx, db.CountInboxUnreadParams{Who: l.Who})
+		out.Unread = int(unread)
+		return pgxerr.Classify(err, "count the Inbox", nil, nil)
+	})
+	if err != nil {
+		return task.InboxPage{}, err
+	}
+	return out, nil
+}
+
+// eventGroups reads a page of the links l.Who has rows of events of, and
+// the latest rows of each, or with l.Link the rows of that one, of the
+// organization org, empty for none.
+func eventGroups(ctx context.Context, q *db.Queries, org string, l task.InboxListing, afterAt pgtype.Timestamptz) ([]task.InboxGroup, error) {
+	afterKey := ""
+	if l.After != nil {
+		afterKey = l.After.ID
+	}
+	if l.Link != "" {
+		arg := db.ListInboxOfLinkParams{
+			Who: l.Who, OrgGrn: org, Link: l.Link, Done: l.Done, Unread: l.Unread, Most: int32(l.Max),
+		}
+		if l.After != nil {
+			id, err := uuid.Parse(l.After.ID)
+			if err != nil {
+				return nil, listfilter.ErrToken
+			}
+			arg.AfterAt, arg.AfterID = afterAt, uid(id)
+		}
+		found, err := q.ListInboxOfLink(ctx, arg)
+		if err != nil {
+			return nil, pgxerr.Classify(err, "list the Inbox", nil, nil)
+		}
+		if len(found) == 0 {
+			return nil, nil
+		}
+		g := task.InboxGroup{Link: l.Link, At: found[0].At.Time}
+		for _, r := range found {
+			g.Rows = append(g.Rows, eventRow(db.ListInboxEventLatestRow(r)))
+		}
+		return []task.InboxGroup{g}, nil
+	}
+	found, err := q.ListInboxEventLinks(ctx, db.ListInboxEventLinksParams{
+		Who: l.Who, OrgGrn: org, Done: l.Done, Unread: l.Unread,
+		AfterAt: afterAt, AfterID: pgtype.Text{String: afterKey, Valid: afterAt.Valid}, Most: int32(l.Max),
+	})
+	if err != nil || len(found) == 0 {
+		return nil, pgxerr.Classify(err, "list the Inbox", nil, nil)
+	}
+	groups := make([]task.InboxGroup, len(found))
+	at := map[string]int{}
+	links := make([]string, len(found))
+	for i, f := range found {
+		groups[i] = task.InboxGroup{Link: f.Link, At: f.LastAt.Time}
+		at[f.Link], links[i] = i, f.Link
+	}
+	rows, err := q.ListInboxEventLatest(ctx, db.ListInboxEventLatestParams{
+		Who: l.Who, OrgGrn: org, Links: links, Done: l.Done, Unread: l.Unread, Most: int64(l.PerTask),
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list the Inbox", nil, nil)
+	}
+	for _, r := range rows {
+		g := &groups[at[r.Link]]
+		g.Rows = append(g.Rows, eventRow(r))
+	}
+	return groups, nil
+}
+
+func eventRow(r db.ListInboxEventLatestRow) task.InboxRow {
+	out := task.InboxRow{
+		ID: uuid.UUID(r.ID.Bytes).String(), At: r.At.Time, OfType: task.OfEvent,
+		Read: r.ReadAt.Valid, Done: r.DoneAt.Valid,
+		Event: &task.InboxEvent{Number: r.Event.Int64, Kind: r.EventKind.String, Locator: r.Locator.String},
+	}
+	out.OfID = strconv.FormatInt(r.Event.Int64, 10)
+	if r.Later.Valid {
+		out.Later = &r.Later.Time
+	}
+	return out
+}
+
+// mergeGroups puts the groups of tasks and of events in one order, the
+// newest first, and keeps as many as the page asks for.
+func mergeGroups(tasks, events []task.InboxGroup, l task.InboxListing) []task.InboxGroup {
+	out := append(tasks, events...)
+	slices.SortStableFunc(out, func(a, b task.InboxGroup) int {
+		return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.Key(), b.Key()))
+	})
+	// With one link the one group is paged by its rows, already cut.
+	if l.Task == "" && len(out) > l.Max {
+		out = out[:l.Max]
+	}
+	return out
 }
 
 // inboxTasks reads a page of the tasks l.Who has rows of, and the latest
@@ -312,6 +430,17 @@ func (o ofOrg) members(ctx context.Context, groups []task.InboxGroup) ([]string,
 	return out, pgxerr.Classify(err, "read who is of an organization", nil, nil)
 }
 
+// ActiveOf implements task.Repository.
+func (s *Store) ActiveOf(ctx context.Context, org grn.GRN, whom []string) ([]string, error) {
+	var out []string
+	err := s.keys.WithPages(ctx, "read who is of an organization", func(tx pgx.Tx, _ seal.PageKeys) error {
+		found, err := db.New(tx).ActiveParties(ctx, db.ActivePartiesParams{OrgGrn: org.String(), Whom: whom})
+		out = found
+		return pgxerr.Classify(err, "read who is of an organization", nil, nil)
+	})
+	return out, err
+}
+
 // InboxOrgs implements task.Repository.
 func (s *Store) InboxOrgs(ctx context.Context, who string, ids []string) ([]grn.GRN, error) {
 	var out []grn.GRN
@@ -364,6 +493,13 @@ func (s *Store) Mark(ctx context.Context, org grn.GRN, who string, ids []string,
 		}
 		var found []pgtype.UUID
 		for _, name := range slices.Sorted(maps.Keys(byOrg)) {
+			// A row of no organization is an event's, which asks nothing.
+			if name == "" {
+				for _, r := range byOrg[name] {
+					found = append(found, r.ID)
+				}
+				continue
+			}
 			of, err := grn.Parse(name)
 			if err != nil {
 				return pgxerr.Classify(err, "read rows of the Inbox", nil, nil)

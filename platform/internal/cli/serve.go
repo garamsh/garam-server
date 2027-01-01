@@ -249,6 +249,8 @@ func serveAPI(cmd *cobra.Command) error {
 	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
 	}).OnAnswered(chatpg.TaskAnswered)
+	tasks := taskpg.New(documents.Scoped(seal.Tasks))
+	documents.WithNotices(tasks)
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
@@ -294,6 +296,11 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	deviceFeed := devicepg.NewFeed()
+	taker := orgservice.NewTaker(orgservice.Cowork, documents, tasks)
+	if err := reportWaiting(taker, obs.registry); err != nil {
+		return err
+	}
+	go taker.Run(ctx)
 	go func() {
 		err := pglisten.Listen(ctx, pool,
 			suggestions.Listening(suggested.Hold),
@@ -301,7 +308,8 @@ func serveAPI(cmd *cobra.Command) error {
 			botpg.AvailabilityListening(availabilityWakes),
 			liveFeed.Listening(),
 			presenceFeed.Listening(),
-			deviceFeed.Listening())
+			deviceFeed.Listening(),
+			eventsListening(taker))
 		if err != nil && !errors.Is(err, context.Canceled) {
 			obs.logger.Error("listener stopped", slog.String("error", err.Error()))
 		}
@@ -430,7 +438,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
 		WithService(orgservice.Cowork, documents).
-		WithTasks(taskpg.New(documents.Scoped(seal.Tasks))).
+		WithTasks(tasks).
 		WithDraftKeys(documents).
 		WithSkills(documents).
 		WithServices(orgservicepg.New(pool)).

@@ -1,0 +1,96 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/task/postgres/db"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+var (
+	_ orgservice.Notices = (*Store)(nil)
+	_ orgservice.Inbox   = (*Store)(nil)
+)
+
+// HoldNotices implements orgservice.Notices. Of an organization it takes
+// a lock of its own rather than a row's, since an organization the move
+// has not begun on has no row, and shared, so that notices are written
+// side by side.
+func (s *Store) HoldNotices(ctx context.Context, tx pgx.Tx, org grn.GRN) (bool, error) {
+	q := db.New(tx)
+	var moved any
+	var err error
+	if org.IsZero() {
+		moved, err = q.HoldNoticeMove(ctx)
+	} else {
+		if err = q.HoldOrgNotices(ctx, org.String()); err == nil {
+			moved, err = q.TasksMoved(ctx, org.String())
+		}
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, pgxerr.Classify(err, "read whether notices are moved", nil, nil)
+	}
+	return moved == true, nil
+}
+
+// linkOf reports whether link is a thing the events of org may be about:
+// a page of the organization, or a copy where org is zero.
+func linkOf(org grn.GRN, link string) bool {
+	name := org.Identifier
+	if org.IsZero() {
+		name = grn.RootOwner
+	}
+	id, found := strings.CutPrefix(link, grn.New(name, "document", "").String())
+	if !found {
+		return false
+	}
+	_, err := uuid.Parse(id)
+	return err == nil
+}
+
+// AddEvent implements orgservice.Inbox: the base asks nothing of what the
+// event says but that its link is the service's and its reader is of the
+// organization, where it has one.
+func (s *Store) AddEvent(ctx context.Context, tx pgx.Tx, e orgservice.Event) error {
+	q := db.New(tx)
+	if !linkOf(e.Org, e.Link) {
+		return errorx.New(errorx.KindInternal, "an event's link is not its service's")
+	}
+	of := ""
+	if !e.Org.IsZero() {
+		of = e.Org.String()
+		there, err := q.ReaderIsOfOrg(ctx, db.ReaderIsOfOrgParams{OrgGrn: of, Who: e.Reader})
+		if err != nil || !there {
+			return pgxerr.Classify(err, "read who is of an organization", nil, nil)
+		}
+	}
+	if e.Kind == orgservice.Gone {
+		return pgxerr.Classify(q.TakeBackEventRows(ctx, db.TakeBackEventRowsParams{
+			Who: e.Reader, Link: e.Link, OrgGrn: of, Locator: e.Locator,
+		}), "take a row back", nil, nil)
+	}
+	return pgxerr.Classify(q.AddEventRow(ctx, db.AddEventRowParams{
+		Who: e.Reader, OrgGrn: of, Link: e.Link, Event: pgtype.Int8{Int64: e.Number, Valid: true},
+		EventKind: pgtype.Text{String: e.Kind, Valid: true}, Locator: pgtype.Text{String: e.Locator, Valid: true}, At: stamp(e.At),
+	}), "add a row of the Inbox", nil, nil)
+}
+
+// SweepGone implements orgservice.Inbox.
+func (s *Store) SweepGone(ctx context.Context) error {
+	return s.keys.WithPages(ctx, "sweep the Inbox", func(tx pgx.Tx, _ seal.PageKeys) error {
+		return pgxerr.Classify(db.New(tx).SweepGoneRows(ctx), "sweep the Inbox", nil, nil)
+	})
+}

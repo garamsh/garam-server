@@ -32,6 +32,8 @@ func (noTasks) Those(context.Context, grn.GRN, string, []string) ([]task.State, 
 // oneService gives every page asked a preview, or fails as fail says,
 // or waits as long as it is let.
 type oneService struct {
+	// The parts no preview reads.
+	orgservice.Service
 	fail error
 	hang bool
 	// marked is the page outside words are in.

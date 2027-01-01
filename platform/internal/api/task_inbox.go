@@ -73,8 +73,9 @@ func (a inboxAsk) listing(who string, of grn.GRN, after *task.Place) task.InboxL
 	if a.link == "" {
 		return l
 	}
-	// Only a task has rows yet, so the link of anything else has none.
-	l.Task = "none"
+	// A link is a task's or what a service told of, and has rows of that
+	// alone.
+	l.Task, l.Link = "none", a.link
 	if g, err := grn.Parse(a.link); err == nil && g == grn.New(of.Identifier, "task", g.Identifier) {
 		l.Task = g.Identifier
 	}
@@ -141,30 +142,76 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 			}
 		}
 	}
-	v, err := s.taskViewing(r, c, ids)
+	words, err := s.readEvents(r, c, page.Groups)
 	if err != nil {
 		return part, err
 	}
-	view := inboxViewing{
-		taskViewing: v, org: c.org.Identifier, orgName: orgName, members: page.Members,
+	said := words.ids()
+	members := page.Members
+	if len(said) > 0 {
+		of, err := s.tasks.ActiveOf(r.Context(), c.org, said)
+		if err != nil {
+			return part, err
+		}
+		members = append(members, of...)
 	}
-	for _, g := range page.Groups {
-		link := grn.New(c.org.Identifier, "task", g.TaskID).String()
+	v, err := s.taskViewing(r, c, append(ids, said...))
+	if err != nil {
+		return part, err
+	}
+	view := inboxViewing{taskViewing: v, org: c.org.Identifier, orgName: orgName, members: members}
+	part.entries = view.entries(a, page.Groups, words)
+	return part, nil
+}
+
+// outsideInboxIn reads who's rows of no organization, which only a
+// service's events have.
+func (s *Server) outsideInboxIn(r *http.Request, who *user.User, a inboxAsk, after *task.Place) (inboxPart, error) {
+	var part inboxPart
+	c := &caller{user: who}
+	page, err := s.tasks.Inbox(r.Context(), grn.GRN{}, a.listing(who.GRN.String(), grn.GRN{}, after))
+	if err != nil {
+		return part, err
+	}
+	part.unread = page.Unread
+	words, err := s.readEvents(r, c, page.Groups)
+	if err != nil {
+		return part, err
+	}
+	v, err := s.taskViewing(r, c, words.ids())
+	if err != nil {
+		return part, err
+	}
+	view := inboxViewing{taskViewing: v}
+	part.entries = view.entries(a, page.Groups, words)
+	return part, nil
+}
+
+// entries are what a page counts of groups: a link and its rows, or with
+// `link` one row.
+func (v inboxViewing) entries(a inboxAsk, groups []task.InboxGroup, words eventWords) []inboxEntry {
+	var out []inboxEntry
+	for _, g := range groups {
+		link, draw := g.Link, func(row task.InboxRow) inboxDrawn { return v.event(g, row, words) }
+		if g.TaskID != "" {
+			link = grn.New(v.org, "task", g.TaskID).String()
+			draw = func(row task.InboxRow) inboxDrawn { return v.drawn(g, link, row) }
+		}
 		if a.link != "" {
 			for _, row := range g.Rows {
-				part.entries = append(part.entries, inboxEntry{
-					place: task.Place{At: row.At, ID: row.ID}, link: link, rows: []inboxDrawn{view.drawn(g, link, row)},
+				out = append(out, inboxEntry{
+					place: task.Place{At: row.At, ID: row.ID}, link: link, rows: []inboxDrawn{draw(row)},
 				})
 			}
 			continue
 		}
-		e := inboxEntry{place: task.Place{At: g.At, ID: g.TaskID}, link: link, more: len(g.Rows) > inboxPerLink}
+		e := inboxEntry{place: task.Place{At: g.At, ID: g.Key()}, link: link, more: len(g.Rows) > inboxPerLink}
 		for _, row := range g.Rows[:min(len(g.Rows), inboxPerLink)] {
-			e.rows = append(e.rows, view.drawn(g, link, row))
+			e.rows = append(e.rows, draw(row))
 		}
-		part.entries = append(part.entries, e)
+		out = append(out, e)
 	}
-	return part, nil
+	return out
 }
 
 // inboxViewing turns rows into what the API answers one reader.
@@ -180,7 +227,11 @@ func (v inboxViewing) sender(id string) *apigen.InboxSender {
 	}
 	p := v.person(id)
 	standing := apigen.InboxSenderOutOfOrg
-	if slices.Contains(v.members, id) {
+	switch {
+	case v.org == "":
+		// Of no organization there is none to stand to.
+		standing = apigen.InboxSenderUnknown
+	case slices.Contains(v.members, id):
 		standing = apigen.InboxSenderInOrg
 	}
 	return &apigen.InboxSender{Id: p.Id, Name: p.Name, Bot: p.Bot, Standing: standing}
@@ -394,11 +445,11 @@ func (s *Server) myInbox(r *http.Request, params apigen.ListMyInboxParams) (apig
 			after = &p
 		}
 		return s.inboxIn(r, &caller{org: o.grn, user: who}, o.name, ask, after)
-	}, nil)
+	}, s.outsidePart(params.OnlyOrg, who, ask, at.after(noOrg)))
 	if err != nil {
 		return out, err
 	}
-	out.Orgs = read.orgs
+	out.Orgs, out.OutsideOrgs = read.orgs, read.outside
 	parts := make(map[string][]inboxEntry, len(read.values))
 	for of, part := range read.values {
 		parts[of] = part.entries
@@ -410,6 +461,30 @@ func (s *Server) myInbox(r *http.Request, params apigen.ListMyInboxParams) (apig
 		func(e inboxEntry) listfilter.Cursor { return taskPlaceCursor(e.place) })
 	out.NextPageToken = next
 	return out, s.inboxOf(r, &out, listed)
+}
+
+// outsidePart reads the part of who's list that is of no organization,
+// nil where one organization is asked for.
+func (s *Server) outsidePart(only *string, who *user.User, a inboxAsk, from listfilter.Cursor) func(*http.Request) (inboxPart, error) {
+	if only != nil {
+		return nil
+	}
+	return func(r *http.Request) (inboxPart, error) {
+		after, err := afterOf(from)
+		if err != nil {
+			return inboxPart{}, err
+		}
+		return s.outsideInboxIn(r, who, a, after)
+	}
+}
+
+// afterOf is the place from names, nil at the start.
+func afterOf(from listfilter.Cursor) (*task.Place, error) {
+	if from.IsZero() {
+		return nil, nil
+	}
+	p, err := taskPlaceOf(from)
+	return &p, err
 }
 
 // inboxBotCall is a bot's Inbox in one organization, whose tasks are
@@ -468,6 +543,14 @@ func (s *Server) botInbox(r *http.Request, orgSlug apigen.Org, slug apigen.BotSl
 	if err != nil {
 		return out, err
 	}
+	// A bot's rows of no organization are of the copies shared with it.
+	outside, err := s.outsideInboxIn(r, c.user, ask, after)
+	if err != nil {
+		return out, err
+	}
+	part.unread += outside.unread
+	part.entries = append(part.entries, outside.entries...)
+	slices.SortStableFunc(part.entries, func(a, b inboxEntry) int { return a.place.Compare(b.place) })
 	// No row says yet whether it started a run, which a caller reads as
 	// that it did: none is one that did not.
 	if params.Started != nil && !*params.Started {

@@ -56,6 +56,36 @@ func (q *Queries) AddAsked(ctx context.Context, arg AddAskedParams) error {
 	return err
 }
 
+const addEventRow = `-- name: AddEventRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, event, event_kind, locator, at)
+VALUES ($1, NULLIF($2::text, ''), 'event', $3, 'event', $4, $5, $6, $7)
+ON CONFLICT (event) DO NOTHING
+`
+
+type AddEventRowParams struct {
+	Who       string
+	OrgGrn    string
+	Link      string
+	Event     pgtype.Int8
+	EventKind pgtype.Text
+	Locator   pgtype.Text
+	At        pgtype.Timestamptz
+}
+
+// The row of one event: an event given twice is one row.
+func (q *Queries) AddEventRow(ctx context.Context, arg AddEventRowParams) error {
+	_, err := q.db.Exec(ctx, addEventRow,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Link,
+		arg.Event,
+		arg.EventKind,
+		arg.Locator,
+		arg.At,
+	)
+	return err
+}
+
 const addInboxRows = `-- name: AddInboxRows :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id)
 SELECT w.who, $1::text, 'task', $2::text, $3::uuid, $4::text, $5::uuid
@@ -194,7 +224,7 @@ func (q *Queries) CountDone(ctx context.Context, arg CountDoneParams) (int64, er
 
 const countInboxUnread = `-- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn = $2 AND read_at IS NULL AND done_at IS NULL
+WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND read_at IS NULL AND done_at IS NULL
     AND (later IS NULL OR later <= now())
 `
 
@@ -603,6 +633,31 @@ func (q *Queries) HasMove(ctx context.Context, arg HasMoveParams) (bool, error) 
 	return exists, err
 }
 
+const holdNoticeMove = `-- name: HoldNoticeMove :one
+SELECT moved_at IS NOT NULL FROM notice_moving FOR SHARE
+`
+
+// Whether the notices of no organization have moved, held until the end
+// of the transaction: the move locks the row to be changed.
+func (q *Queries) HoldNoticeMove(ctx context.Context) (any, error) {
+	row := q.db.QueryRow(ctx, holdNoticeMove)
+	var column_1 any
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const holdOrgNotices = `-- name: HoldOrgNotices :exec
+SELECT pg_advisory_xact_lock_shared(hashtextextended('garam:notices:' || $1::text, 0))
+`
+
+// Held by who writes a notice of an organization until the end of its
+// transaction. The move takes the same lock whole before it copies the
+// last notices and marks the organization moved.
+func (q *Queries) HoldOrgNotices(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, holdOrgNotices, orgGrn)
+	return err
+}
+
 const holdTaskOrg = `-- name: HoldTaskOrg :exec
 SELECT 1 FROM orgs WHERE grn = $1 FOR KEY SHARE
 `
@@ -616,7 +671,8 @@ func (q *Queries) HoldTaskOrg(ctx context.Context, orgGrn string) error {
 }
 
 const inboxOrgs = `-- name: InboxOrgs :many
-SELECT DISTINCT org_grn FROM inbox_rows WHERE owner_grn = $1 AND id = ANY($2::uuid[])
+SELECT DISTINCT org_grn::text AS org_grn FROM inbox_rows
+WHERE owner_grn = $1 AND id = ANY($2::uuid[]) AND org_grn IS NOT NULL
 `
 
 type InboxOrgsParams struct {
@@ -984,12 +1040,142 @@ func (q *Queries) ListDone(ctx context.Context, arg ListDoneParams) ([]pgtype.UU
 	return items, nil
 }
 
+const listInboxEventLatest = `-- name: ListInboxEventLatest :many
+SELECT id, link, locator, event, event_kind, at, read_at, done_at, later FROM (
+    SELECT i.id, i.link, i.locator, i.event, i.event_kind, i.at, i.read_at, i.done_at, i.later,
+        row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
+    FROM inbox_rows i
+    WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND i.kind = 'event'
+        AND i.gone_at IS NULL AND i.link = ANY($3::text[])
+        AND (i.done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR i.read_at IS NULL)
+) latest
+WHERE nth <= $6::bigint
+ORDER BY at DESC, id
+`
+
+type ListInboxEventLatestParams struct {
+	Who    string
+	OrgGrn string
+	Links  []string
+	Done   bool
+	Unread bool
+	Most   int64
+}
+
+type ListInboxEventLatestRow struct {
+	ID        pgtype.UUID
+	Link      string
+	Locator   pgtype.Text
+	Event     pgtype.Int8
+	EventKind pgtype.Text
+	At        pgtype.Timestamptz
+	ReadAt    pgtype.Timestamptz
+	DoneAt    pgtype.Timestamptz
+	Later     pgtype.Timestamptz
+}
+
+// The latest most rows of each of the links, the newest first.
+func (q *Queries) ListInboxEventLatest(ctx context.Context, arg ListInboxEventLatestParams) ([]ListInboxEventLatestRow, error) {
+	rows, err := q.db.Query(ctx, listInboxEventLatest,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Links,
+		arg.Done,
+		arg.Unread,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInboxEventLatestRow
+	for rows.Next() {
+		var i ListInboxEventLatestRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Link,
+			&i.Locator,
+			&i.Event,
+			&i.EventKind,
+			&i.At,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.Later,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInboxEventLinks = `-- name: ListInboxEventLinks :many
+
+SELECT link, max(at)::timestamptz AS last_at FROM inbox_rows
+WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND kind = 'event'
+    AND gone_at IS NULL AND (done_at IS NOT NULL) = $3::boolean AND (NOT $4::boolean OR read_at IS NULL)
+GROUP BY link
+HAVING $5::timestamptz IS NULL OR max(at) < $5::timestamptz
+    OR (max(at) = $5::timestamptz AND right(link, 36) > $6::text)
+ORDER BY max(at) DESC, right(link, 36)
+LIMIT $7
+`
+
+type ListInboxEventLinksParams struct {
+	Who     string
+	OrgGrn  string
+	Done    bool
+	Unread  bool
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.Text
+	Most    int32
+}
+
+type ListInboxEventLinksRow struct {
+	Link   string
+	LastAt pgtype.Timestamptz
+}
+
+// The rows of what a service told (garam-server ADR-0467 decision 13).
+// One of no organization has no org_grn. A link is ordered, among the
+// links of one instant, by the ID its last 36 characters are.
+func (q *Queries) ListInboxEventLinks(ctx context.Context, arg ListInboxEventLinksParams) ([]ListInboxEventLinksRow, error) {
+	rows, err := q.db.Query(ctx, listInboxEventLinks,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Done,
+		arg.Unread,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInboxEventLinksRow
+	for rows.Next() {
+		var i ListInboxEventLinksRow
+		if err := rows.Scan(&i.Link, &i.LastAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInboxLatest = `-- name: ListInboxLatest :many
 SELECT id, task_id, of_type, of_id, at, read_at, done_at, later FROM (
     SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later,
         row_number() OVER (PARTITION BY i.task_id ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
-    WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.task_id = ANY($3::uuid[])
+    WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.task_id = ANY($3::uuid[])
         AND (i.done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR i.read_at IS NULL)
 ) latest
 WHERE nth <= $6::bigint
@@ -1053,9 +1239,83 @@ func (q *Queries) ListInboxLatest(ctx context.Context, arg ListInboxLatestParams
 	return items, nil
 }
 
+const listInboxOfLink = `-- name: ListInboxOfLink :many
+SELECT id, link, locator, event, event_kind, at, read_at, done_at, later FROM inbox_rows
+WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND kind = 'event'
+    AND gone_at IS NULL AND link = $3
+    AND (done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR read_at IS NULL)
+    AND ($6::timestamptz IS NULL OR at < $6::timestamptz
+        OR (at = $6::timestamptz AND id > $7::uuid))
+ORDER BY at DESC, id
+LIMIT $8
+`
+
+type ListInboxOfLinkParams struct {
+	Who     string
+	OrgGrn  string
+	Link    string
+	Done    bool
+	Unread  bool
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+}
+
+type ListInboxOfLinkRow struct {
+	ID        pgtype.UUID
+	Link      string
+	Locator   pgtype.Text
+	Event     pgtype.Int8
+	EventKind pgtype.Text
+	At        pgtype.Timestamptz
+	ReadAt    pgtype.Timestamptz
+	DoneAt    pgtype.Timestamptz
+	Later     pgtype.Timestamptz
+}
+
+// The rows of one link, the newest first, from after the place given.
+func (q *Queries) ListInboxOfLink(ctx context.Context, arg ListInboxOfLinkParams) ([]ListInboxOfLinkRow, error) {
+	rows, err := q.db.Query(ctx, listInboxOfLink,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Link,
+		arg.Done,
+		arg.Unread,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInboxOfLinkRow
+	for rows.Next() {
+		var i ListInboxOfLinkRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Link,
+			&i.Locator,
+			&i.Event,
+			&i.EventKind,
+			&i.At,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.Later,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInboxOfTask = `-- name: ListInboxOfTask :many
 SELECT id, task_id, of_type, of_id, at, read_at, done_at, later FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn = $2 AND task_id = $3
+WHERE owner_grn = $1 AND org_grn = $2::text AND task_id = $3
     AND (done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR read_at IS NULL)
     AND ($6::timestamptz IS NULL OR at < $6::timestamptz
         OR (at = $6::timestamptz AND id > $7::uuid))
@@ -1126,7 +1386,7 @@ func (q *Queries) ListInboxOfTask(ctx context.Context, arg ListInboxOfTaskParams
 
 const listInboxTasks = `-- name: ListInboxTasks :many
 SELECT task_id, max(at)::timestamptz AS last_at FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn = $2 AND (done_at IS NOT NULL) = $3::boolean
+WHERE owner_grn = $1 AND org_grn = $2::text AND kind <> 'event' AND (done_at IS NOT NULL) = $3::boolean
     AND (NOT $4::boolean OR read_at IS NULL)
 GROUP BY task_id
 HAVING $5::timestamptz IS NULL OR max(at) < $5::timestamptz
@@ -1183,7 +1443,7 @@ func (q *Queries) ListInboxTasks(ctx context.Context, arg ListInboxTasksParams) 
 const listInboxWaiting = `-- name: ListInboxWaiting :many
 SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later FROM inbox_rows i
 JOIN tasks t ON t.org_grn = i.org_grn AND t.id = i.task_id
-WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type = 'move' AND i.done_at IS NULL
+WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.of_type = 'move' AND i.done_at IS NULL
     AND (i.later IS NULL OR i.later <= now()) AND t.done_at IS NULL
 ORDER BY i.task_id
 `
@@ -1499,8 +1759,9 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 }
 
 const lockInboxRows = `-- name: LockInboxRows :many
-SELECT id, org_grn, task_id, of_type, of_id FROM inbox_rows
-WHERE owner_grn = $1 AND id = ANY($2::uuid[]) AND ($3::text = '' OR org_grn = $3::text)
+SELECT id, coalesce(org_grn, '')::text AS org_grn, task_id, of_type, of_id FROM inbox_rows
+WHERE owner_grn = $1 AND id = ANY($2::uuid[]) AND gone_at IS NULL
+    AND ($3::text = '' OR org_grn = $3::text OR org_grn IS NULL)
 ORDER BY id
 FOR UPDATE
 `
@@ -1787,6 +2048,22 @@ func (q *Queries) Party(ctx context.Context, arg PartyParams) (PartyRow, error) 
 	return i, err
 }
 
+const readerIsOfOrg = `-- name: ReaderIsOfOrg :one
+SELECT EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = $1::text AND p.grn = $2::text AND p.active)
+`
+
+type ReaderIsOfOrgParams struct {
+	OrgGrn string
+	Who    string
+}
+
+func (q *Queries) ReaderIsOfOrg(ctx context.Context, arg ReaderIsOfOrgParams) (bool, error) {
+	row := q.db.QueryRow(ctx, readerIsOfOrg, arg.OrgGrn, arg.Who)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const seatParty = `-- name: SeatParty :one
 SELECT coalesce(b.grn, '')::text AS bot_grn, coalesce(b.owner_grn, '')::text AS owner_grn
 FROM bot_seats s LEFT JOIN registered_bots b ON b.grn = s.bot_grn
@@ -1847,6 +2124,41 @@ func (q *Queries) ShareTask(ctx context.Context, arg ShareTaskParams) (ShareTask
 		&i.Outside,
 	)
 	return i, err
+}
+
+const sweepGoneRows = `-- name: SweepGoneRows :exec
+DELETE FROM inbox_rows WHERE gone_at < now() - interval '30 days'
+`
+
+func (q *Queries) SweepGoneRows(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, sweepGoneRows)
+	return err
+}
+
+const takeBackEventRows = `-- name: TakeBackEventRows :exec
+UPDATE inbox_rows SET gone_at = now()
+WHERE owner_grn = $1 AND kind = 'event' AND link = $2 AND gone_at IS NULL
+    AND org_grn IS NOT DISTINCT FROM NULLIF($3::text, '')
+    AND CASE WHEN $4::text = '' THEN event_kind = 'shared' ELSE locator = $4::text END
+`
+
+type TakeBackEventRowsParams struct {
+	Who     string
+	Link    string
+	OrgGrn  string
+	Locator string
+}
+
+// What `gone` takes back: with a locator the rows of that place, and
+// without one the rows that said the thing was shared.
+func (q *Queries) TakeBackEventRows(ctx context.Context, arg TakeBackEventRowsParams) error {
+	_, err := q.db.Exec(ctx, takeBackEventRows,
+		arg.Who,
+		arg.Link,
+		arg.OrgGrn,
+		arg.Locator,
+	)
+	return err
 }
 
 const taskAskedBy = `-- name: TaskAskedBy :one

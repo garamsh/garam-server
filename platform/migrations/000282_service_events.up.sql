@@ -1,0 +1,76 @@
+-- The events a service tells the Inbox (garam ADR-0475 decision 12;
+-- garam-server ADR-0467 decision 13, ADR-0495).
+--
+-- What this adds:
+--   cowork_events: one event Cowork tells, until the base has taken it
+--       into the Inbox and for 7 days after. It names who is told and
+--       what it is about by a link, and holds no word.
+--   notice_moving: whether the notices of no organization have moved to
+--       the base. Until moved_at is set Cowork keeps them in
+--       cowork_notices, and after that in cowork_events, never both. A
+--       writer reads the row FOR SHARE in the transaction that keeps the
+--       notice; the move locks it FOR UPDATE in the transaction that
+--       copies the notices and sets moved_at. Its one row is made here,
+--       so that there is a row to lock.
+--   inbox_rows of the kind event: of no task, and of no organization
+--       where the event is of none.
+--
+-- What this does to stored rows: nothing. A server of the release before
+-- writes the rows of tasks and of companies as it did.
+SET LOCAL lock_timeout = '5s';
+
+CREATE TABLE cowork_events (
+    number       bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    -- NULL for an event of no organization, which is of a copy.
+    org_grn      text REFERENCES orgs (grn) ON DELETE CASCADE,
+    copy_id      uuid REFERENCES cowork_copies (id) ON DELETE CASCADE,
+    kind         text NOT NULL CHECK (kind IN ('mentioned', 'replied', 'shared', 'gone')),
+    reader_grn   text NOT NULL CHECK (reader_grn <> ''),
+    -- The link without its locator, and the locator, empty where none.
+    link         text NOT NULL CHECK (link <> '' AND strpos(link, '#') = 0),
+    locator      text NOT NULL DEFAULT '',
+    at           timestamptz NOT NULL DEFAULT now(),
+    tries        integer NOT NULL DEFAULT 0,
+    next_at      timestamptz NOT NULL DEFAULT now(),
+    taken_at     timestamptz,
+    set_aside_at timestamptz,
+    CHECK ((org_grn IS NULL) = (copy_id IS NOT NULL))
+);
+-- What waits, in the order it was written, and what holds back a link.
+CREATE INDEX cowork_events_waiting ON cowork_events (number) WHERE taken_at IS NULL;
+CREATE INDEX cowork_events_waiting_link ON cowork_events (link, number) WHERE taken_at IS NULL;
+CREATE INDEX cowork_events_taken ON cowork_events (taken_at) WHERE taken_at IS NOT NULL;
+
+CREATE TABLE notice_moving (
+    one      boolean PRIMARY KEY DEFAULT true CHECK (one),
+    moved_at timestamptz
+);
+INSERT INTO notice_moving (one) VALUES (true);
+
+ALTER TABLE inbox_rows
+    ALTER COLUMN org_grn DROP NOT NULL,
+    ALTER COLUMN of_id DROP NOT NULL,
+    -- The number of the event, which makes one row though it is given
+    -- twice, its kind, and the locator of what it is about.
+    ADD COLUMN event bigint UNIQUE,
+    ADD COLUMN event_kind text CHECK (event_kind IN ('mentioned', 'replied', 'shared')),
+    ADD COLUMN locator text,
+    ADD COLUMN gone_at timestamptz,
+    DROP CONSTRAINT inbox_rows_kind_check,
+    ADD CONSTRAINT inbox_rows_kind_check CHECK (kind IN ('task', 'company', 'event')),
+    DROP CONSTRAINT inbox_rows_of_type_check,
+    ADD CONSTRAINT inbox_rows_of_type_check CHECK (of_type IN ('move', 'comment', 'company', 'event')),
+    DROP CONSTRAINT inbox_rows_of_kind,
+    ADD CONSTRAINT inbox_rows_of_kind CHECK (
+        (kind = 'task') = (task_id IS NOT NULL)
+        AND (kind = 'company') = (company IS NOT NULL)
+        AND (kind = 'company') = (of_type = 'company')
+        AND (kind = 'event') = (of_type = 'event')
+        AND (kind = 'event') = (event IS NOT NULL)
+        AND (kind = 'event') = (event_kind IS NOT NULL)
+        AND (kind = 'event') = (locator IS NOT NULL)
+        AND (kind <> 'event') = (of_id IS NOT NULL)
+        AND (kind = 'event' OR org_grn IS NOT NULL)
+        AND (gone_at IS NULL OR kind = 'event'));
+CREATE INDEX inbox_rows_of_link ON inbox_rows (owner_grn, link) WHERE kind = 'event';
+CREATE INDEX inbox_rows_gone ON inbox_rows (gone_at) WHERE gone_at IS NOT NULL;

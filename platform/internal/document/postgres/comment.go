@@ -596,14 +596,18 @@ func (s *Store) DeleteComment(ctx context.Context, on document.CommentsOn, who, 
 		if err != nil {
 			return pgxerr.Classify(err, "count the comments", nil, nil)
 		}
-		gone := said.ID
+		// The words are read before they are deleted: whom they mention
+		// was told of them.
+		gone, body := said.ID, said.Body
+		thread := mustID(said.Thread)
+		also := []pgtype.UUID{}
 		switch {
 		case said.ID == said.Thread && n > 1:
 			said.Body, said.Deleted = "", true
 			if _, err := c.set(ctx, said, place, unedited); err != nil {
 				return err
 			}
-			if err := takeBackNotices(ctx, c.q, mustID(said.ID), nil); err != nil {
+			if err := c.takeBack(ctx, thread, body, mustID(said.ID)); err != nil {
 				return err
 			}
 			return c.moved(ctx)
@@ -616,7 +620,11 @@ func (s *Store) DeleteComment(ctx context.Context, on document.CommentsOn, who, 
 				// The last thing said is deleted, which ends the
 				// conversation: its reply goes with its first comment.
 				gone = first.ID
+				also = append(also, mustID(first.ID))
 			}
+		}
+		if err := c.takeBack(ctx, thread, body, append(also, mustID(said.ID))...); err != nil {
+			return err
 		}
 		if err := c.q.DeleteComment(ctx, mustID(gone)); err != nil {
 			return pgxerr.Classify(err, "delete the comment", nil, nil)
