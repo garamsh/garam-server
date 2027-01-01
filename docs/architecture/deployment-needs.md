@@ -1187,7 +1187,7 @@ set, which the chart does from `api.botEmail.receive`:
   whole announcements and not raw messages, so that their signature can
   be checked.
 - **A resolver** that answers TXT records of any domain, for DKIM.
-- **Memory.** Four emails are read at once, and one of the largest can
+- **Memory.** Four emails are read at once (ADR-0490), and one of the largest can
   take about 400 MiB. Give a replica 2 GiB above what it uses without
   email.
 - Attachments are kept in the Cowork file store. Without one, an email

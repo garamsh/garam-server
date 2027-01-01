@@ -13,7 +13,10 @@
 > not its email, and decision 8: a seat's forwarded address goes to its
 > next bot); decisions 1, 19, 20 and 22 amended by
 > [ADR-0477](./0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
-> (who is responsible is a row of `bot_answerers`; see Errata)
+> (who is responsible is a row of `bot_answerers`; see Errata);
+> decision 8 amended by
+> [ADR-0490](./0490-each-serve-api-takes-four-emails-at-once-of-which-one-organizations-are-two-at-most.md)
+> (four emails are taken at once)
 > Date: 2026-12-31
 
 garam's ADR-0482 says how an organization connects its domain, what a
@@ -575,7 +578,4 @@ together before a deployment turns email on, and 6 and 7 each by itself.
 - 2027-01-01 — decision 8 says an email that came while its domain was
   not `connected` is `held`. garam's ADR-0482 decision 3 holds it only
   once the domain is `stopped`, and a domain that is `doubted` receives
-  as usual. It also says each `serve api` takes one email at a time: one
-  sender's slow name servers would then hold up every organization, so it
-  takes four, one organization's at most two, which keeps what the
-  decision was for, a bound on memory.
+  as usual.
