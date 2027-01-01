@@ -14,8 +14,11 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-var errStopOthers = errorx.New(errorx.KindPermissionDenied,
-	"a run is stopped by who asked for it or who may configure the bot")
+var (
+	errStopOthers = errorx.New(errorx.KindPermissionDenied,
+		"a run is stopped by who asked for it or who may configure the bot")
+	errRestartOthers = errorx.New(errorx.KindPermissionDenied, "a run is started again by who asked for it")
+)
 
 // runPage is the most runs a page holds.
 const runPage = 100
@@ -179,6 +182,57 @@ func (s *Server) StopBotRun(
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// RestartBotRun has work that was cut off or set aside wait to start
+// again, once. Is who asked for it, and requires iam:bot.chat on the
+// bot.
+func (s *Server) RestartBotRun(
+	w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, botSlug apigen.BotSlug, id apigen.BotRunID,
+) {
+	a, err := s.runsAskedBy(r, orgSlug, botSlug)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	run, err := s.runs.ForStop(r.Context(), a.c.org, a.bot, id.String(), a.viewer.Who)
+	if err == nil {
+		err = s.restarts(r, &a, run)
+	}
+	if err == nil {
+		err = s.runs.Restart(r.Context(), id.String())
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// restarts judges a restart of run: not found where the caller did not
+// ask for it and is not listed it, refused where they are listed it or
+// may not chat with the bot.
+func (s *Server) restarts(r *http.Request, a *runsAsked, run botrun.ToStop) error {
+	if !run.Asked {
+		if err := s.rightsOf(r, a); err != nil {
+			return err
+		}
+		if !listedToOthers(a, run) {
+			return botrun.ErrNotFound
+		}
+		return errRestartOthers
+	}
+	d, err := s.asks(r, a.c, a.bot, org.ActionBotChat)
+	if err == nil && !d.Allowed {
+		err = s.denial(r, a.c, a.c.org, a.bot, org.ActionBotChat)
+	}
+	return err
+}
+
+// listedToOthers reports whether a is listed the run though they did not
+// ask for it.
+func listedToOthers(a *runsAsked, run botrun.ToStop) bool {
+	return a.viewer.Whole(botrun.Shown{Kind: run.Kind}) || !run.Over && (a.chats || a.viewer.Configures)
+}
+
 // stopsOthers judges a stop of a run the caller did not ask for: not
 // found where they are not listed it, refused where they may not
 // configure the bot.
@@ -186,9 +240,8 @@ func (s *Server) stopsOthers(r *http.Request, a *runsAsked, run botrun.ToStop) e
 	if err := s.rightsOf(r, a); err != nil {
 		return err
 	}
-	listed := a.viewer.Whole(botrun.Shown{Kind: run.Kind}) || !run.Over && (a.chats || a.viewer.Configures)
 	switch {
-	case !listed:
+	case !listedToOthers(a, run):
 		return botrun.ErrNotFound
 	case a.viewer.Configures:
 		return nil
@@ -235,6 +288,7 @@ func (s *Server) runsAsAPI(r *http.Request, a runsAsked, found []botrun.Shown) (
 		out[i] = apigen.BotRun{
 			Id: id, Bot: a.bot.String(), Kind: apigen.BotRunKind(run.Kind), State: apigen.BotRunState(run.State),
 			StartedAt: run.BegunAt, MayStop: open && (run.Asked || a.viewer.Configures),
+			MayRestart: run.Restartable && run.Asked && a.chats,
 		}
 		if !open {
 			out[i].EndedAt = &run.EndedAt

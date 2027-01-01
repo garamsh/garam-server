@@ -39,7 +39,6 @@ output-options:
     - listMyDirectMessageRecipients
     - listSlackChannels
     - removeEmailReturn
-    - restartBotRun
     - restoreBotEmail
     - sendBotEmail
     - sendDirectMessage
