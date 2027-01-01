@@ -113,7 +113,24 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 	if mayRead {
 		part.yours = len(page.Waiting)
 	}
+	calls, err := s.listedCalls(r, c, a, after)
+	if err != nil {
+		return part, err
+	}
+	yourCalls, err := s.yourCalls(r, c)
+	if err != nil {
+		return part, err
+	}
+	part.yours += yourCalls
+	// The reader and each bot still there are of the organization.
+	members := append(page.Members, who)
 	var ids []string
+	for _, g := range calls {
+		ids = append(ids, g.bot.String(), who)
+		if g.rows[0].BotThere {
+			members = append(members, g.bot.String())
+		}
+	}
 	for i := range page.Groups {
 		g := &page.Groups[i]
 		if !mayRead {
@@ -139,7 +156,7 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 		return part, err
 	}
 	view := inboxViewing{
-		taskViewing: v, org: c.org.Identifier, orgName: orgName, members: page.Members,
+		taskViewing: v, org: c.org.Identifier, orgName: orgName, members: members,
 	}
 	for _, g := range page.Groups {
 		link := grn.New(c.org.Identifier, "task", g.TaskID).String()
@@ -157,6 +174,17 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 		}
 		part.entries = append(part.entries, e)
 	}
+	if len(calls) == 0 {
+		return part, nil
+	}
+	for _, g := range calls {
+		e, err := view.calls(g)
+		if err != nil {
+			return part, err
+		}
+		part.entries = append(part.entries, e)
+	}
+	slices.SortFunc(part.entries, func(a, b inboxEntry) int { return a.place.Compare(b.place) })
 	return part, nil
 }
 
@@ -482,6 +510,9 @@ func (s *Server) markInbox(w http.ResponseWriter, r *http.Request, of grn.GRN, w
 	m, err := inboxMarks(body, time.Now())
 	if err == nil && of.IsZero() && m.Done != nil && *m.Done {
 		m.Unread, err = s.unreadableTasks(r, who, body.Ids)
+	}
+	if err == nil && m.Done != nil && *m.Done {
+		err = s.callWaits(r, of, who.GRN, body.Ids)
 	}
 	if err == nil {
 		err = s.tasks.Mark(r.Context(), of, who.GRN.String(), body.Ids, m)

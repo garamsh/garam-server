@@ -372,7 +372,12 @@ instance, first met here.
   call ends. A gift that goes, a connection that goes, a stopped run or
   a deleted chat turn cancels what waits, in that write's transaction.
   `audit_connection_calls` keeps a row of each call
-  ([audit.md](./audit.md)).
+  ([audit.md](./audit.md)). `listMyInbox` lists the Inbox rows of calls
+  among those of tasks: one bot's are one link, placed by its newest
+  row, and counted once among what waits. Each is read as
+  `getConnectionCall` reads it, so a person who answers no more is shown
+  that something came and nothing of it. A row whose call waits for that
+  person's press is not put away.
 - **Decided, not built: the bot's side of a call**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).
   No route takes a bot's call, because what a service answers is outside

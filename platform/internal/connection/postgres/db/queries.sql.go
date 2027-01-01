@@ -740,6 +740,178 @@ func (q *Queries) ListBotConnections(ctx context.Context, arg ListBotConnections
 	return items, nil
 }
 
+const listCallInboxLatest = `-- name: ListCallInboxLatest :many
+WITH mine AS (
+    SELECT i.id, i.of_id, i.at, i.read_at, i.done_at, i.later, c.bot_grn,
+        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
+            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
+            UNION ALL SELECT 1 FROM registered_bots b
+                WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn AND b.state = 'active') AS bot_there
+    FROM inbox_rows i
+    JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
+    WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type = 'call'
+        AND (i.done_at IS NOT NULL) = $3::boolean AND (NOT $4::boolean OR i.read_at IS NULL)
+), listed AS (
+    SELECT newest.bot_grn FROM (
+        SELECT DISTINCT ON (mine.bot_grn) mine.bot_grn, mine.at, mine.id FROM mine
+        ORDER BY mine.bot_grn, mine.at DESC, mine.id
+    ) newest
+    WHERE $5::timestamptz IS NULL OR newest.at < $5::timestamptz
+        OR (newest.at = $5::timestamptz AND newest.id > $6::uuid)
+    ORDER BY newest.at DESC, newest.id
+    LIMIT $7
+)
+SELECT ranked.id, ranked.of_id, ranked.at, ranked.read_at, ranked.done_at, ranked.later, ranked.bot_grn,
+    ranked.bot_there
+FROM (
+    SELECT mine.id, mine.of_id, mine.at, mine.read_at, mine.done_at, mine.later, mine.bot_grn, mine.bot_there, row_number() OVER (PARTITION BY mine.bot_grn ORDER BY mine.at DESC, mine.id) AS nth
+    FROM mine JOIN listed ON listed.bot_grn = mine.bot_grn
+) ranked
+WHERE ranked.nth <= $8::bigint
+ORDER BY ranked.at DESC, ranked.id
+`
+
+type ListCallInboxLatestParams struct {
+	Who     string
+	OrgGrn  string
+	Done    bool
+	Unread  bool
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+	PerBot  int64
+}
+
+type ListCallInboxLatestRow struct {
+	ID       pgtype.UUID
+	OfID     pgtype.UUID
+	At       pgtype.Timestamptz
+	ReadAt   pgtype.Timestamptz
+	DoneAt   pgtype.Timestamptz
+	Later    pgtype.Timestamptz
+	BotGrn   string
+	BotThere bool
+}
+
+// The latest per_bot rows of each of the bots one has rows of calls of,
+// the bot of the newest row first, from after the place given, which is
+// that of a bot's newest row.
+func (q *Queries) ListCallInboxLatest(ctx context.Context, arg ListCallInboxLatestParams) ([]ListCallInboxLatestRow, error) {
+	rows, err := q.db.Query(ctx, listCallInboxLatest,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Done,
+		arg.Unread,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+		arg.PerBot,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCallInboxLatestRow
+	for rows.Next() {
+		var i ListCallInboxLatestRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OfID,
+			&i.At,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.Later,
+			&i.BotGrn,
+			&i.BotThere,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCallInboxOfBot = `-- name: ListCallInboxOfBot :many
+SELECT i.id, i.of_id, i.at, i.read_at, i.done_at, i.later, c.bot_grn,
+        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
+            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
+            UNION ALL SELECT 1 FROM registered_bots b
+                WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn AND b.state = 'active') AS bot_there
+FROM inbox_rows i
+JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
+WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type = 'call' AND c.bot_grn = $3
+    AND (i.done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR i.read_at IS NULL)
+    AND ($6::timestamptz IS NULL OR i.at < $6::timestamptz
+        OR (i.at = $6::timestamptz AND i.id > $7::uuid))
+ORDER BY i.at DESC, i.id
+LIMIT $8
+`
+
+type ListCallInboxOfBotParams struct {
+	Who     string
+	OrgGrn  string
+	BotGrn  string
+	Done    bool
+	Unread  bool
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+}
+
+type ListCallInboxOfBotRow struct {
+	ID       pgtype.UUID
+	OfID     pgtype.UUID
+	At       pgtype.Timestamptz
+	ReadAt   pgtype.Timestamptz
+	DoneAt   pgtype.Timestamptz
+	Later    pgtype.Timestamptz
+	BotGrn   string
+	BotThere bool
+}
+
+// One's rows of the calls of one bot, the newest first, from after the
+// place given.
+func (q *Queries) ListCallInboxOfBot(ctx context.Context, arg ListCallInboxOfBotParams) ([]ListCallInboxOfBotRow, error) {
+	rows, err := q.db.Query(ctx, listCallInboxOfBot,
+		arg.Who,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Done,
+		arg.Unread,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCallInboxOfBotRow
+	for rows.Next() {
+		var i ListCallInboxOfBotRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OfID,
+			&i.At,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.Later,
+			&i.BotGrn,
+			&i.BotThere,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConnectionAllowedBots = `-- name: ListConnectionAllowedBots :many
 SELECT a.name, a.bot_grn
 FROM connection_allowed_bots a
@@ -890,6 +1062,51 @@ func (q *Queries) ListGivenBots(ctx context.Context, orgGrn string) ([]ListGiven
 	for rows.Next() {
 		var i ListGivenBotsRow
 		if err := rows.Scan(&i.Name, &i.BotGrn, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenCallRows = `-- name: ListOpenCallRows :many
+SELECT i.id, i.done_at, i.later, c.bot_grn FROM inbox_rows i
+JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
+WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type = 'call'
+    AND c.was_asked AND c.state IN ('waiting', 'failed', 'unclear') AND c.ended_at IS NULL
+`
+
+type ListOpenCallRowsParams struct {
+	Who    string
+	OrgGrn string
+}
+
+type ListOpenCallRowsRow struct {
+	ID     pgtype.UUID
+	DoneAt pgtype.Timestamptz
+	Later  pgtype.Timestamptz
+	BotGrn string
+}
+
+// One's rows of the calls that offer a press.
+func (q *Queries) ListOpenCallRows(ctx context.Context, arg ListOpenCallRowsParams) ([]ListOpenCallRowsRow, error) {
+	rows, err := q.db.Query(ctx, listOpenCallRows, arg.Who, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenCallRowsRow
+	for rows.Next() {
+		var i ListOpenCallRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DoneAt,
+			&i.Later,
+			&i.BotGrn,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

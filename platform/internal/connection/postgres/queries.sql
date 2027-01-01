@@ -359,3 +359,60 @@ VALUES (@call_id, @org_grn, @bot_grn, @run_id,
 -- name: LockGift :one
 SELECT value FROM connection_bots WHERE org_grn = @org_grn AND name = @name AND bot_grn = @bot_grn
 FOR SHARE;
+
+-- name: ListCallInboxOfBot :many
+-- One's rows of the calls of one bot, the newest first, from after the
+-- place given.
+SELECT i.id, i.of_id, i.at, i.read_at, i.done_at, i.later, c.bot_grn,
+        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
+            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
+            UNION ALL SELECT 1 FROM registered_bots b
+                WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn AND b.state = 'active') AS bot_there
+FROM inbox_rows i
+JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
+WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'call' AND c.bot_grn = @bot_grn
+    AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
+    AND (sqlc.narg('after_at')::timestamptz IS NULL OR i.at < sqlc.narg('after_at')::timestamptz
+        OR (i.at = sqlc.narg('after_at')::timestamptz AND i.id > sqlc.narg('after_id')::uuid))
+ORDER BY i.at DESC, i.id
+LIMIT @most;
+
+-- name: ListCallInboxLatest :many
+-- The latest per_bot rows of each of the bots one has rows of calls of,
+-- the bot of the newest row first, from after the place given, which is
+-- that of a bot's newest row.
+WITH mine AS (
+    SELECT i.id, i.of_id, i.at, i.read_at, i.done_at, i.later, c.bot_grn,
+        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
+            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
+            UNION ALL SELECT 1 FROM registered_bots b
+                WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn AND b.state = 'active') AS bot_there
+    FROM inbox_rows i
+    JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
+    WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'call'
+        AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
+), listed AS (
+    SELECT newest.bot_grn FROM (
+        SELECT DISTINCT ON (mine.bot_grn) mine.bot_grn, mine.at, mine.id FROM mine
+        ORDER BY mine.bot_grn, mine.at DESC, mine.id
+    ) newest
+    WHERE sqlc.narg('after_at')::timestamptz IS NULL OR newest.at < sqlc.narg('after_at')::timestamptz
+        OR (newest.at = sqlc.narg('after_at')::timestamptz AND newest.id > sqlc.narg('after_id')::uuid)
+    ORDER BY newest.at DESC, newest.id
+    LIMIT @most
+)
+SELECT ranked.id, ranked.of_id, ranked.at, ranked.read_at, ranked.done_at, ranked.later, ranked.bot_grn,
+    ranked.bot_there
+FROM (
+    SELECT mine.*, row_number() OVER (PARTITION BY mine.bot_grn ORDER BY mine.at DESC, mine.id) AS nth
+    FROM mine JOIN listed ON listed.bot_grn = mine.bot_grn
+) ranked
+WHERE ranked.nth <= @per_bot::bigint
+ORDER BY ranked.at DESC, ranked.id;
+
+-- name: ListOpenCallRows :many
+-- One's rows of the calls that offer a press.
+SELECT i.id, i.done_at, i.later, c.bot_grn FROM inbox_rows i
+JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
+WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'call'
+    AND c.was_asked AND c.state IN ('waiting', 'failed', 'unclear') AND c.ended_at IS NULL;

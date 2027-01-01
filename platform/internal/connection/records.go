@@ -196,6 +196,10 @@ type CallStore interface {
 	// Read records a call that only reads, or one refused after it was
 	// decided.
 	Read(ctx context.Context, c Call) error
+	// InboxRows are owner's rows of calls, as l asks for them.
+	InboxRows(ctx context.Context, org, owner grn.GRN, l InboxListing) ([]InboxRow, error)
+	// OpenRows are owner's rows of the calls that offer a press.
+	OpenRows(ctx context.Context, org, owner grn.GRN) ([]InboxRow, error)
 	// Name is the nickname of a member, and empty for anybody else.
 	Name(ctx context.Context, org, person grn.GRN) (string, error)
 	// Sweep ends what stood too long and deletes what was kept long

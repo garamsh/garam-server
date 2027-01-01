@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -132,7 +133,7 @@ func (s *Calls) Add(ctx context.Context, c connection.Call, answerer grn.GRN) (c
 			return nil
 		}
 		return q.AddCallInboxRow(ctx, db.AddCallInboxRowParams{OwnerGrn: answerer.String(), OrgGrn: c.Org.String(),
-			Link: grn.New(c.Org.Identifier, "connection-call", c.ID.String()).String(), OfID: uid(c.ID)})
+			Link: c.Bot.String(), OfID: uid(c.ID)})
 	})
 	var taken *pgconn.PgError
 	if errors.As(err, &taken) && taken.ConstraintName == "connection_calls_org_grn_bot_grn_connection_request_id_key" {
@@ -318,6 +319,71 @@ func (s *Calls) Refusal(ctx context.Context, c connection.Call, owner grn.GRN) (
 		return connection.ReasonAskerGone, nil
 	}
 	return "", nil
+}
+
+// InboxRows implements connection.CallStore.
+func (s *Calls) InboxRows(ctx context.Context, org, owner grn.GRN, l connection.InboxListing) ([]connection.InboxRow, error) {
+	after := pgtype.Timestamptz{Time: l.After, Valid: !l.After.IsZero()}
+	afterID := pgtype.UUID{Bytes: l.AfterRow, Valid: !l.After.IsZero()}
+	q := db.New(s.pool)
+	var found []db.ListCallInboxLatestRow
+	var err error
+	if l.Bot.IsZero() {
+		found, err = q.ListCallInboxLatest(ctx, db.ListCallInboxLatestParams{
+			Who: owner.String(), OrgGrn: org.String(), Done: l.Done, Unread: l.Unread,
+			AfterAt: after, AfterID: afterID,
+			Most: int32(l.Max), PerBot: int64(l.PerBot), //nolint:gosec // a page's size
+		})
+	} else {
+		var of []db.ListCallInboxOfBotRow
+		of, err = q.ListCallInboxOfBot(ctx, db.ListCallInboxOfBotParams{
+			Who: owner.String(), OrgGrn: org.String(), BotGrn: l.Bot.String(), Done: l.Done, Unread: l.Unread,
+			AfterAt: after, AfterID: afterID, Most: int32(l.Max), //nolint:gosec // a page's size
+		})
+		for _, f := range of {
+			found = append(found, db.ListCallInboxLatestRow(f))
+		}
+	}
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list the calls of the Inbox", nil, nil)
+	}
+	out := make([]connection.InboxRow, len(found))
+	for i, f := range found {
+		bot, err := grn.Parse(f.BotGrn)
+		if err != nil {
+			return nil, pgxerr.Classify(err, "list the calls of the Inbox", nil, nil)
+		}
+		out[i] = connection.InboxRow{
+			ID: f.ID.Bytes, Call: f.OfID.Bytes, Bot: bot, At: f.At.Time,
+			Read: f.ReadAt.Valid, Done: f.DoneAt.Valid, Later: when(f.Later), BotThere: f.BotThere,
+		}
+	}
+	return out, nil
+}
+
+// OpenRows implements connection.CallStore.
+func (s *Calls) OpenRows(ctx context.Context, org, owner grn.GRN) ([]connection.InboxRow, error) {
+	found, err := db.New(s.pool).ListOpenCallRows(ctx, db.ListOpenCallRowsParams{Who: owner.String(), OrgGrn: org.String()})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "count the calls of the Inbox", nil, nil)
+	}
+	out := make([]connection.InboxRow, len(found))
+	for i, f := range found {
+		bot, err := grn.Parse(f.BotGrn)
+		if err != nil {
+			return nil, pgxerr.Classify(err, "count the calls of the Inbox", nil, nil)
+		}
+		out[i] = connection.InboxRow{ID: f.ID.Bytes, Bot: bot, Done: f.DoneAt.Valid, Later: when(f.Later)}
+	}
+	return out, nil
+}
+
+// when is t where it is set.
+func when(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	return &t.Time
 }
 
 // Name implements connection.CallStore.

@@ -1086,7 +1086,8 @@ func (q *Queries) ListInboxOfTask(ctx context.Context, arg ListInboxOfTaskParams
 
 const listInboxTasks = `-- name: ListInboxTasks :many
 SELECT task_id, max(at)::timestamptz AS last_at FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn = $2 AND (done_at IS NOT NULL) = $3::boolean
+WHERE owner_grn = $1 AND org_grn = $2 AND task_id IS NOT NULL
+    AND (done_at IS NOT NULL) = $3::boolean
     AND (NOT $4::boolean OR read_at IS NULL)
 GROUP BY task_id
 HAVING $5::timestamptz IS NULL OR max(at) < $5::timestamptz
