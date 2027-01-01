@@ -25,7 +25,7 @@ import (
 // reached HTTP only through the policy endpoints ADR-0174 removes.
 var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../bot/plugin_support.go", "../bot/route.go",
 	"../livechannel", "../preview", "../mail/mail.go", "../authn", "../user",
-	"../bot/agent_auth.go", "../bot/cluster_release.go", "other_site.go", "app_session.go",
+	"../bot/agent_auth.go", "../bot/cluster_release.go", "../orgexport", "other_site.go", "app_session.go",
 	"../agentemail/unconfigured.go"}
 
 // reasonConstants reads every `Reason*` string constant the reason
@@ -104,11 +104,6 @@ func documentedReasons(t *testing.T) []string {
 // unbuiltReasons is each code that operations not built yet alone raise,
 // and one of those. The line goes as that is built.
 var unbuiltReasons = map[string]string{
-	"org_export_busy":         "prepareOrgExport",
-	"org_export_limit":        "prepareOrgExport",
-	"org_export_preparing":    "prepareOrgExport",
-	"org_export_state":        "cancelOrgExport",
-	"org_export_unconfigured": "prepareOrgExport",
 	"staff_grant_over":        "changeStaffAccess",
 	"slack_account_taken":     "completeSlackLink",
 	"slack_channel_not_found": "giveBotSlackChannel",

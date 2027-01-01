@@ -609,10 +609,43 @@ service's list of the same kind is in
 `policy/crates/grant/tests/company_data.rs`. A test of each fails for a
 table that has no line.
 
-**An owner's company data is made into one sealed file, and nothing asks
-for one yet** (ADR-0479). `platform/internal/orgexport` keeps a row of
-`org_exports` for each and makes it in `serve api`, one at a time in a
-process, where the deployment has a store of objects.
+**An owner downloads what the company made as one sealed file**
+(ADR-0479). `platform/internal/orgexport` keeps a row of `org_exports`
+for each and makes it in `serve api`, one at a time in a process, where
+the deployment has a store of objects. The routes answer
+`org_export_unconfigured` without one, and while `GARAM_ORG_EXPORTS` is
+not set, as it is until what the page says is true: that the permission
+rules and email are in the file, and that every owner and administrator
+is told ([deployment-needs.md](./deployment-needs.md)). The console then
+shows nothing of it. Its page is "Company data" in an organization's
+settings, for an owner alone ([web-app.md](./web-app.md)).
+
+- **Preparing and downloading are an owner's in person.** `ownersSession`
+  (`platform/internal/api/org_export.go`) takes a browser's session alone,
+  in its cookie: a bearer is refused whatever it names, and so is a
+  program's session put in the cookie. The person signed in within 10
+  minutes, or is asked to with `sign_in_again`. Only who prepared a file
+  downloads it. Any owner lists, cancels and deletes, in any session.
+- **The owner's role is asked for with the permits left out**, so no rule
+  gives it to anybody.
+- **Every owner and administrator who is not suspended is told**, who did
+  it among them, by an Inbox row of the kind `company` in the transaction
+  that asks for a file and in the one that records a download. That one
+  is committed before the first byte, and where it cannot be written
+  nothing is sent. Who asked is told where the file failed. No route
+  answers these rows yet (`listMyInbox`).
+- **A download is cut within one piece of 4 MiB**, short of its length,
+  where the file has ended or its reader is no owner any more, is
+  suspended or has signed out. The 10 minutes are asked at its beginning
+  alone. `Range` is not taken.
+- **3 are begun in 24 hours** by an organization, and one at a time.
+  What all of a deployment hold together is `GARAM_ORG_EXPORTS_LIMIT` at
+  most, one that is being prepared counted as what its organization
+  keeps, and `garam_org_exports_held_bytes` is what they hold.
+- **What could not be put in is listed** with what opens each, and with
+  the title of a page or task where the owner may read it.
+
+How the file is made:
 
 - **Each package that owns `in` tables writes its own part**
   (`orgexport.Part`), and `CompanyParts` in
@@ -645,14 +678,42 @@ process, where the deployment has a store of objects.
 - What one may hold is what an organization's files and pages may hold
   together, and it counts towards neither.
 
-**Decided, not built: an owner downloads it, and allows garam's staff to
-read** (ADR-0479). An owner who signed in within 10 minutes, in a browser,
-prepares the file and downloads it, and every owner and administrator is
-told. `staff_grants` has what an owner allowed garam's staff to read,
+**Decided, not built: an owner allows garam's staff to read** (ADR-0479).
+`staff_grants` has what an owner allowed garam's staff to read,
 teams' documents and bots and single tasks, and until when, 7 days at
 most. Without one the staff routes answer 404. A bot's instructions,
 declarations and the messages of orders, in plaintext today, are sealed
 before staff access is offered.
+
+## Kept secrets
+
+An operation that answers a secret answers a bot none: what it would
+have answered waits in `kept_secrets` for a person to take
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+decision 8). Nothing keeps one yet: no bot reaches those operations.
+
+- The answer is sealed under the organization's space key, bound to the
+  operation, the person it waits for, `of` and the expiry, so a row
+  changed in any of them opens nothing. `of` is held as written, since
+  not every thing has a type a GRN is declared for, and it never names a
+  person.
+- An answer is kept, and taken, only where it holds what its operation
+  answers; one of another shape is refused and not deleted.
+- `listKeptSecrets` answers what waits for the caller, without the
+  secrets. `takeKeptSecret` answers one once, with `no-store`, and
+  deletes it. Another person's, an expired one and a taken one are 404.
+  So is one that opens nothing any more, and the list leaves it out: a
+  revoked, accepted or expired invitation, a withdrawn or retired key, a
+  spent, replaced or expired registration token.
+- A suspended member is refused both routes.
+- A take asks what the operation's own route asks, now: inviting, and
+  whatever an invitation to that role asks beside it;
+  `iam:instance.register` or `.reissue` on the installation; for an
+  operator's key `iam:operator.reissue`, or `iam:operator.register`
+  while the operator has had one key only. A refused take leaves the
+  secret waiting.
+- It is gone after 24 hours, or when what it opens ends if that is
+  sooner, with its organization and with the account it waits for.
 
 ## Products
 

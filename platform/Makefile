@@ -129,16 +129,22 @@ define integration-needs
 endef
 
 # go-test-shard runs the k-th of n shards of a suite, given as <k>of<n>
-# with the suite's build tags and environment: every n-th of its test names, sorted, so the
-# shards hold each once between them with no list to keep. A tagged
-# suite's tests are those the tag adds. `go test -list` failing, or a
-# shard with no test, fails.
+# with the suite's build tags and environment. Its test names are dealt
+# out longest first, each to the shard that holds the least so far, by the
+# seconds tests/slow-tests.txt gives and SHORT_TEST_SECONDS for a name it
+# does not, so every shard computes the same deal and the shards hold each
+# test once between them. A tagged suite's tests are those the tag adds.
+# `go test -list` failing, or a shard with no test, fails.
 shard-k = $(firstword $(subst of, ,$(1)))
 shard-n = $(lastword $(subst of, ,$(1)))
+SHORT_TEST_SECONDS := 0.6
 define go-test-shard
 	@set -e; export $(3); all=$$(mktemp); skip=$$(mktemp); trap 'rm -f "$$all" "$$skip"' EXIT; \
 	go test $(2) -list . $(INTEGRATION_PKGS) >"$$all"; $(if $(2),go test -list . $(INTEGRATION_PKGS) >"$$skip";) \
-	run=$$(grep -E '^(Test|Fuzz|Example)' "$$all" | grep -vxF -f "$$skip" | LC_ALL=C sort | awk 'NR % $(call shard-n,$(1)) == $(call shard-k,$(1)) % $(call shard-n,$(1))' | paste -sd '|' -); \
+	run=$$(grep -E '^(Test|Fuzz|Example)' "$$all" | grep -vxF -f "$$skip" | awk -v short=$(SHORT_TEST_SECONDS) 'FILENAME != "-" { if ($$1 != "#") weight[$$2] = $$1; next } { print (($$1 in weight) ? weight[$$1] : short), $$1 }' tests/slow-tests.txt - \
+		| LC_ALL=C sort -k1,1nr -k2,2 \
+		| awk -v n=$(call shard-n,$(1)) -v k=$(call shard-k,$(1)) '{ least = 1; for (i = 2; i <= n; i++) if (load[i] < load[least]) least = i; load[least] += $$1; if (least == k) print $$2 }' \
+		| paste -sd '|' -); \
 	test -n "$$run" || { echo 'shard $(1): no test to run' >&2; exit 1; }; \
 	echo "shard $(1): $$(echo "$$run" | tr '|' '\n' | wc -l) tests"; \
 	go test $(2) -count=1 -v -timeout $(INTEGRATION_TIMEOUT) -run "^($$run)\$$" $(INTEGRATION_PKGS)

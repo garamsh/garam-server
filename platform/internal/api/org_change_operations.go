@@ -3,8 +3,8 @@ package api
 // recordedOperations is each route whose writes are rows of org_changes
 // (ADR-0473 decision 9), with the kind of line they are and the tables
 // whose rows it changes. An operation naming no table writes its rows
-// otherwise: a membership through the triggers of ADR-0201, a skill or a
-// connection through its store, and bot hosting, which is a rule of the
+// otherwise: a membership through the triggers of ADR-0201, a skill, a
+// connection or a download of the company's data through its store, and bot hosting, which is a rule of the
 // policy service, through [Server.recordChange].
 var recordedOperations = map[string]recordedOperation{
 	"POST /v1/orgs":                                                                                      {id: "createOrg", kind: "organization"},
@@ -20,6 +20,10 @@ var recordedOperations = map[string]recordedOperation{
 	"POST /v1/orgs/{org}/invitations":                                                                    {id: "createInvitation", kind: "members", tables: []string{"invitations"}},
 	"DELETE /v1/orgs/{org}/invitations/{invitation}":                                                     {id: "revokeInvitation", kind: "members", tables: []string{"invitations"}},
 	"PUT /v1/orgs/{org}/contacts/intro":                                                                  {id: "putContactIntro", kind: "organization", tables: []string{"contact_intros"}},
+	"POST /v1/orgs/{org}/exports":                                                                        {id: "prepareOrgExport", kind: "organization", tables: []string{"org_exports"}},
+	"DELETE /v1/orgs/{org}/exports/{export}":                                                             {id: "deleteOrgExport", kind: "organization", tables: []string{"org_exports"}},
+	"POST /v1/orgs/{org}/exports/{export}/cancellation":                                                  {id: "cancelOrgExport", kind: "organization", tables: []string{"org_exports"}},
+	"GET /v1/orgs/{org}/exports/{export}/file":                                                           {id: "downloadOrgExport", kind: "organization"},
 	"POST /v1/orgs/{org}/groups":                                                                         {id: "createGroup", kind: "teams", tables: []string{"groups"}},
 	"PATCH /v1/orgs/{org}/groups/{group}":                                                                {id: "updateGroup", kind: "teams", tables: []string{"groups"}},
 	"DELETE /v1/orgs/{org}/groups/{group}":                                                               {id: "deleteGroup", kind: "teams", tables: []string{"groups"}},
