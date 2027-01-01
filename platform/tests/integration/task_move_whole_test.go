@@ -1,0 +1,202 @@
+package integration_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/task"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// mayAll answers that everyone reads, and but those named.
+func mayAll(but ...string) documentpg.MayRead {
+	return func(_ context.Context, _ grn.GRN, _ string, who []string) (map[string]bool, []string, error) {
+		out := map[string]bool{}
+		for _, w := range who {
+			out[w] = !slices.Contains(but, w)
+		}
+		return out, nil, nil
+	}
+}
+
+// diesAt is a move whose program ends at a task past the first n.
+type diesAt struct {
+	*taskpg.Store
+	n int
+}
+
+var errDied = errors.New("the program ended")
+
+func (d *diesAt) Import(ctx context.Context, t pgx.Tx, keys seal.PageKeys, org grn.GRN, in task.Incoming) error {
+	if d.n == 0 {
+		return errDied
+	}
+	d.n--
+	return d.Store.Import(ctx, t, keys, org, in)
+}
+
+// oldTask makes a task as it was kept before, as ada, and answers its ID.
+func (h *coworkHTTP) oldTask(draft map[string]any) string {
+	h.t.Helper()
+	status, _, made := h.do("ada", http.MethodPost, "/v1/orgs/acme/cowork/tasks", draft)
+	require.Equal(h.t, http.StatusCreated, status, made)
+	return made["page"].(string)
+}
+
+func (h *coworkHTTP) seen(who, path string) map[string]any {
+	h.t.Helper()
+	status, _, body := h.do(who, http.MethodGet, path, nil)
+	require.Equal(h.t, http.StatusOK, status, "%s: %v", path, body)
+	return body
+}
+
+// unmarked takes out of questions the mark the new form says of words:
+// those of a person are their own, which the old form did not say.
+func unmarked(t *testing.T, questions any) any {
+	t.Helper()
+	for _, q := range questions.([]any) {
+		q := q.(map[string]any)
+		for _, of := range []any{q, q["answer"]} {
+			if of, ok := of.(map[string]any); ok {
+				assert.NotEqual(t, true, of["outside"], of)
+				delete(of, "outside")
+			}
+		}
+	}
+	return questions
+}
+
+// shownAs is what a task says of itself, in either form.
+func shownAs(of map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, k := range []string{"title", "status", "assignee", "requestedBy", "accountable", "questions", "last", "due"} {
+		out[k] = of[k]
+	}
+	return out
+}
+
+// Every shape a task had is the same task once moved (garam-server
+// ADR-0467 decision 17).
+func TestTaskMove_EveryTaskIsTheSameTaskAfterwards(t *testing.T) {
+	h := newServiceHTTP(t)
+	const pages = "/v1/orgs/acme/cowork/pages/"
+	bob := h.user("bob")
+	ask := map[string]any{"text": "Which?", "buttons": []any{map[string]any{"label": "A", "kind": "primary"}}}
+
+	asked := h.oldTask(map[string]any{"title": "Asked", "assignee": bob, "ask": ask})
+	answered := h.oldTask(map[string]any{"title": "Answered", "assignee": bob, "ask": ask})
+	q := h.seen("bob", pages+answered+"/questions")["questions"].([]any)[0].(map[string]any)["id"].(string)
+	status, _, out := h.do("bob", http.MethodPost, pages+answered+"/questions/"+q+"/answer", map[string]any{"button": 0})
+	require.Equal(t, http.StatusOK, status, out)
+	done := h.oldTask(map[string]any{"title": "Done", "assignee": h.user("ada")})
+	over := h.seen("ada", pages+done+"/task")["last"].(map[string]any)["id"]
+	status, _, out = h.do("ada", http.MethodPost, pages+done+"/task/moves", map[string]any{"move": "finish", "over": over})
+	require.Equal(t, http.StatusOK, status, out)
+	unassigned := h.oldTask(map[string]any{"title": "Nobody's"})
+	trashed := h.oldTask(map[string]any{"title": "Trashed", "assignee": bob})
+	status, _, out = h.do("ada", http.MethodDelete, "/v1/orgs/acme/cowork/nodes/"+trashed, nil)
+	require.Less(t, status, http.StatusBadRequest, out)
+
+	errand := uuid.NewString()
+	execSQL(t, h.db, `INSERT INTO cowork_errands (owner_grn, id, org_grn, node_id, bot_grn, bot_name, state,
+		runs, session_id, run_key, heard_at, conversation)
+		VALUES ($1, $2, $3, $4, $5, 'Scout', 'working', 1, $6, repeat('a', 43), now(), 1)`,
+		bob, errand, h.acme.String(), asked, "grn:acme/iam/registered-bot/"+uuid.NewString(), uuid.NewString())
+
+	open := []string{asked, answered, done, unassigned}
+	before := map[string][3]map[string]any{}
+	for _, id := range open {
+		before[id] = [3]map[string]any{
+			shownAs(h.seen("ada", pages+id+"/task")),
+			h.seen("ada", pages+id+"/task/moves"),
+			h.seen("ada", pages+id+"/questions"),
+		}
+	}
+
+	to := taskpg.New(keySpace(t, h.db).Scoped(seal.Tasks))
+	require.NoError(t, h.store.MoveTasks(context.Background(), h.acme, to, mayAll()))
+	// A move that ran already makes nothing twice.
+	require.NoError(t, h.store.MoveTasks(context.Background(), h.acme, to, mayAll()))
+
+	for _, id := range open {
+		one := orgTasks + "/" + id
+		assert.Equal(t, before[id][0], shownAs(h.seen("ada", one)), id)
+		assert.Equal(t, before[id][1]["moves"], h.seen("ada", one+"/moves")["moves"], id)
+		assert.Equal(t, before[id][2]["questions"], unmarked(t, h.seen("ada", one+"/questions")["questions"]), id)
+	}
+	status, _, out = h.do("ada", http.MethodGet, orgTasks+"/"+trashed, nil)
+	assert.Equal(t, http.StatusNotFound, status, "a task in the trash is held: %v", out)
+
+	count := func(sql string, args ...any) (n int) {
+		t.Helper()
+		require.NoError(t, h.db.QueryRow(context.Background(), sql, args...).Scan(&n))
+		return n
+	}
+	assert.Equal(t, 5, count(`SELECT count(*) FROM tasks WHERE org_grn = $1`, h.acme.String()))
+	assert.Equal(t, 1, count(`SELECT count(*) FROM task_held WHERE task_id = $1`, trashed))
+	// No run goes on over the move.
+	assert.Equal(t, 1, count(`SELECT count(*) FROM task_errands
+		WHERE id = $1 AND task_id = $2 AND state = 'stopped' AND stopped_why = 'cut_off'`, errand, asked))
+	assert.Equal(t, 1, count(`SELECT count(*) FROM task_errand_events WHERE errand_id = $1 AND why = 'cut_off'`, errand))
+}
+
+// Nobody reads by the move what they could not read before it (garam-server
+// ADR-0467 decision 17).
+func TestTaskMove_WhoMayNotReadIsLeftOut(t *testing.T) {
+	h := newServiceHTTP(t)
+	bob := h.user("bob")
+	id := h.oldTask(map[string]any{"title": "Secret", "assignee": bob, "ask": map[string]any{
+		"text": "Which?", "buttons": []any{map[string]any{"label": "A", "kind": "primary"}},
+	}})
+	to := taskpg.New(keySpace(t, h.db).Scoped(seal.Tasks))
+	require.NoError(t, h.store.MoveTasks(context.Background(), h.acme, to, mayAll(bob)))
+
+	shown := h.seen("ada", orgTasks+"/"+id)
+	assert.Equal(t, "review", shown["status"], shown)
+	assert.Contains(t, fmt.Sprint(shown["last"].(map[string]any)["to"]), "ada", "who asked takes it back")
+	status, _, out := h.do("bob", http.MethodGet, orgTasks+"/"+id, nil)
+	assert.Equal(t, http.StatusNotFound, status, out)
+	var withdrawn bool
+	require.NoError(t, h.db.QueryRow(context.Background(),
+		`SELECT withdrawn_at IS NOT NULL FROM task_questions WHERE task_id = $1`, id).Scan(&withdrawn))
+	assert.True(t, withdrawn, "a question nobody can answer is withdrawn")
+}
+
+// A move that ends half way goes on where it stopped, and the tasks open
+// only once it is whole (garam-server ADR-0467 decision 18).
+func TestTaskMove_AMoveThatDiedGoesOn(t *testing.T) {
+	h := newServiceHTTP(t)
+	const many = 103
+	var last string
+	for i := range many {
+		last = h.oldTask(map[string]any{"title": fmt.Sprintf("Task %d", i)})
+	}
+	to := taskpg.New(keySpace(t, h.db).Scoped(seal.Tasks))
+	err := h.store.MoveTasks(context.Background(), h.acme, &diesAt{Store: to, n: 101}, mayAll())
+	require.ErrorIs(t, err, errDied)
+	var n int
+	count := func() int {
+		require.NoError(t, h.db.QueryRow(context.Background(),
+			`SELECT count(*) FROM tasks WHERE org_grn = $1`, h.acme.String()).Scan(&n))
+		return n
+	}
+	assert.Equal(t, 100, count(), "what was whole is kept")
+	status, _, out := h.do("ada", http.MethodGet, orgTasks+"/"+last, nil)
+	assert.Equal(t, http.StatusServiceUnavailable, status, out)
+
+	require.NoError(t, h.store.MoveTasks(context.Background(), h.acme, to, mayAll()))
+	assert.Equal(t, many, count())
+	h.seen("ada", orgTasks+"/"+last)
+}
