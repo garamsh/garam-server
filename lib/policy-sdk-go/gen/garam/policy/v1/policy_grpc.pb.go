@@ -20,29 +20,30 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	PolicyService_Evaluate_FullMethodName            = "/garam.policy.v1.PolicyService/Evaluate"
-	PolicyService_Evaluations_FullMethodName         = "/garam.policy.v1.PolicyService/Evaluations"
-	PolicyService_ApplyEntityChanges_FullMethodName  = "/garam.policy.v1.PolicyService/ApplyEntityChanges"
-	PolicyService_RecordCarried_FullMethodName       = "/garam.policy.v1.PolicyService/RecordCarried"
-	PolicyService_CreatePolicy_FullMethodName        = "/garam.policy.v1.PolicyService/CreatePolicy"
-	PolicyService_CheckPolicy_FullMethodName         = "/garam.policy.v1.PolicyService/CheckPolicy"
-	PolicyService_TryPolicy_FullMethodName           = "/garam.policy.v1.PolicyService/TryPolicy"
-	PolicyService_AppendPolicyVersion_FullMethodName = "/garam.policy.v1.PolicyService/AppendPolicyVersion"
-	PolicyService_ActivatePolicy_FullMethodName      = "/garam.policy.v1.PolicyService/ActivatePolicy"
-	PolicyService_RollBackPolicy_FullMethodName      = "/garam.policy.v1.PolicyService/RollBackPolicy"
-	PolicyService_RenamePolicy_FullMethodName        = "/garam.policy.v1.PolicyService/RenamePolicy"
-	PolicyService_DeactivatePolicy_FullMethodName    = "/garam.policy.v1.PolicyService/DeactivatePolicy"
-	PolicyService_TestPermissions_FullMethodName     = "/garam.policy.v1.PolicyService/TestPermissions"
-	PolicyService_DeletePolicy_FullMethodName        = "/garam.policy.v1.PolicyService/DeletePolicy"
-	PolicyService_PurgePolicies_FullMethodName       = "/garam.policy.v1.PolicyService/PurgePolicies"
-	PolicyService_GetPolicy_FullMethodName           = "/garam.policy.v1.PolicyService/GetPolicy"
-	PolicyService_ListPolicies_FullMethodName        = "/garam.policy.v1.PolicyService/ListPolicies"
-	PolicyService_AnyPolicyDecides_FullMethodName    = "/garam.policy.v1.PolicyService/AnyPolicyDecides"
-	PolicyService_PoliciesNaming_FullMethodName      = "/garam.policy.v1.PolicyService/PoliciesNaming"
-	PolicyService_ListAuditRecords_FullMethodName    = "/garam.policy.v1.PolicyService/ListAuditRecords"
-	PolicyService_ListAccess_FullMethodName          = "/garam.policy.v1.PolicyService/ListAccess"
-	PolicyService_ExportPolicies_FullMethodName      = "/garam.policy.v1.PolicyService/ExportPolicies"
-	PolicyService_ExportAuditRecords_FullMethodName  = "/garam.policy.v1.PolicyService/ExportAuditRecords"
+	PolicyService_Evaluate_FullMethodName              = "/garam.policy.v1.PolicyService/Evaluate"
+	PolicyService_Evaluations_FullMethodName           = "/garam.policy.v1.PolicyService/Evaluations"
+	PolicyService_ApplyEntityChanges_FullMethodName    = "/garam.policy.v1.PolicyService/ApplyEntityChanges"
+	PolicyService_RecordCarried_FullMethodName         = "/garam.policy.v1.PolicyService/RecordCarried"
+	PolicyService_CheckMembershipChange_FullMethodName = "/garam.policy.v1.PolicyService/CheckMembershipChange"
+	PolicyService_CreatePolicy_FullMethodName          = "/garam.policy.v1.PolicyService/CreatePolicy"
+	PolicyService_CheckPolicy_FullMethodName           = "/garam.policy.v1.PolicyService/CheckPolicy"
+	PolicyService_TryPolicy_FullMethodName             = "/garam.policy.v1.PolicyService/TryPolicy"
+	PolicyService_AppendPolicyVersion_FullMethodName   = "/garam.policy.v1.PolicyService/AppendPolicyVersion"
+	PolicyService_ActivatePolicy_FullMethodName        = "/garam.policy.v1.PolicyService/ActivatePolicy"
+	PolicyService_RollBackPolicy_FullMethodName        = "/garam.policy.v1.PolicyService/RollBackPolicy"
+	PolicyService_RenamePolicy_FullMethodName          = "/garam.policy.v1.PolicyService/RenamePolicy"
+	PolicyService_DeactivatePolicy_FullMethodName      = "/garam.policy.v1.PolicyService/DeactivatePolicy"
+	PolicyService_TestPermissions_FullMethodName       = "/garam.policy.v1.PolicyService/TestPermissions"
+	PolicyService_DeletePolicy_FullMethodName          = "/garam.policy.v1.PolicyService/DeletePolicy"
+	PolicyService_PurgePolicies_FullMethodName         = "/garam.policy.v1.PolicyService/PurgePolicies"
+	PolicyService_GetPolicy_FullMethodName             = "/garam.policy.v1.PolicyService/GetPolicy"
+	PolicyService_ListPolicies_FullMethodName          = "/garam.policy.v1.PolicyService/ListPolicies"
+	PolicyService_AnyPolicyDecides_FullMethodName      = "/garam.policy.v1.PolicyService/AnyPolicyDecides"
+	PolicyService_PoliciesNaming_FullMethodName        = "/garam.policy.v1.PolicyService/PoliciesNaming"
+	PolicyService_ListAuditRecords_FullMethodName      = "/garam.policy.v1.PolicyService/ListAuditRecords"
+	PolicyService_ListAccess_FullMethodName            = "/garam.policy.v1.PolicyService/ListAccess"
+	PolicyService_ExportPolicies_FullMethodName        = "/garam.policy.v1.PolicyService/ExportPolicies"
+	PolicyService_ExportAuditRecords_FullMethodName    = "/garam.policy.v1.PolicyService/ExportAuditRecords"
 )
 
 // PolicyServiceClient is the client API for PolicyService service.
@@ -75,6 +76,11 @@ type PolicyServiceClient interface {
 	// 7). It is the platform's alone. A number under the one that is kept
 	// changes nothing.
 	RecordCarried(ctx context.Context, in *RecordCarriedRequest, opts ...grpc.CallOption) (*RecordCarriedResponse, error)
+	// CheckMembershipChange refuses a change of who is in what that would
+	// take one of the parties out from under a guardrail (ADR-0473
+	// decision 5). It is the platform's alone, which asks it before it
+	// commits the change, and it stores nothing.
+	CheckMembershipChange(ctx context.Context, in *CheckMembershipChangeRequest, opts ...grpc.CallOption) (*CheckMembershipChangeResponse, error)
 	// CreatePolicy stores an organization's policy as a draft holding
 	// version 1 (ADR-0146 item 3). The platform alone calls the write
 	// RPCs, and every one names the writer whose action the service
@@ -202,6 +208,16 @@ func (c *policyServiceClient) RecordCarried(ctx context.Context, in *RecordCarri
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RecordCarriedResponse)
 	err := c.cc.Invoke(ctx, PolicyService_RecordCarried_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *policyServiceClient) CheckMembershipChange(ctx context.Context, in *CheckMembershipChangeRequest, opts ...grpc.CallOption) (*CheckMembershipChangeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckMembershipChangeResponse)
+	err := c.cc.Invoke(ctx, PolicyService_CheckMembershipChange_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -428,6 +444,11 @@ type PolicyServiceServer interface {
 	// 7). It is the platform's alone. A number under the one that is kept
 	// changes nothing.
 	RecordCarried(context.Context, *RecordCarriedRequest) (*RecordCarriedResponse, error)
+	// CheckMembershipChange refuses a change of who is in what that would
+	// take one of the parties out from under a guardrail (ADR-0473
+	// decision 5). It is the platform's alone, which asks it before it
+	// commits the change, and it stores nothing.
+	CheckMembershipChange(context.Context, *CheckMembershipChangeRequest) (*CheckMembershipChangeResponse, error)
 	// CreatePolicy stores an organization's policy as a draft holding
 	// version 1 (ADR-0146 item 3). The platform alone calls the write
 	// RPCs, and every one names the writer whose action the service
@@ -532,6 +553,9 @@ func (UnimplementedPolicyServiceServer) ApplyEntityChanges(context.Context, *App
 }
 func (UnimplementedPolicyServiceServer) RecordCarried(context.Context, *RecordCarriedRequest) (*RecordCarriedResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecordCarried not implemented")
+}
+func (UnimplementedPolicyServiceServer) CheckMembershipChange(context.Context, *CheckMembershipChangeRequest) (*CheckMembershipChangeResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckMembershipChange not implemented")
 }
 func (UnimplementedPolicyServiceServer) CreatePolicy(context.Context, *CreatePolicyRequest) (*CreatePolicyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreatePolicy not implemented")
@@ -679,6 +703,24 @@ func _PolicyService_RecordCarried_Handler(srv interface{}, ctx context.Context, 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(PolicyServiceServer).RecordCarried(ctx, req.(*RecordCarriedRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PolicyService_CheckMembershipChange_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckMembershipChangeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).CheckMembershipChange(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_CheckMembershipChange_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).CheckMembershipChange(ctx, req.(*CheckMembershipChangeRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1047,6 +1089,10 @@ var PolicyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RecordCarried",
 			Handler:    _PolicyService_RecordCarried_Handler,
+		},
+		{
+			MethodName: "CheckMembershipChange",
+			Handler:    _PolicyService_CheckMembershipChange_Handler,
 		},
 		{
 			MethodName: "CreatePolicy",

@@ -13,6 +13,7 @@ mod carried_cases;
 mod change_cases;
 mod check_cases;
 mod export_cases;
+mod guardrail_cases;
 mod listening;
 mod lock_cases;
 mod permission_cases;
@@ -231,6 +232,8 @@ struct Platform {
     behind: Option<(Named, Vec<Named>)>,
     /// The number of the change of the organization its writes rest on.
     needs: i64,
+    /// Whether its purges leave a guardrail that only names what goes.
+    keeps_naming: bool,
 }
 
 async fn platform(pool: PgPool) -> Platform {
@@ -267,6 +270,7 @@ async fn recording_as(pool: PgPool, sub: &str, recorder: Recorder) -> Platform {
         token,
         behind: None,
         needs: 0,
+        keeps_naming: false,
     }
 }
 
@@ -449,6 +453,8 @@ impl Platform {
             entities: entities.iter().copied().filter_map(entity).collect(),
             id_prefix: id_prefix.into(),
             part_of_change: String::new(),
+            keeps_naming: self.keeps_naming,
+            needs_carried: self.needs,
         });
         Ok(self
             .grpc

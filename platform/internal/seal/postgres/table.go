@@ -40,7 +40,9 @@ var (
 	AsJSON  = Form{`convert_to(%s::text, 'UTF8')`, `'{}'`, `convert_from(%s, 'UTF8')::jsonb`}
 	// A page without a sheet holds NULL, sealed as JSON's null.
 	AsSheet = Form{`convert_to(coalesce(%s, 'null')::text, 'UTF8')`, `NULL`, `nullif(convert_from(%s, 'UTF8')::jsonb, 'null')`}
-	AsLinks = Form{`convert_to(to_jsonb(%s)::text, 'UTF8')`, `'{}'`, `ARRAY(SELECT jsonb_array_elements_text(convert_from(%s, 'UTF8')::jsonb))`}
+	// What is declared for a cluster's bot holds NULL once it is sealed.
+	AsObject = Form{`convert_to(%s::text, 'UTF8')`, `NULL`, `convert_from(%s, 'UTF8')::jsonb`}
+	AsLinks  = Form{`convert_to(to_jsonb(%s)::text, 'UTF8')`, `'{}'`, `ARRAY(SELECT jsonb_array_elements_text(convert_from(%s, 'UTF8')::jsonb))`}
 )
 
 // AsGiven is a column that keeps its plaintext and its sealed values
@@ -114,6 +116,9 @@ type Table struct {
 	// Message is that its rows are what people and bots write to one
 	// another, which UnsealMessages takes alone.
 	Message bool
+	// Word is that its rows are of the scope Words, which UnsealWords
+	// takes alone. Those in plaintext are left and not counted.
+	Word bool
 	// Batch is how many rows one transaction takes, where it is fewer
 	// than sealBatch.
 	Batch int

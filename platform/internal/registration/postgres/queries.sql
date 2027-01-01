@@ -9,18 +9,19 @@ SELECT h.open::integer AS open, h.total::integer AS total FROM bot_seats_held(@o
 SELECT EXISTS (SELECT 1 FROM bot_identifiers WHERE grn = @grn)::boolean AS taken;
 
 -- name: InsertRegisteredBot :exec
-INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
-VALUES (@grn, @org_grn, @owner_grn, @name, 'requested', @isolation, @soul, 1);
+INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_sealed, key_version, soul_version)
+VALUES (@grn, @org_grn, @owner_grn, @name, 'requested', @isolation, @soul, sqlc.narg('soul_sealed'), @key_version, 1);
 
 -- name: PutSeatedBot :one
 -- The bot an acceptance puts in a seat: a new registration, or the one an
 -- application of before is, which keeps its GRN.
-INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version, job, seat_grn, decided_at,
+INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_sealed, key_version, soul_version, job, seat_grn, decided_at,
                              engine, company, model, ai_told_at)
-VALUES (@grn, @org_grn, @owner_grn, @name, 'active', @isolation, @soul, @soul_version, @job, @seat_grn, now(),
+VALUES (@grn, @org_grn, @owner_grn, @name, 'active', @isolation, @soul, sqlc.narg('soul_sealed'), @key_version, @soul_version, @job, @seat_grn, now(),
         sqlc.narg('engine')::text, sqlc.narg('company'), sqlc.narg('model'), CASE WHEN sqlc.narg('engine')::text IS NOT NULL THEN now() END)
 ON CONFLICT (grn) DO UPDATE SET
     name = EXCLUDED.name, state = 'active', isolation = EXCLUDED.isolation, soul = EXCLUDED.soul,
+    soul_sealed = EXCLUDED.soul_sealed, key_version = EXCLUDED.key_version,
     soul_version = EXCLUDED.soul_version, job = EXCLUDED.job, seat_grn = EXCLUDED.seat_grn, decided_at = now(),
     engine = EXCLUDED.engine, company = EXCLUDED.company, model = EXCLUDED.model, ai_told_at = EXCLUDED.ai_told_at
 WHERE registered_bots.state = 'requested' AND registered_bots.owner_grn = EXCLUDED.owner_grn
@@ -28,7 +29,8 @@ RETURNING grn;
 
 -- name: RetellSeatedBot :exec
 -- The terms a bot in a seat runs with from now on.
-UPDATE registered_bots SET name = @name, soul = @soul, soul_version = @soul_version, job = @job
+UPDATE registered_bots SET name = @name, soul = @soul, soul_sealed = sqlc.narg('soul_sealed'), key_version = @key_version,
+    soul_version = @soul_version, job = @job
 WHERE grn = @grn AND state = 'active';
 
 -- name: MemoryOwner :one
@@ -43,6 +45,9 @@ WHERE m.owner_grn = @owner_grn ORDER BY m.bot_grn;
 SELECT sqlc.embed(b), u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.grn = @grn;
+
+-- name: GetRegisteredBotSoul :one
+SELECT org_grn, soul, soul_sealed, key_version, soul_version FROM registered_bots WHERE grn = @grn;
 
 -- name: ListActiveRegisteredBots :many
 SELECT sqlc.embed(b), u.nickname AS owner_name
@@ -59,7 +64,7 @@ ORDER BY b.created_at DESC, b.grn
 LIMIT @max;
 
 -- name: ReviseRegisteredBotSoul :one
-UPDATE registered_bots SET soul = @soul, soul_version = soul_version + 1
+UPDATE registered_bots SET soul = @soul, soul_sealed = sqlc.narg('soul_sealed'), key_version = @key_version, soul_version = soul_version + 1
 WHERE grn = @grn AND state = 'requested' AND bot_seat_in_step(grn)
 RETURNING grn;
 
@@ -225,9 +230,10 @@ SELECT grn FROM registered_bots WHERE seat_grn = @seat_grn::text AND state = 'ac
 -- (orgexport.FormatVersion).
 -- name: ExportRegistered :many
 SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'owner', b.owner_grn, 'seat', b.seat_grn,
-    'state', b.state, 'isolation', b.isolation, 'job', b.job, 'soul', b.soul, 'soulVersion', b.soul_version, 'look', b.look,
+    'state', b.state, 'isolation', b.isolation, 'job', b.job, 'soulVersion', b.soul_version, 'look', b.look,
     'engine', b.engine, 'company', b.company, 'model', b.model, 'aiToldAt', b.ai_told_at, 'createdAt', b.created_at,
-    'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at)) AS value
+    'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at)) AS value,
+    b.soul, b.soul_sealed, b.key_version
 FROM registered_bots b
 WHERE b.org_grn = @org_grn AND b.grn > @after::text
 ORDER BY b.grn LIMIT @most;

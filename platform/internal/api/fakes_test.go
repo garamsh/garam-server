@@ -416,15 +416,17 @@ type fakeOrgStore struct {
 	org.Store
 	mu sync.Mutex
 	// installed is what a deletion reaches in other organizations.
-	installed      []org.InstalledApp
-	orgs           map[string]*org.Organization
-	groups         map[string]*org.Group
-	groupMembers   map[string][]grn.GRN
-	projects       map[string]*org.Project
-	projectMembers map[string][]grn.GRN
-	members        map[string]*org.Membership
-	invitations    map[string]*org.Invitation
-	grants         []*org.GroupGrant
+	installed []org.InstalledApp
+	// installations and instances are what CountOrgContents answers of them.
+	installations, instances int
+	orgs                     map[string]*org.Organization
+	groups                   map[string]*org.Group
+	groupMembers             map[string][]grn.GRN
+	projects                 map[string]*org.Project
+	projectMembers           map[string][]grn.GRN
+	members                  map[string]*org.Membership
+	invitations              map[string]*org.Invitation
+	grants                   []*org.GroupGrant
 	// faces is what GroupFaces answers, and groupPatches what
 	// UpdateGroup was given.
 	faces        map[grn.GRN]org.GroupFace
@@ -2276,6 +2278,7 @@ func (s *fakeOrgStore) CountOrgContents(_ context.Context, orgGRN grn.GRN) (org.
 			c.Invitations++
 		}
 	}
+	c.Installations, c.Instances = s.installations, s.instances
 	return c, nil
 }
 
@@ -2515,6 +2518,15 @@ type fakePolicies struct {
 	purgeFailAt int
 	// named is each write and purge with the change it was part of.
 	named []string
+	// guardrail is what CheckMembership answers.
+	guardrail error
+}
+
+// CheckMembership implements policyrelay.Service.
+func (p *fakePolicies) CheckMembership(context.Context, policyrelay.Write, []policyfeed.Entry) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.guardrail
 }
 
 func (p *fakePolicies) Create(ctx context.Context, w policyrelay.Write, _ string, body policyrelay.Body) error {

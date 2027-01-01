@@ -174,14 +174,13 @@ func NewOrganization(g grn.GRN, name string) *Organization {
 		BotInternet: BotInternetOpen}
 }
 
-// Contents counts what this domain holds for one Organization that
-// deleting that Organization removes. It is a count and not a listing
+// Contents counts what the base holds for one Organization that deleting
+// that Organization removes. It is a count and not a listing
 // because the caller is stating a consequence rather than reading the
 // rows: a number is what survives a page that a listing does not.
 //
-// It covers this domain alone. The cascade reaches further, into rows
-// the bots, operators and messaging domains own, and each of those
-// answers for its own.
+// The cascade reaches further, into rows the bots and operators domains
+// own, and each of those answers for its own.
 type Contents struct {
 	Groups      int
 	Projects    int
@@ -191,4 +190,8 @@ type Contents struct {
 	// those in the trash as well.
 	Documents int
 	Files     int
+	// Installations are the apps it installed and Instances their
+	// instances, its clusters among them.
+	Installations int
+	Instances     int
 }

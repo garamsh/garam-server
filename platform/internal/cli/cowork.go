@@ -33,7 +33,7 @@ func newCoworkCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE:  withCowork(coworkStatus),
 	}
-	var messages bool
+	var messages, words bool
 	unseal := &cobra.Command{
 		Use:   "unseal",
 		Short: "Write every sealed row back in plaintext, before going back a release",
@@ -45,7 +45,11 @@ func newCoworkCommand() *cobra.Command {
 			"writes, and seals the rest again once this ends.\n\n" +
 			"With --messages only what people and bots write to one another " +
 			"is written back, for the release that seals the Cowork and not " +
-			"it. Stop every `garam serve machine` too then.",
+			"it. Stop every `garam serve machine` too then.\n\n" +
+			"With --words only what bots are told is, for the release that " +
+			"keeps it in plaintext. Every server runs with " +
+			"GARAM_SEAL_WORDS off from then on, and every `garam serve " +
+			"machine` is stopped too while this runs.",
 		Args: cobra.NoArgs,
 		RunE: withCowork(func(ctx context.Context, out io.Writer, store *documentpg.Store) error {
 			if messages {
@@ -53,6 +57,13 @@ func newCoworkCommand() *cobra.Command {
 					return err
 				}
 				_, err := fmt.Fprintln(out, "every message is in plaintext")
+				return err
+			}
+			if words {
+				if err := store.UnsealWords(ctx); err != nil {
+					return err
+				}
+				_, err := fmt.Fprintln(out, "what bots are told is in plaintext")
 				return err
 			}
 			if err := store.Unseal(ctx); err != nil {
@@ -63,6 +74,8 @@ func newCoworkCommand() *cobra.Command {
 		}),
 	}
 	unseal.Flags().BoolVar(&messages, "messages", false, "write back only what people and bots write to one another")
+	unseal.Flags().BoolVar(&words, "words", false, "write back only what bots are told")
+	unseal.MarkFlagsMutuallyExclusive("messages", "words")
 	sealAll := &cobra.Command{
 		Use:   "seal",
 		Short: "Seal every row in plaintext, without serving anything",
@@ -295,6 +308,15 @@ func coworkStatus(ctx context.Context, out io.Writer, store *documentpg.Store) e
 			return err
 		}
 	}
+	words, err := store.PlainWords(ctx)
+	if err != nil {
+		return err
+	}
+	for _, name := range slices.Sorted(maps.Keys(words)) {
+		if _, err := fmt.Fprintf(out, "%s: %d rows in plaintext, of what bots are told, which nothing seals yet\n", name, words[name]); err != nil {
+			return err
+		}
+	}
 	for _, k := range keys {
 		state := "seals new writes"
 		switch {
@@ -372,6 +394,10 @@ func coworkRewrap(ctx context.Context, out io.Writer, store *documentpg.Store) e
 // names: a Transit key, or for development and tests a key file set for
 // that alone. A deployment that names neither, or both, does not start.
 func coworkKeys() (*seal.Keyring, error) {
+	words, err := envBool(envSealWords, "false")
+	if err != nil {
+		return nil, err
+	}
 	settings, err := transitSettings(envTransitCoworkKey)
 	if err != nil {
 		return nil, err
@@ -386,7 +412,7 @@ func coworkKeys() (*seal.Keyring, error) {
 		if err != nil {
 			return nil, errorx.Wrap(err, "GARAM_TRANSIT_*")
 		}
-		return seal.NewKeyring(root), nil
+		return seal.NewKeyring(root).SealingWords(words), nil
 	}
 	if path == "" {
 		return nil, errorx.New(errorx.KindInvalidArgument,
@@ -396,7 +422,7 @@ func coworkKeys() (*seal.Keyring, error) {
 	if err != nil {
 		return nil, errorx.Wrap(err, string(envCoworkDevKeyFile))
 	}
-	return seal.NewKeyring(seal.NewFileRoot(sealer)), nil
+	return seal.NewKeyring(seal.NewFileRoot(sealer)).SealingWords(words), nil
 }
 
 // sealingEvery is how long a plaintext row, or one under an older space
