@@ -12,14 +12,11 @@ output-options:
     - answerBotEmailSend
     - askForEmailDomain
     - confirmEmailAddress
-    - createBotAutomation
     - createBotWait
-    - deleteBotAutomation
     - deleteBotEmail
     - deleteBotEmailThread
     - deleteBotWait
     - forwardEmailAddress
-    - getBotAutomation
     - getBotAutomationPages
     - getBotEmailAttachment
     - getBotEmailRunPage
@@ -29,7 +26,6 @@ output-options:
     - getEmailAddress
     - giveBotSlackChannel
     - giveEmailAddress
-    - listBotAutomations
     - listBotEmailRunPages
     - listBotEmailSends
     - listBotEmailThreads
@@ -46,4 +42,3 @@ output-options:
     - setSlackChannelUnnamed
     - takeBotSlackChannel
     - undoOrgChange
-    - updateBotAutomation

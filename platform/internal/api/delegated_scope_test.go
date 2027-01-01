@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -96,7 +97,8 @@ func (f *fixture) withEveryStore() {
 		WithConnections(connection.NewService(newMemConnections(), connection.Config{})).
 		WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}), botplugin.Config{})).
 		WithAccounts(&fakeAccounts{f: f}).WithSkills(&madeSkills{}).
-		WithBotRuns(&heldRuns{}).WithStaffGrants(struct{ staffaccess.Grants }{})
+		WithBotRuns(&heldRuns{}).WithStaffGrants(struct{ staffaccess.Grants }{}).
+		WithAutomations(struct{ automation.Store }{})
 }
 
 // refusedForScope says whether body is the refusal of a token whose

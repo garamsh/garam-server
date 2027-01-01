@@ -4,12 +4,15 @@ package api
 // (ADR-0473 decision 9), with the kind of line they are and the tables
 // whose rows it changes. An operation naming no table writes its rows
 // otherwise: a membership through the triggers of ADR-0201, a skill, a
-// connection or a download of the company's data through its store, and bot hosting, which is a rule of the
+// connection, a download of the company's data and somebody else's
+// automation through its store, and bot hosting, which is a rule of the
 // policy service, through [Server.recordChange].
 var recordedOperations = map[string]recordedOperation{
 	"POST /v1/orgs":                                                                                      {id: "createOrg", kind: "organization"},
 	"PUT /v1/orgs/{org}/services":                                                                        {id: "setOrgService", kind: "organization", tables: []string{"org_services"}},
 	"PUT /v1/orgs/{org}/bot-work":                                                                        {id: "updateOrgBotWork", kind: "organization", tables: []string{"orgs"}},
+	"PATCH /v1/orgs/{org}/bots/{bot}/automations/{automation}":                                           {id: "updateBotAutomation", kind: "bots"},
+	"DELETE /v1/orgs/{org}/bots/{bot}/automations/{automation}":                                          {id: "deleteBotAutomation", kind: "bots"},
 	"PATCH /v1/orgs/{org}/bots/{bot}/work":                                                               {id: "updateBotWork", kind: "bots", tables: []string{"bot_work_settings"}},
 	"PATCH /v1/orgs/{org}":                                                                               {id: "updateOrg", kind: "organization", tables: []string{"orgs"}},
 	"PATCH /v1/orgs/{org}/members/{member}":                                                              {id: "updateOrgMember", kind: "members"},

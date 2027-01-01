@@ -450,6 +450,8 @@ list below is today's tree
   made of the parts other domains write.
 - `platform/internal/staffaccess/` — what owners allow garam's staff to
   read, until when, and what they were answered.
+- `platform/internal/automation/` — what people have clusters' bots do at
+  set times.
 - `platform/internal/webhook/` — the webhooks of a person's automations.
 
 `grn`, `errorx` and `listfilter` are the packages domains share with

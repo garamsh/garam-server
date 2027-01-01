@@ -610,12 +610,17 @@ func TestOrgDeletion_TakesWhatNoForeignKeyDoesAndLeavesTheOthersRecords(t *testi
 func TestOrgDeletion_IsNotUndoneOverAnOrderItKept(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	// The grants to garam's staff lean on it, and go back before it.
-	later, err := filepath.Glob(migrationsDir(t) + "/*_staff_grants.down.sql")
-	require.NoError(t, err)
-	require.Len(t, later, 1)
+	// What leans on it goes back before it: the grants to garam's staff
+	// and the automations of bots.
+	var files []string
+	for _, later := range []string{"staff_grants", "bot_automations"} {
+		found, err := filepath.Glob(migrationsDir(t) + "/*_" + later + ".down.sql")
+		require.NoError(t, err)
+		require.Len(t, found, 1)
+		files = append(files, found...)
+	}
 	var down []byte
-	for _, file := range append(later, migrationsDir(t)+"/000216_org_deletion.down.sql") {
+	for _, file := range append(files, migrationsDir(t)+"/000216_org_deletion.down.sql") {
 		statements, err := os.ReadFile(file)
 		require.NoError(t, err)
 		down = append(append(down, statements...), '\n')
