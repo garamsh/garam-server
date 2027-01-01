@@ -1,6 +1,8 @@
 # ADR 0475: A bot's run is a row garam makes that says who asked and whether outside words are in it, and one rule over the Inbox starts a cluster's bot
 
-> Status: accepted, not built; garam-server's part of garam's ADR-0481;
+> Status: accepted, built in part: the runs of a chat turn and of an
+> owner's own (1 to 3) and the mark of outside words but what one run
+> hands the next (4, 5); garam-server's part of garam's ADR-0481;
 > amends
 > [ADR-0360](./0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
 > (`pollBotChat` hands out more than a person's message),

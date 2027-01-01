@@ -20,12 +20,12 @@ ORDER BY m.seq
 LIMIT 1;
 
 -- name: LockTask :one
-SELECT version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
 WHERE org_grn = @org_grn AND id = @id FOR UPDATE;
 
 -- name: ShareTask :one
 -- Holds a task as it is while it is read.
-SELECT version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
 WHERE org_grn = @org_grn AND id = @id FOR SHARE;
 
 -- name: InsertTask :exec
@@ -169,13 +169,13 @@ SELECT @org_grn, @task_id, who, true FROM unnest(@readers::text[]) AS who
 ON CONFLICT (org_grn, task_id, who_grn) DO UPDATE SET reader = true;
 
 -- name: GetComment :one
-SELECT id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
+SELECT id, by_grn, at, edited_at, said, key_version, seq, coalesce(outside, true)::boolean AS outside FROM task_comments
 WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
 
 -- name: ListComments :many
 -- The first first, from those after the place after, which holds once
 -- the comment at it is deleted.
-SELECT id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
+SELECT id, by_grn, at, edited_at, said, key_version, seq, coalesce(outside, true)::boolean AS outside FROM task_comments
 WHERE org_grn = @org_grn AND task_id = @task_id AND seq > @after::bigint
 ORDER BY seq
 LIMIT @most;
@@ -208,7 +208,7 @@ SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = @org_grn;
 
 -- name: GetTask :one
 -- One task of a list, which is read at one instant and holds no lock.
-SELECT version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
 WHERE org_grn = @org_grn AND id = @id;
 
 -- name: ListOpenHeads :many
@@ -336,7 +336,7 @@ WHERE id = ANY(@ids::uuid[]);
 -- for holding more of them.
 
 -- name: GetTasks :many
-SELECT id, version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+SELECT id, version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
 WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
 
 -- name: TasksPeople :many
@@ -356,7 +356,8 @@ ORDER BY task_id, seq DESC;
 -- name: ListQuestions :many
 -- Every question of each of the tasks given, the first first.
 SELECT q.task_id, q.id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
-    a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+    a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version,
+    coalesce(q.outside, true)::boolean AS outside, coalesce(a.outside, true)::boolean AS answer_outside
 FROM task_questions q
 LEFT JOIN task_answers a ON a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id
 WHERE q.org_grn = @org_grn AND q.task_id = ANY(@ids::uuid[])
@@ -377,7 +378,7 @@ SELECT task_id, id, by_grn, at, said, key_version FROM task_moves
 WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uuid[]);
 
 -- name: GetComments :many
-SELECT task_id, id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
+SELECT task_id, id, by_grn, at, edited_at, said, key_version, seq, coalesce(outside, true)::boolean AS outside FROM task_comments
 WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uuid[]);
 
 -- name: InboxOrgs :many

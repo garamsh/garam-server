@@ -112,11 +112,11 @@ func (s *Store) keep(ctx context.Context, q *queries, org grn.GRN, cur document.
 		}
 	}
 	next.Links = document.Links(next.Body)
-	at, err := q.updateNode(ctx, org, *next)
+	row, err := q.updateNode(ctx, org, *next)
 	if err != nil {
 		return err
 	}
-	next.ChangedAt = at.Time
+	next.ChangedAt, next.Outside = row.ChangedAt.Time, row.Outside
 	if next.Size, err = refreshSize(ctx, q, pid); err != nil {
 		return err
 	}

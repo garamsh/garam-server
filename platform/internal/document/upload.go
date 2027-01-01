@@ -195,6 +195,8 @@ type File struct {
 	Size      int64
 	// Tag is another for other bytes.
 	Tag string
+	// Outside is whether outside words are in its page.
+	Outside bool
 	// Read yields the bytes from from to to, both counted in, piece
 	// after piece, and none where from is not under Size. An error is the
 	// last thing it yields.

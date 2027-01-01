@@ -73,10 +73,10 @@ func (m *teamRows) Waiting(_ context.Context, _ grn.GRN, _ teammail.Selection, f
 	return out, nil
 }
 
-func (m *teamRows) Bodies(_ context.Context, _ grn.GRN, ids []string) (map[string]string, error) {
-	out := map[string]string{}
+func (m *teamRows) Bodies(_ context.Context, _ grn.GRN, ids []string) (map[string]teammail.Said, error) {
+	out := map[string]teammail.Said{}
 	for _, id := range ids {
-		out[id] = m.find(id).Body
+		out[id] = teammail.Said{Body: m.find(id).Body, Outside: m.find(id).Outside}
 	}
 	return out, nil
 }

@@ -111,6 +111,9 @@ func (s *Server) ListProducts(w http.ResponseWriter, r *http.Request, orgSlug ap
 		return
 	}
 	list, err := s.products.List(r.Context(), c.org)
+	if err == nil {
+		list, err = asGiven(s, r, list, unkept)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

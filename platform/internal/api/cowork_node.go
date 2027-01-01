@@ -266,9 +266,23 @@ func (s *Server) legacyNodes(r *http.Request, c *caller, nodes []document.Node) 
 	out := make([]apigen.CoworkNode, 0, len(nodes))
 	paths := s.paths(r, c, idsOfPages(nodes))
 	for _, n := range nodes {
-		out = append(out, s.legacyNode(c, n, s.parentOf(r, c, n, parents), paths[n.ID], false))
+		out = append(out, s.legacyNode(c, n, s.shownParent(r, c, n, parents), paths[n.ID], false))
 	}
 	return out
+}
+
+// shownParent is parentOf for an answer, which the names of its fields
+// are in: nil for a run of a bot that is not given it ([Server.nameable]).
+func (s *Server) shownParent(r *http.Request, c *caller, n document.Node, cache map[string]*document.Node) *document.Node {
+	p := s.parentOf(r, c, n, cache)
+	if p == nil {
+		return nil
+	}
+	if may, err := s.nameable(r, p.Outside); err != nil || !may {
+		cache[n.Parent] = nil
+		return nil
+	}
+	return p
 }
 
 func (s *Server) parentOf(r *http.Request, c *caller, n document.Node, cache map[string]*document.Node) *document.Node {
@@ -288,20 +302,27 @@ func (s *Server) parentOf(r *http.Request, c *caller, n document.Node, cache map
 }
 
 func (s *Server) writeLegacy(w http.ResponseWriter, r *http.Request, c *caller, status int, n document.Node, withBody bool, x said) {
-	if !tells(c.user) {
+	told, err := s.tellsOf(r, c.user, n.Outside)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !told {
 		writeJSON(w, status, x.node(n))
 		return
 	}
-	var err error
 	if n.Body, err = s.asRead(r.Context(), c.user, c.org, n.ID, n.Body); err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, status, s.legacyNode(c, n, s.parentOf(r, c, n, map[string]*document.Node{}), s.paths(r, c, []string{n.ID})[n.ID], withBody))
+	writeJSON(w, status, s.legacyNode(c, n, s.shownParent(r, c, n, map[string]*document.Node{}), s.paths(r, c, []string{n.ID})[n.ID], withBody))
 }
 
 func (s *Server) writeLegacyList(w http.ResponseWriter, r *http.Request, c *caller, nodes []document.Node) {
 	nodes, err := s.visible(r, c)(r.Context(), nodes)
+	if err == nil {
+		nodes, err = asGiven(s, r, nodes, markedNode)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -620,6 +641,9 @@ func (s *Server) ListCoworkNodes(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	nodes, next, err := s.readableChildren(r, c, parent, document.Without{}, p)
+	if err == nil {
+		nodes, err = asGiven(s, r, nodes, markedNode)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -686,6 +710,9 @@ func (s *Server) GetCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug a
 		return
 	}
 	n, err := s.cowork.Node(r.Context(), c.org, id)
+	if err == nil {
+		err = s.givenOne(r, n.Outside)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1047,11 +1074,16 @@ func (s *Server) PushCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	if !tells(c.user) {
+	told, err := s.tellsOf(r, c.user, pushed.Node.Outside)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !told {
 		writeJSON(w, http.StatusOK, apigen.CoworkLivePush{Node: said{}.node(pushed.Node), Revision: pushed.Revision})
 		return
 	}
-	node := s.legacyNode(c, pushed.Node, s.parentOf(r, c, pushed.Node, map[string]*document.Node{}), s.paths(r, c, []string{pushed.Node.ID})[pushed.Node.ID], true)
+	node := s.legacyNode(c, pushed.Node, s.shownParent(r, c, pushed.Node, map[string]*document.Node{}), s.paths(r, c, []string{pushed.Node.ID})[pushed.Node.ID], true)
 	writeJSON(w, http.StatusOK, apigen.CoworkLivePush{Node: node, Revision: pushed.Revision})
 }
 
@@ -1278,6 +1310,9 @@ func (s *Server) GetCoworkMemory(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	n, err := s.cowork.MemoryNode(r.Context(), c.org, bot, id)
+	if err == nil {
+		err = s.givenOne(r, n.Outside)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
