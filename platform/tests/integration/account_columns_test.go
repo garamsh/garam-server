@@ -380,6 +380,8 @@ task_errand_answers: org_grn
 task_errand_events: org_grn state why
 task_errand_questions: org_grn
 task_errands: org_grn state over_why run_key stopped_why
+cowork_errand_pages: org_grn
+cowork_errand_reads: org_grn
 task_gone: org_grn
 task_gone_comments: org_grn
 task_moves: org_grn
