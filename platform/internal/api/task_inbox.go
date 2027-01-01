@@ -118,7 +118,7 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 	}
 	part.unread = page.Unread
 	if mayRead {
-		part.yours = page.Lines
+		part.yours = page.Waiting
 	}
 	calls, err := s.listedCalls(r, c, a, after)
 	if err != nil {

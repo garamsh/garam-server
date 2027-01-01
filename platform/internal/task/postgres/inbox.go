@@ -40,7 +40,7 @@ func (s *Store) Inbox(ctx context.Context, org grn.GRN, l task.InboxListing) (ta
 		if err := read.fill(ctx, out.Groups, rows); err != nil {
 			return err
 		}
-		if out.Lines, err = read.lines(ctx); err != nil {
+		if out.Waiting, err = read.waiting(ctx); err != nil {
 			return err
 		}
 		unread, err := o.q.CountInboxUnread(ctx, db.CountInboxUnreadParams{Who: l.Who, OrgGrn: o.org.String()})

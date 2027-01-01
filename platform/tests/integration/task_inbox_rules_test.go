@@ -110,7 +110,7 @@ func TestTaskInboxHTTP_AsksAsManyQueriesForManyTasksAsForFew(t *testing.T) {
 	add(297)
 	listing.Max = 101
 	many, page := list()
-	assert.Equal(t, 600, page.Lines)
+	assert.Equal(t, 600, page.Waiting)
 	require.Len(t, page.Groups, 101)
 	collect(page)
 	require.Len(t, rows, 100)

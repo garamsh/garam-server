@@ -12,11 +12,11 @@ import (
 	rules "github.com/garamsh/garam/lib/task"
 )
 
-// lines is how many lines the viewer's turn lists of tasks (garam
+// waiting is how many lines of tasks wait in the viewer's turn (garam
 // ADR-0499): one for a task with a row that waits for them or that is
 // theirs to do, and one for each further open question of it. Only rows
 // and tasks of open tasks count, and what either says is in sealed words.
-func (r taskReads) lines(ctx context.Context) (int, error) {
+func (r taskReads) waiting(ctx context.Context) (int, error) {
 	found, err := r.o.q.ListInboxWaiting(ctx, db.ListInboxWaitingParams{Who: r.viewer, OrgGrn: r.o.org.String()})
 	if err != nil {
 		return 0, pgxerr.Classify(err, "count the Inbox", nil, nil)
