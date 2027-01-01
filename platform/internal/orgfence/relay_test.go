@@ -65,9 +65,11 @@ func (w written) Purge(context.Context, policyrelay.Purge) ([]string, error) {
 }
 
 // reads are the operations of the relay that write nothing. One that is
-// added is in it, or is counted.
+// added is in it, or is counted. CheckMembership stores nothing, and the
+// route that asks it waited for its caller's changes before (manager).
 var reads = map[string]bool{"PersonWrote": true, "Check": true, "Try": true, "Test": true, "Get": true, "List": true,
-	"ListWithBodies": true, "WroteAny": true, "Naming": true, "ListAudit": true}
+	"CheckMembership": true,
+	"ListWithBodies":  true, "WroteAny": true, "Naming": true, "ListAudit": true}
 
 func TestCounted_BeginsBeforeEveryWriteAndEndsAfterIt(t *testing.T) {
 	acme := grn.Org("acme")
