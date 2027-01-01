@@ -284,6 +284,8 @@ type ErrandStore interface {
 	// is not there, or one the policy service has yet to be told of, it is
 	// not.
 	CountTaskReaders(ctx context.Context, t TaskReading, page string, asked ErrandAsked) (ErrandPage, bool, error)
+	// OrgBots is OrgReaders of the bots alone.
+	OrgBots(ctx context.Context, org grn.GRN, max int) ([]ErrandReader, error)
 	// ReadersAmong is OrgReaders of those of ids alone.
 	ReadersAmong(ctx context.Context, org grn.GRN, ids []string) ([]ErrandReader, error)
 	// ErrandsOf answers the errands of owner's that wait for a bot of the

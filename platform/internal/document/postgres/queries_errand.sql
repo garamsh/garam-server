@@ -223,6 +223,11 @@ WHERE NOT EXISTS (SELECT 1 FROM users p WHERE p.grn = m.member_grn)
 SELECT DISTINCT p.grn, coalesce(p.owner_grn, '')::text AS owner FROM cowork_parties p
 WHERE p.org_grn = @org_grn AND p.active ORDER BY p.grn LIMIT @max;
 
+-- name: OrgBots :many
+-- OrgReaders, of the bots alone.
+SELECT DISTINCT p.grn, coalesce(p.owner_grn, '')::text AS owner FROM cowork_parties p
+WHERE p.org_grn = @org_grn AND p.active AND p.bot ORDER BY p.grn LIMIT @max;
+
 -- name: ReadersAmong :many
 -- OrgReaders, of those of ids alone.
 SELECT DISTINCT p.grn, coalesce(p.owner_grn, '')::text AS owner FROM cowork_parties p
