@@ -105,16 +105,6 @@ func (q *Queries) DeferEvent(ctx context.Context, number int64) error {
 	return err
 }
 
-const dropEvents = `-- name: DropEvents :exec
-DELETE FROM cowork_events
-`
-
-// Every event, for a move of tasks that is taken back.
-func (q *Queries) DropEvents(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, dropEvents)
-	return err
-}
-
 const dropLinkEvents = `-- name: DropLinkEvents :exec
 DELETE FROM cowork_events WHERE link = $1::text AND taken_at IS NULL
 `

@@ -7,6 +7,7 @@ import (
 	"google.golang.org/grpc"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -29,7 +30,7 @@ func dialPolicyDecisions() (policydecision.Service, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return policydecisiongrpc.New(policyv1.NewPolicyServiceClient(conn)),
+	return asking.Service(policydecisiongrpc.New(policyv1.NewPolicyServiceClient(conn))),
 		func() { _ = conn.Close() }, nil
 }
 
@@ -43,7 +44,7 @@ func dialPolicyClients() (policydecision.Service, *policyrelaygrpc.Client, func(
 		return nil, nil, nil, err
 	}
 	client := policyv1.NewPolicyServiceClient(conn)
-	return policydecisiongrpc.New(client), policyrelaygrpc.New(client),
+	return asking.Service(policydecisiongrpc.New(client)), policyrelaygrpc.New(client),
 		func() { _ = conn.Close() }, nil
 }
 

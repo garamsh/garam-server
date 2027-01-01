@@ -88,6 +88,14 @@ func (w seatRowsHTTP) moved() {
 	require.Eventually(w.coworkHTTP.t, func() bool { return w.left() == 0 }, 20*time.Second, 20*time.Millisecond)
 }
 
+// seen is what who is answered at path.
+func (h *coworkHTTP) seen(who, path string) map[string]any {
+	h.t.Helper()
+	status, _, body := h.do(who, http.MethodGet, path, nil)
+	require.Equal(h.t, http.StatusOK, status, "%s: %v", path, body)
+	return body
+}
+
 // give is a task who gives to whom, by its ID.
 func (w seatRowsHTTP) give(who, to string) string {
 	w.coworkHTTP.t.Helper()
@@ -210,27 +218,6 @@ func TestSeatRows_TheListAndTheCountTellOnlyOfTheOpenOnesOfTheSeat(t *testing.T)
 	assert.Equal(t, http.StatusBadRequest, status, body)
 	status, _, body = w.do("ada", http.MethodGet, "/v1/orgs/acme/seats/nowhere/tasks", nil)
 	assert.Equal(t, http.StatusNotFound, status, body)
-}
-
-// TestSeatRows_AnOrganizationWithoutTasksHasNoneOnItsSeats answers
-// nothing and ends the work of a seat.
-func TestSeatRows_AnOrganizationWithoutTasksHasNoneOnItsSeats(t *testing.T) {
-	for name, moving := range map[string]bool{"not moved": false, "being moved": true} {
-		t.Run(name, func(t *testing.T) {
-			w := newSeatRowsHTTP(t)
-			w.oldTask(map[string]any{"title": "Old", "assignee": w.address})
-			if moving {
-				w.moveTasks(false)
-			}
-			assert.EqualValues(t, 0, w.openTasks())
-			ids, _ := w.listed("ada", "")
-			assert.Empty(t, ids)
-			w.seats("bob")
-			require.Equal(t, 1, w.left())
-			w.moving()
-			w.moved()
-		})
-	}
 }
 
 // TestSeatRows_MoreThanOnePassTakesAll moves more tasks than one pass

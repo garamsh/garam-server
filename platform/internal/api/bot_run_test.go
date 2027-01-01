@@ -81,11 +81,21 @@ func (r *heldRuns) End(_ context.Context, _ string, _ grn.GRN, session string, h
 
 // standingRuns is the runs the issuer reads, by their IDs.
 type standingRuns struct {
+	askers []string
 	botrun.Runs
 	mu       sync.Mutex
 	standing map[string]botrun.Standing
 	// names has every place be one that names its runs.
 	names bool
+}
+
+// Asked names whom the test says asked.
+func (r *standingRuns) Asked(context.Context, string, grn.GRN, grn.GRN) ([]botrun.Asker, error) {
+	var asked []botrun.Asker
+	for _, who := range r.askers {
+		asked = append(asked, botrun.Asker{Who: who, Subject: who})
+	}
+	return asked, nil
 }
 
 func (r *standingRuns) Standing(_ context.Context, id string, _ grn.GRN, _ botrun.Place) (botrun.Standing, error) {

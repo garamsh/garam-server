@@ -1853,18 +1853,6 @@ func (q *Queries) TakeTasks(ctx context.Context, hold pgtype.Interval) (BotSeatT
 	return i, err
 }
 
-const taskMovesLeft = `-- name: TaskMovesLeft :one
-SELECT EXISTS (SELECT 1 FROM bot_seat_task_moves WHERE org_grn = $1)
-`
-
-// Whether a seat of the organization has tasks still to be moved.
-func (q *Queries) TaskMovesLeft(ctx context.Context, orgGrn string) (bool, error) {
-	row := q.db.QueryRow(ctx, taskMovesLeft, orgGrn)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const taskPast = `-- name: TaskPast :one
 UPDATE bot_seat_task_moves SET after_page = CASE WHEN walked THEN after_page ELSE $1 END, due_at = now() + $2::interval, passed_at = now()
 WHERE id = $3

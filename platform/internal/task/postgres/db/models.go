@@ -32,8 +32,3 @@ type TaskErrand struct {
 	GoneAt       pgtype.Timestamptz
 	LeftAt       pgtype.Timestamptz
 }
-
-type TaskMoveUnopened struct {
-	OrgGrn string
-	PageID pgtype.UUID
-}

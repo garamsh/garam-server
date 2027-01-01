@@ -176,6 +176,40 @@ func (q *Queries) DeclarationChangesLater(ctx context.Context, arg DeclarationCh
 	return later, err
 }
 
+const declarationOfBot = `-- name: DeclarationOfBot :one
+SELECT d.id, d.instance_grn, d.generation, d.kind, d.namespace, d.name, d.object, d.last_seq, d.tombstoned, d.created_at, d.updated_at, d.traceparent, d.object_sealed, d.key_version FROM placed_bots p
+JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
+WHERE p.org_grn = $1 AND p.grn = $2 AND NOT d.tombstoned
+`
+
+type DeclarationOfBotParams struct {
+	OrgGrn string
+	BotGrn string
+}
+
+// The live declaration of a cluster's bot, by the bot's own name.
+func (q *Queries) DeclarationOfBot(ctx context.Context, arg DeclarationOfBotParams) (BotDeclaration, error) {
+	row := q.db.QueryRow(ctx, declarationOfBot, arg.OrgGrn, arg.BotGrn)
+	var i BotDeclaration
+	err := row.Scan(
+		&i.ID,
+		&i.InstanceGrn,
+		&i.Generation,
+		&i.Kind,
+		&i.Namespace,
+		&i.Name,
+		&i.Object,
+		&i.LastSeq,
+		&i.Tombstoned,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Traceparent,
+		&i.ObjectSealed,
+		&i.KeyVersion,
+	)
+	return i, err
+}
+
 const deleteDeclarationBotTokens = `-- name: DeleteDeclarationBotTokens :exec
 DELETE FROM bot_tokens WHERE declaration_id = $1
 `

@@ -228,6 +228,9 @@ var tableOwners = map[string]map[string]companyData{
 		"operator_tokens":                 out(outToken),
 		"operators":                       out(outApps),
 	},
+	"botswitch": {
+		"bot_work_settings": in(partOrganization),
+	},
 	"org": {
 		"group_grants":    in(partOrganization),
 		"group_members":   in(partOrganization),

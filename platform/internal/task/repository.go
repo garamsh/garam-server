@@ -21,7 +21,7 @@ type Repository interface {
 	SeatStore
 
 	// Open refuses an organization whose tasks are not here: [ErrNotFound]
-	// where they are not moved, and [ErrMoving] while they are.
+	// where they are not.
 	Open(ctx context.Context, org grn.GRN) error
 	// Make makes the task d says. The same draft sent again by its maker
 	// answers the task there is, and its first version alone where the

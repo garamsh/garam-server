@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -35,8 +36,11 @@ type counted struct {
 	writes Writes
 }
 
+// in makes the write once the changes it rests on are counted. Those who
+// asked in a bot's run are named for that count alone: no right of
+// theirs is asked here.
 func (c *counted) in(ctx context.Context, w policyrelay.Write, write func(policyrelay.Write) error) error {
-	needs, done, err := c.writes.Begin(ctx, w.Org, w.Writer)
+	needs, done, err := c.writes.Begin(ctx, w.Org, append(asking.Askers(ctx), w.Writer)...)
 	if err != nil {
 		return err
 	}
@@ -106,7 +110,7 @@ func (c *counted) Deactivate(ctx context.Context, w policyrelay.Write) error {
 // one that names what goes, and none where it keeps them all, which
 // decides nothing and so is not refused for being early.
 func (c *counted) Purge(ctx context.Context, p policyrelay.Purge) ([]string, error) {
-	needs, done, err := c.writes.Begin(ctx, p.Org, p.Actor)
+	needs, done, err := c.writes.Begin(ctx, p.Org, append(asking.Askers(ctx), p.Actor)...)
 	if err != nil {
 		return nil, err
 	}

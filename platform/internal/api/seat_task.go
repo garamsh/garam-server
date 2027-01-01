@@ -34,26 +34,12 @@ const seatTasksStuck = 24 * time.Hour
 // seatDeleted is why a task went back.
 const seatDeleted = "The seat this task was given to was deleted."
 
-// hasTasks reports whether of keeps tasks. The seats of one that does not
-// have none.
-func (s *Server) hasTasks(ctx context.Context, of grn.GRN) (bool, error) {
-	if s.tasks == nil {
-		return false, nil
-	}
-	err := s.tasks.Open(ctx, of)
-	if errors.Is(err, task.ErrNotFound) || errors.Is(err, task.ErrMoving) {
-		return false, nil
-	}
-	return err == nil, err
-}
-
 // seatTasks counts, for each seat, the open tasks given to it or to a
 // bot that is or was in it.
 func (s *Server) seatTasks(ctx context.Context, orgGRN grn.GRN, kept map[grn.GRN]seat.Kept) (map[grn.GRN]int, error) {
 	out := map[grn.GRN]int{}
-	has, err := s.hasTasks(ctx, orgGRN)
-	if err != nil || !has {
-		return out, err
+	if s.tasks == nil {
+		return out, nil
 	}
 	of := map[string]grn.GRN{}
 	who := []string{}
@@ -107,9 +93,8 @@ func (s *Server) listSeatTasks(r *http.Request, orgSlug apigen.Org, slug apigen.
 		return out, err
 	}
 	given := append([]string{address.String()}, kept[address].Bots...)
-	has, err := s.hasTasks(r.Context(), c.org)
-	if err != nil || !has {
-		return out, err
+	if s.tasks == nil {
+		return out, nil
 	}
 	may, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, c.org, org.ActionTaskRead)
 	if err != nil || !may {
@@ -241,11 +226,7 @@ func (s *Server) moveSeatTasks(ctx context.Context) {
 // an answer that nothing can be written now stops is due again. A task
 // that fails by itself is left for later, and the rest go on.
 func (s *Server) moveTasksOf(ctx context.Context, due *seat.Tasks) error {
-	has, err := s.hasTasks(ctx, due.Organization)
-	if err != nil {
-		return err
-	}
-	if !has {
+	if s.tasks == nil {
 		return s.seats.TasksMoved(ctx, due)
 	}
 	for {
