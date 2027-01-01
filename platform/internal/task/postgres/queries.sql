@@ -386,6 +386,25 @@ WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uu
 -- The organizations of one's own rows among ids.
 SELECT DISTINCT org_grn FROM inbox_rows WHERE owner_grn = @who AND id = ANY(@ids::uuid[]);
 
+-- name: HoldsMessageOrigin :one
+-- Whether the message or the mail a task is made from is there for who
+-- to read: a message of a chat they are in, a mail they sent, were sent
+-- or delivered. id is null where the name is no UUID.
+SELECT (
+    @kind::text = 'chat' AND EXISTS (
+        SELECT 1 FROM org_messages m WHERE m.org_grn = @org_grn AND m.id = sqlc.narg('id')::uuid AND (
+            NOT m.to_group AND @who::text IN (m.sender_grn, m.recipient_grn)
+         OR m.to_group AND EXISTS (SELECT 1 FROM group_members g WHERE g.group_grn = m.recipient_grn AND g.member_grn = @who)))
+ OR @kind = 'mail' AND EXISTS (
+        SELECT 1 FROM registered_bot_mail bm
+        WHERE bm.id = @named::text AND grn_org(bm.bot_grn) = grn_id(@org_grn)
+          AND @who IN (bm.bot_grn, bm.person_grn, bm.from_bot_grn))
+ OR @kind = 'org-mail' AND EXISTS (
+        SELECT 1 FROM org_mail k
+        WHERE k.id = sqlc.narg('id')::uuid AND k.org_grn = @org_grn AND (k.sender_grn = @who
+           OR EXISTS (SELECT 1 FROM org_mail_recipients r WHERE r.mail_id = k.id AND r.user_grn = @who)))
+)::boolean AS held;
+
 -- name: HeadsOfBots :many
 -- The open tasks a bot of bots is a party of, or those done since a time.
 -- Whether it is the assignee is in the head.

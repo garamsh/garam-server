@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam/lib/grn"
+	rules "github.com/garamsh/garam/lib/task"
 )
 
 // Repository keeps the tasks of organizations. Each call is one
@@ -61,6 +62,9 @@ type Repository interface {
 	Edit(ctx context.Context, org grn.GRN, by Actor, id string, e Edit) (State, error)
 	Delete(ctx context.Context, org grn.GRN, by Actor, id string) error
 	Link(ctx context.Context, org grn.GRN, by Actor, id string, link Link, version int64) (State, error)
+	// HoldsOrigin reports whether origin is a message or a mail of org
+	// that who wrote or was sent. It answers for no other kind.
+	HoldsOrigin(ctx context.Context, org grn.GRN, who string, origin rules.Origin) (bool, error)
 	Unlink(ctx context.Context, org grn.GRN, by Actor, id string, link Link, version int64) (State, error)
 	SetReaders(ctx context.Context, org grn.GRN, by Actor, id string, readers []string, version int64) (State, error)
 	// Comment adds a comment under an ID its writer draws. The same one
