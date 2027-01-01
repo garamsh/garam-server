@@ -454,16 +454,62 @@ func (q *Queries) ExportSeatRoles(ctx context.Context, arg ExportSeatRolesParams
 	return items, nil
 }
 
+const exportSeatTerms = `-- name: ExportSeatTerms :many
+SELECT t.seat_grn, t.version, t.instructions, t.instructions_sealed, t.sealed_for, t.key_version,
+    json_build_object('version', t.version, 'name', t.name, 'job', t.job,
+        'writtenBy', t.written_by, 'byMember', t.by_member, 'writtenAt', t.written_at) AS value
+FROM bot_seat_terms t
+WHERE t.seat_grn = ANY ($1::text[])
+ORDER BY t.seat_grn, t.version
+`
+
+type ExportSeatTermsRow struct {
+	SeatGrn            string
+	Version            int32
+	Instructions       string
+	InstructionsSealed []byte
+	SealedFor          pgtype.Text
+	KeyVersion         int32
+	Value              []byte
+}
+
+// Every version of the terms of the seats named, without the
+// instructions in its value.
+func (q *Queries) ExportSeatTerms(ctx context.Context, seats []string) ([]ExportSeatTermsRow, error) {
+	rows, err := q.db.Query(ctx, exportSeatTerms, seats)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportSeatTermsRow
+	for rows.Next() {
+		var i ExportSeatTermsRow
+		if err := rows.Scan(
+			&i.SeatGrn,
+			&i.Version,
+			&i.Instructions,
+			&i.InstructionsSealed,
+			&i.SealedFor,
+			&i.KeyVersion,
+			&i.Value,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportSeats = `-- name: ExportSeats :many
 SELECT s.grn AS key, json_strip_nulls(json_build_object('id', s.grn, 'state', s.state, 'version', s.version, 'keeper', s.keeper_grn,
     'instructionsShown', s.instructions_shown, 'provisional', s.provisional, 'bot', s.bot_grn, 'acceptedVersion', s.accepted_version,
     'declinedVersion', s.declined_version, 'filledAt', s.filled_at, 'createdAt', s.created_at,
     'teams', ARRAY(SELECT t.group_grn FROM bot_seat_teams t WHERE t.seat_grn = s.grn ORDER BY t.group_grn),
     'rights', (SELECT coalesce(json_agg(json_build_object('kind', r.kind, 'on', r.resource, 'role', r.role, 'fromBot', r.from_bot) ORDER BY r.id), '[]')
-        FROM bot_seat_rights r WHERE r.seat_grn = s.grn),
-    'terms', (SELECT coalesce(json_agg(json_build_object('version', t.version, 'name', t.name, 'job', t.job, 'instructions', t.instructions,
-        'writtenBy', t.written_by, 'byMember', t.by_member, 'writtenAt', t.written_at) ORDER BY t.version), '[]')
-        FROM bot_seat_terms t WHERE t.seat_grn = s.grn))) AS value
+        FROM bot_seat_rights r WHERE r.seat_grn = s.grn))) AS value
 FROM bot_seats s
 WHERE s.org_grn = $1 AND s.grn > $2::text
 ORDER BY s.grn LIMIT $3
@@ -763,18 +809,20 @@ func (q *Queries) InsertSeat(ctx context.Context, arg InsertSeatParams) error {
 }
 
 const insertTerms = `-- name: InsertTerms :exec
-INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, written_by, by_member)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, instructions_sealed, key_version, written_by, by_member)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertTermsParams struct {
-	SeatGrn      string
-	Version      int32
-	Name         string
-	Job          string
-	Instructions string
-	WrittenBy    string
-	ByMember     bool
+	SeatGrn            string
+	Version            int32
+	Name               string
+	Job                string
+	Instructions       string
+	InstructionsSealed []byte
+	KeyVersion         int32
+	WrittenBy          string
+	ByMember           bool
 }
 
 func (q *Queries) InsertTerms(ctx context.Context, arg InsertTermsParams) error {
@@ -784,6 +832,8 @@ func (q *Queries) InsertTerms(ctx context.Context, arg InsertTermsParams) error 
 		arg.Name,
 		arg.Job,
 		arg.Instructions,
+		arg.InstructionsSealed,
+		arg.KeyVersion,
 		arg.WrittenBy,
 		arg.ByMember,
 	)
@@ -934,9 +984,9 @@ WITH mine AS (
 )
 SELECT p.id::text AS id, p.state::text AS state, p.at::timestamptz AS at, p.seat_grn::text AS seat_grn, p.org_grn::text AS org_grn, o.name AS org_name,
        s.version, s.instructions_shown, s.declined_version, s.pc_id, s.pc_name, s.filled_at,
-       t.name, t.job, t.instructions, t.written_by, t.written_at,
+       t.name, t.job, t.instructions, t.instructions_sealed, t.sealed_for, t.key_version, t.written_by, t.written_at,
        k.user_grn AS keeper_grn, ku.nickname AS keeper_name,
-       b.grn AS bot_grn, b.name AS bot_name, b.job AS bot_job, b.soul, b.soul_version, b.decided_at,
+       b.grn AS bot_grn, b.name AS bot_name, b.job AS bot_job, b.soul, b.soul_sealed, b.key_version AS soul_key_version, b.soul_version, b.decided_at,
        bt.written_at AS accepted_at,
        q.version AS request_version, qu.nickname AS member_name
 FROM page p
@@ -961,34 +1011,39 @@ type MineParams struct {
 }
 
 type MineRow struct {
-	ID                string
-	State             string
-	At                pgtype.Timestamptz
-	SeatGrn           string
-	OrgGrn            string
-	OrgName           string
-	Version           pgtype.Int4
-	InstructionsShown pgtype.Bool
-	DeclinedVersion   pgtype.Int4
-	PcID              pgtype.Text
-	PcName            pgtype.Text
-	FilledAt          pgtype.Timestamptz
-	Name              pgtype.Text
-	Job               pgtype.Text
-	Instructions      pgtype.Text
-	WrittenBy         pgtype.Text
-	WrittenAt         pgtype.Timestamptz
-	KeeperGrn         pgtype.Text
-	KeeperName        pgtype.Text
-	BotGrn            pgtype.Text
-	BotName           pgtype.Text
-	BotJob            pgtype.Text
-	Soul              pgtype.Text
-	SoulVersion       pgtype.Int4
-	DecidedAt         pgtype.Timestamptz
-	AcceptedAt        pgtype.Timestamptz
-	RequestVersion    pgtype.Int4
-	MemberName        pgtype.Text
+	ID                 string
+	State              string
+	At                 pgtype.Timestamptz
+	SeatGrn            string
+	OrgGrn             string
+	OrgName            string
+	Version            pgtype.Int4
+	InstructionsShown  pgtype.Bool
+	DeclinedVersion    pgtype.Int4
+	PcID               pgtype.Text
+	PcName             pgtype.Text
+	FilledAt           pgtype.Timestamptz
+	Name               pgtype.Text
+	Job                pgtype.Text
+	Instructions       pgtype.Text
+	InstructionsSealed []byte
+	SealedFor          pgtype.Text
+	KeyVersion         pgtype.Int4
+	WrittenBy          pgtype.Text
+	WrittenAt          pgtype.Timestamptz
+	KeeperGrn          pgtype.Text
+	KeeperName         pgtype.Text
+	BotGrn             pgtype.Text
+	BotName            pgtype.Text
+	BotJob             pgtype.Text
+	Soul               pgtype.Text
+	SoulSealed         []byte
+	SoulKeyVersion     pgtype.Int4
+	SoulVersion        pgtype.Int4
+	DecidedAt          pgtype.Timestamptz
+	AcceptedAt         pgtype.Timestamptz
+	RequestVersion     pgtype.Int4
+	MemberName         pgtype.Text
 }
 
 // What waits on a person, their bots in seats and those that left one,
@@ -1025,6 +1080,9 @@ func (q *Queries) Mine(ctx context.Context, arg MineParams) ([]MineRow, error) {
 			&i.Name,
 			&i.Job,
 			&i.Instructions,
+			&i.InstructionsSealed,
+			&i.SealedFor,
+			&i.KeyVersion,
 			&i.WrittenBy,
 			&i.WrittenAt,
 			&i.KeeperGrn,
@@ -1033,6 +1091,8 @@ func (q *Queries) Mine(ctx context.Context, arg MineParams) ([]MineRow, error) {
 			&i.BotName,
 			&i.BotJob,
 			&i.Soul,
+			&i.SoulSealed,
+			&i.SoulKeyVersion,
 			&i.SoulVersion,
 			&i.DecidedAt,
 			&i.AcceptedAt,
@@ -1918,7 +1978,7 @@ func (q *Queries) TellMember(ctx context.Context, arg TellMemberParams) error {
 }
 
 const terms = `-- name: Terms :one
-SELECT seat_grn, version, name, job, instructions, written_by, by_member, written_at FROM bot_seat_terms WHERE seat_grn = $1 AND version = $2
+SELECT seat_grn, version, name, job, instructions, written_by, by_member, written_at, instructions_sealed, sealed_for, key_version FROM bot_seat_terms WHERE seat_grn = $1 AND version = $2
 `
 
 type TermsParams struct {
@@ -1938,6 +1998,9 @@ func (q *Queries) Terms(ctx context.Context, arg TermsParams) (BotSeatTerm, erro
 		&i.WrittenBy,
 		&i.ByMember,
 		&i.WrittenAt,
+		&i.InstructionsSealed,
+		&i.SealedFor,
+		&i.KeyVersion,
 	)
 	return i, err
 }

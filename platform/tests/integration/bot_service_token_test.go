@@ -65,7 +65,7 @@ func TestServiceToken_IsSignedForABotItsDeclarationNames(t *testing.T) {
 		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},"permissions":{"services":[
 		{"name":"codehub","server":"https://codehub.example.com","audience":"codehub-prod","scope":["codehub:repo.read"]}]}}}`))
 	require.NoError(t, err)
-	_, _, err = botpg.New(p).Declare(context.Background(), a.g, "reviewer", declared)
+	_, _, err = botpg.New(p, keySpace(t, p)).Declare(context.Background(), a.g, "reviewer", declared)
 	require.NoError(t, err)
 	process := anotherProcess(t, p, a, "reviewer")
 

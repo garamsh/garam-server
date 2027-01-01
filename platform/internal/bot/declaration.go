@@ -164,6 +164,10 @@ func CheckDeclarationID(id string) error {
 // as twice as many hex digits.
 const declarationIDBytes = 8
 
+// ColumnDeclared is what a sealed declared object is bound to, in the
+// declaration and in the log of its changes alike, which hold one value.
+const ColumnDeclared = "bot_declarations.object"
+
 // NewDeclarationID draws the identifier of a declaration whose writer
 // named none.
 func NewDeclarationID() (string, error) {

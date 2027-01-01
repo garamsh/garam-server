@@ -186,7 +186,7 @@ func (s *Passes) owners(ctx context.Context, t Table, condition string) (map[sea
 
 // Unsealed counts, by table, the rows still in plaintext.
 func (s *Passes) Unsealed(ctx context.Context) (map[string]int64, error) {
-	return s.count(ctx, s.tables, "= 0")
+	return s.count(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return t.Word }), "= 0")
 }
 
 func (s *Passes) count(ctx context.Context, tables []Table, condition string) (map[string]int64, error) {
@@ -267,7 +267,7 @@ func (s *Passes) Seal(ctx context.Context) error {
 		}
 	}
 	for _, t := range s.tables {
-		if t.NeverPlain {
+		if t.NeverPlain || t.Word {
 			continue
 		}
 		by, err := s.owners(ctx, t, "= 0")
@@ -451,6 +451,13 @@ func (s *Passes) Unseal(ctx context.Context) error { return s.unseal(ctx, s.tabl
 // process may serve the api or the machines meanwhile.
 func (s *Passes) UnsealMessages(ctx context.Context) error {
 	return s.unseal(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return !t.Message }))
+}
+
+// UnsealWords is Unseal for what bots are told and the messages of an
+// order alone, for the release that keeps them in plaintext. No process
+// may serve the api or the machines meanwhile.
+func (s *Passes) UnsealWords(ctx context.Context) error {
+	return s.unseal(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return !t.Word }))
 }
 
 func (s *Passes) unseal(ctx context.Context, tables []Table) error {

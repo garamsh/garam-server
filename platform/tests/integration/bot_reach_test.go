@@ -67,7 +67,7 @@ func reachPatch(internet string, hosts ...string) org.Patch {
 func TestBotReach_AChangeReachesTheDeclarationsItChanges(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s, orgs := botpg.New(p), orgpg.New(p)
+	s, orgs := botpg.New(p, keySpace(t, p)), orgpg.New(p)
 	g := declarationRecords(t, p, 1)[0]
 	of := orgOfInstance(t, p, g)
 	other := instancesOf(t, p, connectorInstallation(t, p, "globex"), 1)[0]
@@ -120,7 +120,7 @@ func TestBotReach_AChangeReachesTheDeclarationsItChanges(t *testing.T) {
 func TestBotReach_ADeclarationWrittenWhileItChangesIsReached(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s, orgs := botpg.New(p), orgpg.New(p)
+	s, orgs := botpg.New(p, keySpace(t, p)), orgpg.New(p)
 	g := declarationRecords(t, p, 1)[0]
 	of := orgOfInstance(t, p, g)
 
@@ -178,7 +178,7 @@ func served(t *testing.T, name string) bot.DeclaredObject {
 func TestBotReach_EveryInstanceIsReachedAndTurningItBackRestores(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s, orgs := botpg.New(p), orgpg.New(p)
+	s, orgs := botpg.New(p, keySpace(t, p)), orgpg.New(p)
 	instances := declarationRecords(t, p, 2)
 	of := orgOfInstance(t, p, instances[0])
 	names := []string{"one", "two"}
@@ -218,7 +218,7 @@ func TestBotReach_EveryInstanceIsReachedAndTurningItBackRestores(t *testing.T) {
 func TestBotReach_WhatIsWrittenWhileAChangeHoldsIsHandedOutUnderIt(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s, orgs := botpg.New(p), orgpg.New(p)
+	s, orgs := botpg.New(p, keySpace(t, p)), orgpg.New(p)
 	installation := connectorInstallation(t, p, "acme")
 	g := instancesOf(t, p, installation, 1)[0]
 	of := orgOfInstance(t, p, g)

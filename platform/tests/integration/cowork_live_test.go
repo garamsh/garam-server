@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,9 +18,11 @@ import (
 
 // spaceKeys opens the space keys under one key-encryption key, so every
 // store of a test opens what another sealed.
+// The words a deployment seals once every server reads them are sealed,
+// beside those the tests' own rows have in plaintext.
 func spaceKeys(t testing.TB) *seal.Keyring {
 	t.Helper()
-	return seal.NewKeyring(fileRoot(t))
+	return seal.NewKeyring(fileRoot(t)).SealingWords(os.Getenv("WORDS") != "off")
 }
 
 // keySpace is the space keys as a store of another domain takes them.

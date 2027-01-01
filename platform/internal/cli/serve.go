@@ -248,9 +248,9 @@ func serveAPI(cmd *cobra.Command) error {
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
 	}).OnAnswered(chatpg.TaskAnswered)
 	issuer, err := identityIssuer(sessions, obs.logger,
-		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
+		append(clients, identity.WithBotOwners(registrationpg.NewOwners(pool), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
-			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool)),
+			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool, documents)),
 			identity.WithErrands(documents), identity.WithRuns(botrunpg.New(pool)))...)
 	if err != nil {
 		return err
@@ -259,7 +259,7 @@ func serveAPI(cmd *cobra.Command) error {
 	// credentials, another what is declared on an instance and what it
 	// reports.
 	apps := apppg.New(pool)
-	bots := botpg.New(pool)
+	bots := botpg.New(pool, documents)
 	// A change of a bot's availability, written by the machine process,
 	// wakes the polls this one holds (ADR-0197).
 	availabilityWakes := bot.NewWakes()
@@ -413,14 +413,14 @@ func serveAPI(cmd *cobra.Command) error {
 		WithSeats(seatpg.New(pool, documents)).
 		WithBotRecords(botrecordpg.New(pool), bots).
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
-		WithProducts(productpg.New(pool)).
+		WithProducts(productpg.New(pool, documents)).
 		WithChat(chatpg.New(pool, documents)).
 		WithChatCards(chatpg.NewCards(documents)).
 		WithSuggestions(suggested, suggestions).
 		WithChatWorks(chatpg.NewWorks(documents.Scoped(seal.Conversations), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
 		WithOrgEvents(orgeventpg.New(pool, documents)).
 		WithPresence(presences).
-		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{
+		WithContacts(contact.NewService(contactpg.New(pool, documents)), operator.NewLimiter(operator.LimiterConfig{
 			Limit: contact.SearchesAMinute, Window: time.Minute, MaxKeys: contactSearchersKept,
 		})).
 		WithMailbox(messagepg.New(pool, documents)).
@@ -431,12 +431,12 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDraftKeys(documents).
 		WithSkills(documents).
 		WithLive(documents, liveFeed).
-		WithMarket(productpg.New(pool)).
+		WithMarket(productpg.New(pool, documents)).
 		WithPlugins(plugins).
 		WithConnections(connections).
 		// No adapter of a mail service yet, so no domain connects.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), nil).
-		WithAccounts(accountpg.New(pool)).
+		WithAccounts(accountpg.New(pool, documents)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
@@ -556,7 +556,7 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := orgchange.RegisterMetrics(obs.registry, pool); err != nil {
 		return err
 	}
-	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, photos, obs.logger, obs.registry); err != nil {
+	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, documents, photos, obs.logger, obs.registry); err != nil {
 		return err
 	}
 

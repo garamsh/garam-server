@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
@@ -9,6 +10,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/photo"
+	"github.com/garamsh/garam-server/platform/internal/product"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/task"
@@ -136,7 +139,52 @@ func baseTables() []Table {
 			Match:   "t.id = replace($1::uuid::text, '-', '')",
 			Columns: []Column{{"body", message.ColumnBody, AsText}}, Scope: &seal.Messages,
 		},
+		{
+			// A registration of before has no SOUL.
+			Name: "registered_bots", From: "(SELECT * FROM registered_bots WHERE soul IS NOT NULL) t", Lock: "t", Word: true,
+			Owner: "t.org_grn", Page: "t.grn", Key: "t.grn", TextKey: true, Sub: "0", Row: "''",
+			Columns: []Column{{"soul", registration.ColumnInstructions, AsText}}, Scope: &seal.Words,
+		},
+		{
+			// What the database copied from a registration was sealed for
+			// the bot, and every other text for its seat and version.
+			Name: "bot_seat_terms", From: "bot_seat_terms t JOIN bot_seats s ON s.grn = t.seat_grn", Lock: "t", Word: true,
+			Owner: "s.org_grn", Page: "coalesce(t.sealed_for, t.seat_grn || ' ' || t.version)", Key: "t.seat_grn", TextKey: true,
+			Sub: "t.version", Row: "''",
+			Columns: []Column{{"instructions", registration.ColumnInstructions, AsText}}, Scope: &seal.Words,
+		},
+		ofDeclarations("bot_declarations", "t.id", "t.id", "0", "NOT tombstoned"),
+		ofDeclarations("bot_declaration_changes", "t.declaration_id", "t.instance_grn", "t.seq", "op = 'apply'"),
+		ofOrders(true, "JOIN users u ON u.grn = o.placed_by_grn WHERE NOT m.with_maker", ""),
+		// Whoever placed it is gone, and the maker has the conversation.
+		ofOrders(false, "WHERE o.maker_org_grn IS NOT NULL AND (m.with_maker OR m.key_version = 0 AND NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = o.placed_by_grn))", "with_maker = true"),
 	}
+}
+
+// ofDeclarations answers the description of a table of what is declared
+// for clusters' bots, of which those that hold an object are sealed.
+func ofDeclarations(name, page, key, sub, held string) Table {
+	return Table{
+		Name: name, From: "(SELECT * FROM " + name + " WHERE " + held + ") t JOIN instances i ON i.grn = t.instance_grn", Lock: "t", Word: true,
+		Owner: "i.org_grn", Page: page, Key: key, TextKey: true, Sub: sub, Row: "t.instance_grn",
+		Columns: []Column{{"object", bot.ColumnDeclared, AsObject}}, Scope: &seal.Words,
+	}
+}
+
+// ofOrders answers the description of the messages of the orders that
+// where leaves, sealed for who placed the order or for its maker.
+func ofOrders(person bool, where, sets string) Table {
+	t := Table{
+		Name: "store_order_messages", Lock: "t", Word: true, Person: person, Sets: sets,
+		From: "(SELECT m.*, o.placed_by_grn, o.maker_org_grn FROM store_order_messages m JOIN store_orders o ON o.id = m.order_id " + where + ") t",
+		Page: "t.id", Key: "t.id", Sub: "0", Row: "t.order_id::text",
+		Columns: []Column{{"body", product.ColumnMessage, AsText}}, Scope: &seal.Words,
+	}
+	t.Owner = "t.maker_org_grn"
+	if person {
+		t.Owner = "t.placed_by_grn"
+	}
+	return t
 }
 
 // ofTask answers the description of a table of what was said of a task:

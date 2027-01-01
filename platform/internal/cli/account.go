@@ -18,6 +18,7 @@ import (
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/photo"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -28,7 +29,7 @@ const accountsErasedEvery = time.Minute
 
 // eraseAccounts starts erasing the accounts that are due, until ctx is
 // done.
-func eraseAccounts(ctx context.Context, pool *pgxpool.Pool, photos photo.Service, logger *slog.Logger, registry prometheus.Registerer) error {
+func eraseAccounts(ctx context.Context, pool *pgxpool.Pool, keys sealedtext.KeySpace, photos photo.Service, logger *slog.Logger, registry prometheus.Registerer) error {
 	stuck := prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "garam_account_deletions_stuck",
 		Help: "Accounts an hour or more past the date they are erased on, or -1 where they could not be counted.",
@@ -36,7 +37,7 @@ func eraseAccounts(ctx context.Context, pool *pgxpool.Pool, photos photo.Service
 	if err := registry.Register(stuck); err != nil {
 		return errorx.Wrap(err, "register the stuck deletions gauge", errorx.KindInternal)
 	}
-	go account.NewErasing(clearingPhotos{Eraser: accountpg.New(pool), photos: photos},
+	go account.NewErasing(clearingPhotos{Eraser: accountpg.New(pool, keys), photos: photos},
 		func(n int) { stuck.Set(float64(n)) },
 		func(who grn.GRN, err error) {
 			attrs := []any{slog.String("user_id", who.String()), slog.String("error", err.Error())}
@@ -96,7 +97,7 @@ func newAccountDeletionCommand() *cobra.Command {
 				return err
 			}
 			defer pool.Close()
-			return restoreDeletions(cmd, accountpg.New(pool), args, from)
+			return restoreDeletions(cmd, accountpg.New(pool, nil), args, from)
 		},
 	}
 	restore.Flags().BoolVar(&from.confirm, "confirm", false, "do what is printed without it")
@@ -114,7 +115,7 @@ func newAccountDeletionCommand() *cobra.Command {
 				return err
 			}
 			defer pool.Close()
-			return saveDeletions(cmd, accountpg.New(pool), args[0])
+			return saveDeletions(cmd, accountpg.New(pool, nil), args[0])
 		},
 	}, restore)
 	return cmd

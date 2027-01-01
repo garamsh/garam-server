@@ -102,7 +102,7 @@ func (s *Passes) Check(ctx context.Context) ([]TableState, error) {
 				}
 				out = append(out, state)
 			}
-			if !t.Stays && !t.NeverPlain {
+			if !t.Stays && !t.NeverPlain && !t.Word {
 				var plain int64
 				if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE t.key_version = 0`, t.From)).Scan(&plain); err != nil {
 					return pgxerr.Classify(err, "count the rows of "+t.Name, nil, nil)

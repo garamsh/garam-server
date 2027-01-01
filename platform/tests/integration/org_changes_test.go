@@ -450,16 +450,16 @@ func TestOrgChanges_ABotsRequestNamesTheBotAndItsOwner(t *testing.T) {
 		deskOrStored{deskSessions{owner: w.owner}, authnpg.NewSessionStore(fixtures)}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
 		identity.WithBotOwners(regs, orgs, records), identity.WithDevices(apppg.New(fixtures)),
-		identity.WithPlacedBots(botpg.New(fixtures)), identity.WithRuns(botrunpg.New(fixtures)))
+		identity.WithPlacedBots(botpg.New(fixtures, keySpace(t, fixtures))), identity.WithRuns(botrunpg.New(fixtures)))
 	require.NoError(t, err)
 	srv := api.NewServer(userpg.New(strict), orgs, botpg.NewExecutionStore(strict), operatorpg.New(strict), nil,
 		authnpg.NewSessionStore(strict), nil, nil, nil, nil, decisions,
 		cli.NewAuthorityService(strict, decisions),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithRegistrations(regs).WithBotRuns(botrunpg.New(strict)).
-		WithBotRecords(records, botpg.New(strict)).
+		WithBotRecords(records, botpg.New(strict, keySpace(t, strict))).
 		WithIdentity(issuer).
-		WithProducts(productpg.New(strict))
+		WithProducts(productpg.New(strict, keySpace(t, strict)))
 	server := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      cli.APIMiddlewares(func(next http.Handler) http.Handler { return next }),

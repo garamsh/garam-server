@@ -1,6 +1,6 @@
 // Package sealedtext seals and opens the texts the stores of any domain
-// keep, under the space key of the organization a text belongs to. A
-// text is bound to its organization, its row, its column and what else
+// keep, under the space key of the organization or the person a text
+// belongs to. A text is bound to whose it is, its row, its column and what else
 // its place names, so one moved anywhere else does not open.
 package sealedtext
 
@@ -25,15 +25,40 @@ type KeySpace interface {
 
 // Place is where a text is kept.
 type Place struct {
-	// Org is the GRN of the organization whose space key seals it.
-	Org string
-	// ID is the row's, which its key is derived for.
-	ID uuid.UUID
+	// Org is the GRN of the organization whose space key seals it, or of
+	// the person where Person is set.
+	Org    string
+	Person bool
+	// Scope is what the keys of its kind are for, and none is Messages.
+	Scope seal.Scope
+	// ID is the row's, which its key is derived for, and Name stands in
+	// its place for a row that is told by no UUID.
+	ID   uuid.UUID
+	Name string
 	// Column names the column, as "table.column" does.
 	Column string
 	// Row is what else of the row the text is bound to, none of which
 	// changes while the row is kept.
 	Row string
+}
+
+// row is what the text's row is told by.
+func (p Place) row() string {
+	if p.Name != "" {
+		return p.Name
+	}
+	return p.ID.String()
+}
+
+func (p Place) owner() seal.Owner { return seal.Owner{GRN: p.Org, Person: p.Person} }
+
+// key derives the key of the text's row from space.
+func (p Place) key(space seal.SpaceKey) (*seal.Page, error) {
+	scope := p.Scope
+	if scope == (seal.Scope{}) {
+		scope = seal.Messages
+	}
+	return space.Derive(scope, p.row())
 }
 
 // Text is a text as its row keeps it: Plain at key version 0, Sealed
@@ -62,11 +87,11 @@ type Opened struct {
 // It answers an error, and never plaintext, where the key cannot be
 // had.
 func Seal(ctx context.Context, keys seal.Keys, at Place, s string) (Text, error) {
-	key, err := keys.Write(ctx, seal.Owner{GRN: at.Org})
+	key, err := keys.Write(ctx, at.owner())
 	if err != nil {
 		return Text{}, noKey(err)
 	}
-	row, err := key.Derive(seal.Messages, at.ID.String())
+	row, err := at.key(key)
 	if err != nil {
 		return Text{}, err
 	}
@@ -75,6 +100,36 @@ func Seal(ctx context.Context, keys seal.Keys, at Place, s string) (Text, error)
 		return Text{}, errorx.Wrap(err, "seal "+at.Column)
 	}
 	return Text{Sealed: sealed, Version: key.Version()}, nil
+}
+
+// Word answers s as the row at the place at, of the scope Words, is to
+// keep it: sealed as Seal does, or plain where what is written is not
+// sealed yet.
+func Word(ctx context.Context, keys seal.Keys, at Place, s string) (Text, error) {
+	if !keys.SealsWords() {
+		return Text{Plain: s}, nil
+	}
+	return Seal(ctx, keys, at, s)
+}
+
+// errUnreadable is a text that has to be read and does not open.
+var errUnreadable = errorx.New(errorx.KindDataLoss, "a sealed text does not open")
+
+// Read is Open for texts that stand for nothing where they are empty,
+// as what a bot is told to do: one that does not open is an error.
+func Read(ctx context.Context, keys seal.Keys, kept ...Kept) ([]string, error) {
+	opened, err := Open(ctx, keys, kept...)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(opened))
+	for i, o := range opened {
+		if o.Unreadable {
+			return nil, errorx.Wrap(errUnreadable, kept[i].Column+" of "+kept[i].row())
+		}
+		out[i] = o.Text
+	}
+	return out, nil
 }
 
 // noKey is err, of a key that cannot be had. One that does not open is
@@ -87,9 +142,9 @@ func noKey(err error) error {
 	return err
 }
 
-// spaceKey is a version of an organization's key.
+// spaceKey is a version of somebody's key.
 type spaceKey struct {
-	org     string
+	owner   seal.Owner
 	version int32
 }
 
@@ -101,11 +156,11 @@ func Open(ctx context.Context, keys seal.Keys, kept ...Kept) ([]Opened, error) {
 	held := map[spaceKey]seal.SpaceKey{}
 	var failed error
 	for _, k := range kept {
-		name := spaceKey{k.Org, k.Version}
+		name := spaceKey{k.owner(), k.Version}
 		if _, asked := held[name]; asked || k.Version == 0 {
 			continue
 		}
-		key, err := keys.Version(ctx, seal.Owner{GRN: k.Org}, k.Version)
+		key, err := keys.Version(ctx, k.owner(), k.Version)
 		if err != nil && failed == nil {
 			failed = noKey(err)
 		}
@@ -120,14 +175,14 @@ func Open(ctx context.Context, keys seal.Keys, kept ...Kept) ([]Opened, error) {
 			out[i].Text = k.Plain
 			continue
 		}
-		row, err := held[spaceKey{k.Org, k.Version}].Derive(seal.Messages, k.ID.String())
+		row, err := k.key(held[spaceKey{k.owner(), k.Version}])
 		if err != nil {
 			return nil, err
 		}
 		plaintext, err := row.Open(seal.Place{Column: k.Column, Row: k.Row}, k.Sealed)
 		switch {
 		case errors.Is(err, seal.ErrSealed):
-			slog.ErrorContext(ctx, "a sealed text does not open", slog.String("column", k.Column), slog.String("id", k.ID.String()))
+			slog.ErrorContext(ctx, "a sealed text does not open", slog.String("column", k.Column), slog.String("id", k.row()))
 			out[i].Unreadable = true
 		case err != nil:
 			return nil, err

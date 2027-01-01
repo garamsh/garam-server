@@ -113,9 +113,10 @@ func (q *Queries) EndRegisteredBot(ctx context.Context, grn string) error {
 
 const exportRegistered = `-- name: ExportRegistered :many
 SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'owner', b.owner_grn, 'seat', b.seat_grn,
-    'state', b.state, 'isolation', b.isolation, 'job', b.job, 'soul', b.soul, 'soulVersion', b.soul_version, 'look', b.look,
+    'state', b.state, 'isolation', b.isolation, 'job', b.job, 'soulVersion', b.soul_version, 'look', b.look,
     'engine', b.engine, 'company', b.company, 'model', b.model, 'aiToldAt', b.ai_told_at, 'createdAt', b.created_at,
-    'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at)) AS value
+    'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at)) AS value,
+    b.soul, b.soul_sealed, b.key_version
 FROM registered_bots b
 WHERE b.org_grn = $1 AND b.grn > $2::text
 ORDER BY b.grn LIMIT $3
@@ -128,8 +129,11 @@ type ExportRegisteredParams struct {
 }
 
 type ExportRegisteredRow struct {
-	Key   string
-	Value []byte
+	Key        string
+	Value      []byte
+	Soul       pgtype.Text
+	SoulSealed []byte
+	KeyVersion int32
 }
 
 // What an organization's own file has of these tables, a page at a time:
@@ -144,7 +148,13 @@ func (q *Queries) ExportRegistered(ctx context.Context, arg ExportRegisteredPara
 	var items []ExportRegisteredRow
 	for rows.Next() {
 		var i ExportRegisteredRow
-		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+		if err := rows.Scan(
+			&i.Key,
+			&i.Value,
+			&i.Soul,
+			&i.SoulSealed,
+			&i.KeyVersion,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -191,7 +201,7 @@ func (q *Queries) GetMailOfBot(ctx context.Context, arg GetMailOfBotParams) (Reg
 }
 
 const getRegisteredBot = `-- name: GetRegisteredBot :one
-SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, b.engine, b.company, b.model, b.ai_told_at, b.seat_grn, b.job, b.look, u.nickname AS owner_name
+SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, b.engine, b.company, b.model, b.ai_told_at, b.seat_grn, b.job, b.look, b.soul_sealed, b.key_version, u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.grn = $1
 `
@@ -225,6 +235,8 @@ func (q *Queries) GetRegisteredBot(ctx context.Context, grn string) (GetRegister
 		&i.RegisteredBot.SeatGrn,
 		&i.RegisteredBot.Job,
 		&i.RegisteredBot.Look,
+		&i.RegisteredBot.SoulSealed,
+		&i.RegisteredBot.KeyVersion,
 		&i.OwnerName,
 	)
 	return i, err
@@ -270,17 +282,19 @@ func (q *Queries) IdentifierTaken(ctx context.Context, grn string) (bool, error)
 }
 
 const insertRegisteredBot = `-- name: InsertRegisteredBot :exec
-INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
-VALUES ($1, $2, $3, $4, 'requested', $5, $6, 1)
+INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_sealed, key_version, soul_version)
+VALUES ($1, $2, $3, $4, 'requested', $5, $6, $7, $8, 1)
 `
 
 type InsertRegisteredBotParams struct {
-	Grn       string
-	OrgGrn    string
-	OwnerGrn  string
-	Name      string
-	Isolation pgtype.Text
-	Soul      pgtype.Text
+	Grn        string
+	OrgGrn     string
+	OwnerGrn   string
+	Name       string
+	Isolation  pgtype.Text
+	Soul       pgtype.Text
+	SoulSealed []byte
+	KeyVersion int32
 }
 
 func (q *Queries) InsertRegisteredBot(ctx context.Context, arg InsertRegisteredBotParams) error {
@@ -291,12 +305,14 @@ func (q *Queries) InsertRegisteredBot(ctx context.Context, arg InsertRegisteredB
 		arg.Name,
 		arg.Isolation,
 		arg.Soul,
+		arg.SoulSealed,
+		arg.KeyVersion,
 	)
 	return err
 }
 
 const listActiveRegisteredBots = `-- name: ListActiveRegisteredBots :many
-SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, b.engine, b.company, b.model, b.ai_told_at, b.seat_grn, b.job, b.look, u.nickname AS owner_name
+SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, b.engine, b.company, b.model, b.ai_told_at, b.seat_grn, b.job, b.look, b.soul_sealed, b.key_version, u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.org_grn = $1 AND b.state = 'active'
 ORDER BY b.created_at, b.grn
@@ -343,6 +359,8 @@ func (q *Queries) ListActiveRegisteredBots(ctx context.Context, arg ListActiveRe
 			&i.RegisteredBot.SeatGrn,
 			&i.RegisteredBot.Job,
 			&i.RegisteredBot.Look,
+			&i.RegisteredBot.SoulSealed,
+			&i.RegisteredBot.KeyVersion,
 			&i.OwnerName,
 		); err != nil {
 			return nil, err
@@ -521,7 +539,7 @@ func (q *Queries) ListRegisteredBotReplies(ctx context.Context, arg ListRegister
 }
 
 const listRegisteredBots = `-- name: ListRegisteredBots :many
-SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, b.engine, b.company, b.model, b.ai_told_at, b.seat_grn, b.job, b.look, u.nickname AS owner_name
+SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, b.engine, b.company, b.model, b.ai_told_at, b.seat_grn, b.job, b.look, b.soul_sealed, b.key_version, u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.org_grn = $1
 ORDER BY b.created_at DESC, b.grn
@@ -568,6 +586,8 @@ func (q *Queries) ListRegisteredBots(ctx context.Context, arg ListRegisteredBots
 			&i.RegisteredBot.SeatGrn,
 			&i.RegisteredBot.Job,
 			&i.RegisteredBot.Look,
+			&i.RegisteredBot.SoulSealed,
+			&i.RegisteredBot.KeyVersion,
 			&i.OwnerName,
 		); err != nil {
 			return nil, err
@@ -723,12 +743,13 @@ func (q *Queries) PutRegisteredBotCredential(ctx context.Context, arg PutRegiste
 }
 
 const putSeatedBot = `-- name: PutSeatedBot :one
-INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version, job, seat_grn, decided_at,
+INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_sealed, key_version, soul_version, job, seat_grn, decided_at,
                              engine, company, model, ai_told_at)
-VALUES ($1, $2, $3, $4, 'active', $5, $6, $7, $8, $9, now(),
-        $10::text, $11, $12, CASE WHEN $10::text IS NOT NULL THEN now() END)
+VALUES ($1, $2, $3, $4, 'active', $5, $6, $7, $8, $9, $10, $11, now(),
+        $12::text, $13, $14, CASE WHEN $12::text IS NOT NULL THEN now() END)
 ON CONFLICT (grn) DO UPDATE SET
     name = EXCLUDED.name, state = 'active', isolation = EXCLUDED.isolation, soul = EXCLUDED.soul,
+    soul_sealed = EXCLUDED.soul_sealed, key_version = EXCLUDED.key_version,
     soul_version = EXCLUDED.soul_version, job = EXCLUDED.job, seat_grn = EXCLUDED.seat_grn, decided_at = now(),
     engine = EXCLUDED.engine, company = EXCLUDED.company, model = EXCLUDED.model, ai_told_at = EXCLUDED.ai_told_at
 WHERE registered_bots.state = 'requested' AND registered_bots.owner_grn = EXCLUDED.owner_grn
@@ -742,6 +763,8 @@ type PutSeatedBotParams struct {
 	Name        string
 	Isolation   pgtype.Text
 	Soul        pgtype.Text
+	SoulSealed  []byte
+	KeyVersion  int32
 	SoulVersion pgtype.Int4
 	Job         string
 	SeatGrn     pgtype.Text
@@ -760,6 +783,8 @@ func (q *Queries) PutSeatedBot(ctx context.Context, arg PutSeatedBotParams) (str
 		arg.Name,
 		arg.Isolation,
 		arg.Soul,
+		arg.SoulSealed,
+		arg.KeyVersion,
 		arg.SoulVersion,
 		arg.Job,
 		arg.SeatGrn,
@@ -875,13 +900,16 @@ func (q *Queries) ReplyRegisteredBotMail(ctx context.Context, arg ReplyRegistere
 }
 
 const retellSeatedBot = `-- name: RetellSeatedBot :exec
-UPDATE registered_bots SET name = $1, soul = $2, soul_version = $3, job = $4
-WHERE grn = $5 AND state = 'active'
+UPDATE registered_bots SET name = $1, soul = $2, soul_sealed = $3, key_version = $4,
+    soul_version = $5, job = $6
+WHERE grn = $7 AND state = 'active'
 `
 
 type RetellSeatedBotParams struct {
 	Name        string
 	Soul        pgtype.Text
+	SoulSealed  []byte
+	KeyVersion  int32
 	SoulVersion pgtype.Int4
 	Job         string
 	Grn         string
@@ -892,6 +920,8 @@ func (q *Queries) RetellSeatedBot(ctx context.Context, arg RetellSeatedBotParams
 	_, err := q.db.Exec(ctx, retellSeatedBot,
 		arg.Name,
 		arg.Soul,
+		arg.SoulSealed,
+		arg.KeyVersion,
 		arg.SoulVersion,
 		arg.Job,
 		arg.Grn,
@@ -900,18 +930,25 @@ func (q *Queries) RetellSeatedBot(ctx context.Context, arg RetellSeatedBotParams
 }
 
 const reviseRegisteredBotSoul = `-- name: ReviseRegisteredBotSoul :one
-UPDATE registered_bots SET soul = $1, soul_version = soul_version + 1
-WHERE grn = $2 AND state = 'requested' AND bot_seat_in_step(grn)
+UPDATE registered_bots SET soul = $1, soul_sealed = $2, key_version = $3, soul_version = soul_version + 1
+WHERE grn = $4 AND state = 'requested' AND bot_seat_in_step(grn)
 RETURNING grn
 `
 
 type ReviseRegisteredBotSoulParams struct {
-	Soul pgtype.Text
-	Grn  string
+	Soul       pgtype.Text
+	SoulSealed []byte
+	KeyVersion int32
+	Grn        string
 }
 
 func (q *Queries) ReviseRegisteredBotSoul(ctx context.Context, arg ReviseRegisteredBotSoulParams) (string, error) {
-	row := q.db.QueryRow(ctx, reviseRegisteredBotSoul, arg.Soul, arg.Grn)
+	row := q.db.QueryRow(ctx, reviseRegisteredBotSoul,
+		arg.Soul,
+		arg.SoulSealed,
+		arg.KeyVersion,
+		arg.Grn,
+	)
 	var grn string
 	err := row.Scan(&grn)
 	return grn, err

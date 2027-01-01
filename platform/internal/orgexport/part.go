@@ -1,10 +1,13 @@
 package orgexport
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
+	"slices"
 
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -82,6 +85,18 @@ func AsRows[T ~struct {
 }
 
 func (r Row) key() string { return r.Key }
+
+// With is r, whose value is an object with a member at least, with the
+// member name beside the others, for what the database cannot read.
+func (r Row) With(name string, value any) (Row, error) {
+	member, err := json.Marshal(map[string]any{name: value})
+	if err != nil {
+		return Row{}, errorx.Wrap(err, "write "+name, errorx.KindInternal)
+	}
+	object := bytes.TrimRight(r.Value, " \n")
+	r.Value = slices.Concat(object[:len(object)-1], []byte{','}, member[1:])
+	return r, nil
+}
 
 // ListRows writes the rows of page as a list, the file name of w.
 func ListRows(ctx context.Context, w Writer, name string, page Page[Row]) error {

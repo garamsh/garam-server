@@ -35,10 +35,10 @@ WHERE s.org_grn = @org_grn AND s.bot_grn IS NULL AND NOT s.provisional
   AND (@every::boolean OR s.grn = ANY(@addresses::text[]));
 
 -- name: ListDeclaredBots :many
--- The bots declared on the organization's clusters, each with the role
--- its declaration gives it. They are named by their identifiers, which
+-- The bots declared on the organization's clusters, each with its
+-- declaration, which gives its role. They are named by their identifiers, which
 -- a declaration is stored under.
-SELECT p.grn, p.name, coalesce(d.object #>> '{spec,persona,role}', '')::text AS role,
+SELECT p.grn, p.name, d.id, d.instance_grn, d.object, d.object_sealed, d.key_version,
        coalesce(i.about, '')::text AS intro,
        EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p.grn)::boolean AS stopped, l.look
 FROM placed_bots p JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id

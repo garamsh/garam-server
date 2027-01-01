@@ -36,7 +36,7 @@ var botEnds = map[string]func(t *testing.T, w taskWorld, name string) (string, f
 	"its declaration is deleted": func(t *testing.T, w taskWorld, name string) (string, func() error) {
 		instance := instancesOf(t, w.w.pool, installConnector(t, w.w), 1)[0]
 		return declareClusterBot(t, w.w, instance, name).String(), func() error {
-			_, err := botpg.New(w.w.pool).Tombstone(context.Background(), instance, name)
+			_, err := botpg.New(w.w.pool, keySpace(t, w.w.pool)).Tombstone(context.Background(), instance, name)
 			return err
 		}
 	},

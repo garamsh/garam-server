@@ -55,7 +55,7 @@ func newEmailHTTP(t *testing.T) *emailHTTP {
 	h.api.WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(p, keySpace(t, p))), h.service).
 		WithRegistrations(registrationpg.New(p, keySpace(t, p))).
 		WithBotRuns(botrunpg.New(p)).
-		WithBotRecords(botrecordpg.New(p), botpg.New(p))
+		WithBotRecords(botrecordpg.New(p), botpg.New(p, keySpace(t, p)))
 	execSQL(t, p, `UPDATE org_members SET role = 'member' WHERE user_grn = 'grn:root/iam/user/bob'`)
 	execSQL(t, p, `INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
 		VALUES ('grn:acme/iam/bot/support', $1, 'ready', 'unknown', now(), now())`, h.acme.String())

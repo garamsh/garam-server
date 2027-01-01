@@ -29,12 +29,12 @@ import (
 func CompanyParts(pool *pgxpool.Pool, documents *documentpg.Store) []orgexport.Part {
 	return []orgexport.Part{
 		orgpg.New(pool),
-		botpg.New(pool),
+		botpg.New(pool, documents),
 		botrecordpg.New(pool),
 		botpluginpg.New(pool),
 		registrationpg.New(pool, documents),
 		seatpg.New(pool, documents),
-		contactpg.New(pool),
+		contactpg.New(pool, documents),
 		orgexportpg.NewConnections(pool),
 		documents,
 		taskpg.New(documents.Scoped(seal.Tasks)),

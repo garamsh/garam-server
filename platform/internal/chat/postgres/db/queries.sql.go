@@ -1235,7 +1235,7 @@ func (q *Queries) ListChatsWithBots(ctx context.Context, personGrn string) ([]Li
 }
 
 const listClusterBots = `-- name: ListClusterBots :many
-SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, l.look
+SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, d.object_sealed, d.key_version, l.look
 FROM placed_bots p
 JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
 LEFT JOIN bot_looks l ON l.grn = p.grn
@@ -1250,6 +1250,8 @@ type ListClusterBotsRow struct {
 	InstanceGrn  string
 	InstanceName string
 	Object       []byte
+	ObjectSealed []byte
+	KeyVersion   int32
 	Look         []byte
 }
 
@@ -1271,6 +1273,8 @@ func (q *Queries) ListClusterBots(ctx context.Context, orgGrn string) ([]ListClu
 			&i.InstanceGrn,
 			&i.InstanceName,
 			&i.Object,
+			&i.ObjectSealed,
+			&i.KeyVersion,
 			&i.Look,
 		); err != nil {
 			return nil, err

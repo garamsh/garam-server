@@ -172,6 +172,11 @@ type Offer struct {
 // at a seat alike, which the stores that write it and the resealing name.
 const ColumnMail = "mail.body"
 
+// ColumnInstructions is what the sealed text of what a bot is told is
+// bound to, in a registration and in a seat's terms alike, since the
+// database copies it from the one to the other.
+const ColumnInstructions = "bot.instructions"
+
 // Direction is which way a piece of mail went.
 type Direction string
 

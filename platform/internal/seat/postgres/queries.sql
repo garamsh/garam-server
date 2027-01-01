@@ -30,8 +30,8 @@ INSERT INTO bot_seats (grn, org_grn, state, version, keeper_grn, instructions_sh
 VALUES (@grn, @org_grn, @state, 1, sqlc.narg('keeper_grn'), @instructions_shown, @provisional);
 
 -- name: InsertTerms :exec
-INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, written_by, by_member)
-VALUES (@seat_grn, @version, @name, @job, @instructions, @written_by, @by_member);
+INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, instructions_sealed, key_version, written_by, by_member)
+VALUES (@seat_grn, @version, @name, @job, @instructions, sqlc.narg('instructions_sealed'), @key_version, @written_by, @by_member);
 
 -- name: Terms :one
 SELECT * FROM bot_seat_terms WHERE seat_grn = @seat_grn AND version = @version;
@@ -183,9 +183,9 @@ WITH mine AS (
 )
 SELECT p.id::text AS id, p.state::text AS state, p.at::timestamptz AS at, p.seat_grn::text AS seat_grn, p.org_grn::text AS org_grn, o.name AS org_name,
        s.version, s.instructions_shown, s.declined_version, s.pc_id, s.pc_name, s.filled_at,
-       t.name, t.job, t.instructions, t.written_by, t.written_at,
+       t.name, t.job, t.instructions, t.instructions_sealed, t.sealed_for, t.key_version, t.written_by, t.written_at,
        k.user_grn AS keeper_grn, ku.nickname AS keeper_name,
-       b.grn AS bot_grn, b.name AS bot_name, b.job AS bot_job, b.soul, b.soul_version, b.decided_at,
+       b.grn AS bot_grn, b.name AS bot_name, b.job AS bot_job, b.soul, b.soul_sealed, b.key_version AS soul_key_version, b.soul_version, b.decided_at,
        bt.written_at AS accepted_at,
        q.version AS request_version, qu.nickname AS member_name
 FROM page p
@@ -456,13 +456,20 @@ SELECT s.grn AS key, json_strip_nulls(json_build_object('id', s.grn, 'state', s.
     'declinedVersion', s.declined_version, 'filledAt', s.filled_at, 'createdAt', s.created_at,
     'teams', ARRAY(SELECT t.group_grn FROM bot_seat_teams t WHERE t.seat_grn = s.grn ORDER BY t.group_grn),
     'rights', (SELECT coalesce(json_agg(json_build_object('kind', r.kind, 'on', r.resource, 'role', r.role, 'fromBot', r.from_bot) ORDER BY r.id), '[]')
-        FROM bot_seat_rights r WHERE r.seat_grn = s.grn),
-    'terms', (SELECT coalesce(json_agg(json_build_object('version', t.version, 'name', t.name, 'job', t.job, 'instructions', t.instructions,
-        'writtenBy', t.written_by, 'byMember', t.by_member, 'writtenAt', t.written_at) ORDER BY t.version), '[]')
-        FROM bot_seat_terms t WHERE t.seat_grn = s.grn))) AS value
+        FROM bot_seat_rights r WHERE r.seat_grn = s.grn))) AS value
 FROM bot_seats s
 WHERE s.org_grn = @org_grn AND s.grn > @after::text
 ORDER BY s.grn LIMIT @most;
+
+-- name: ExportSeatTerms :many
+-- Every version of the terms of the seats named, without the
+-- instructions in its value.
+SELECT t.seat_grn, t.version, t.instructions, t.instructions_sealed, t.sealed_for, t.key_version,
+    json_build_object('version', t.version, 'name', t.name, 'job', t.job,
+        'writtenBy', t.written_by, 'byMember', t.by_member, 'writtenAt', t.written_at) AS value
+FROM bot_seat_terms t
+WHERE t.seat_grn = ANY (@seats::text[])
+ORDER BY t.seat_grn, t.version;
 
 -- name: ExportSeatRoles :many
 SELECT r.policy_id AS key, json_build_object('id', r.policy_id, 'bot', r.bot_grn, 'on', r.resource, 'role', r.role,

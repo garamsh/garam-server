@@ -3,9 +3,12 @@ package postgres
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/garamsh/garam-server/platform/internal/bot/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -28,7 +31,28 @@ func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer
 		return err
 	}
 	return orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/bot-declarations.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
-		rows, err := s.q.ExportDeclarations(ctx, db.ExportDeclarationsParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
-		return orgexport.AsRows(rows), pgxerr.Classify(err, op, nil, nil)
+		var out []orgexport.Row
+		err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+			rows, err := s.q.WithTx(tx).ExportDeclarations(ctx, db.ExportDeclarationsParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
+			if err != nil {
+				return pgxerr.Classify(err, op, nil, nil)
+			}
+			kept := make([]KeptObject, len(rows))
+			for i, r := range rows {
+				kept[i] = KeptObject{Instance: r.InstanceGrn, ID: r.Key, Plain: r.Object, Sealed: r.ObjectSealed, Version: r.KeyVersion}
+			}
+			objects, err := Objects(ctx, keys, kept...)
+			if err != nil {
+				return err
+			}
+			out = make([]orgexport.Row, len(rows))
+			for i, r := range rows {
+				if out[i], err = (orgexport.Row{Key: r.Key, Value: r.Value}).With("object", objects[i]); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		return out, err
 	})
 }

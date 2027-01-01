@@ -2,11 +2,17 @@ package postgres
 
 import (
 	"context"
+	"strconv"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/seat/postgres/db"
 	"github.com/garamsh/garam/lib/errorx"
@@ -15,11 +21,17 @@ import (
 
 // Get implements seat.Store.
 func (s *Store) Get(ctx context.Context, org, address grn.GRN) (seat.Seat, error) {
-	return get(ctx, s.q, org, address.String())
+	var out seat.Seat
+	err := s.keys.WithSpaceKeys(ctx, "read a seat", func(tx pgx.Tx, keys seal.Keys) error {
+		var err error
+		out, err = get(ctx, s.q.WithTx(tx), keys, org, address.String())
+		return err
+	})
+	return out, err
 }
 
 // get reads one seat with its instructions.
-func get(ctx context.Context, q *db.Queries, org grn.GRN, address string) (seat.Seat, error) {
+func get(ctx context.Context, q *db.Queries, keys seal.Keys, org grn.GRN, address string) (seat.Seat, error) {
 	found, err := list(ctx, q, db.SeatsParams{OrgGrn: org.String(), Grn: text(address), Max: 1})
 	if err != nil {
 		return seat.Seat{}, err
@@ -32,9 +44,37 @@ func get(ctx context.Context, q *db.Queries, org grn.GRN, address string) (seat.
 	if err != nil {
 		return seat.Seat{}, pgxerr.Classify(err, "read terms", seat.ErrNotFound, nil)
 	}
-	out.Last.Instructions = terms.Instructions
+	if out.Last.Instructions, err = instructions(ctx, keys, org, terms); err != nil {
+		return seat.Seat{}, err
+	}
 	out.Last.By, err = parse(terms.WrittenBy)
 	return out, err
+}
+
+// instructions answers what one version of a seat's terms tells its bot.
+// What does not open is an error, and never nothing to be told.
+func instructions(ctx context.Context, keys seal.Keys, org grn.GRN, t db.BotSeatTerm) (string, error) {
+	read, err := sealedtext.Read(ctx, keys, keptTerms(org, t))
+	if err != nil {
+		return "", err
+	}
+	return read[0], nil
+}
+
+// termsAt is where the instructions of a version of a seat's terms are
+// kept that were written for it.
+func termsAt(org grn.GRN, address string, version int32) sealedtext.Place {
+	return registrationpg.InstructionsAt(org.String(), address+" "+strconv.Itoa(int(version)))
+}
+
+// keptTerms are the instructions of t and their place: the version's own,
+// or the one they were copied from.
+func keptTerms(org grn.GRN, t db.BotSeatTerm) sealedtext.Kept {
+	at := termsAt(org, t.SeatGrn, t.Version)
+	if t.SealedFor.Valid {
+		at = registrationpg.InstructionsAt(org.String(), t.SealedFor.String)
+	}
+	return sealedtext.Kept{Place: at, Text: sealedtext.Text{Plain: t.Instructions, Sealed: t.InstructionsSealed, Version: t.KeyVersion}}
 }
 
 // SeatOf implements seat.Store.
@@ -171,13 +211,20 @@ func (s *Store) Mine(ctx context.Context, member grn.GRN, f listfilter.Filter) (
 	if err != nil {
 		return nil, err
 	}
-	return mine(ctx, s.q, db.MineParams{MemberGrn: member.String(), Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit)})
+	var out []seat.Mine
+	err = s.keys.WithSpaceKeys(ctx, "read a member's seats", func(tx pgx.Tx, keys seal.Keys) error {
+		out, err = mine(ctx, s.q.WithTx(tx), keys, db.MineParams{
+			MemberGrn: member.String(), Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+		})
+		return err
+	})
+	return out, err
 }
 
 // mineOf reads the one of a member's seats whose live request, or whose
 // bot, id names.
-func mineOf(ctx context.Context, q *db.Queries, member grn.GRN, id string) (seat.Mine, error) {
-	found, err := mine(ctx, q, db.MineParams{MemberGrn: member.String(), ID: text(id), Max: 1})
+func mineOf(ctx context.Context, q *db.Queries, keys seal.Keys, member grn.GRN, id string) (seat.Mine, error) {
+	found, err := mine(ctx, q, keys, db.MineParams{MemberGrn: member.String(), ID: text(id), Max: 1})
 	if err != nil {
 		return seat.Mine{}, err
 	}
@@ -187,7 +234,7 @@ func mineOf(ctx context.Context, q *db.Queries, member grn.GRN, id string) (seat
 	return found[0], nil
 }
 
-func mine(ctx context.Context, q *db.Queries, p db.MineParams) ([]seat.Mine, error) {
+func mine(ctx context.Context, q *db.Queries, keys seal.Keys, p db.MineParams) ([]seat.Mine, error) {
 	rows, err := q.Mine(ctx, p)
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read a member's seats", nil, nil)
@@ -200,6 +247,9 @@ func mine(ctx context.Context, q *db.Queries, p db.MineParams) ([]seat.Mine, err
 	if err != nil {
 		return nil, err
 	}
+	if err := openMine(ctx, keys, rows); err != nil {
+		return nil, err
+	}
 	out := make([]seat.Mine, len(rows))
 	for i, r := range rows {
 		if out[i], err = mineRow(p.MemberGrn, r); err != nil {
@@ -210,6 +260,33 @@ func mine(ctx context.Context, q *db.Queries, p db.MineParams) ([]seat.Mine, err
 		}
 	}
 	return out, nil
+}
+
+// openMine puts what each row's terms and registration say in the place
+// of their plaintext.
+func openMine(ctx context.Context, keys seal.Keys, rows []db.MineRow) error {
+	kept := make([]sealedtext.Kept, 0, 2*len(rows))
+	for _, r := range rows {
+		org, err := parse(r.OrgGrn)
+		if err != nil {
+			return err
+		}
+		kept = append(kept, keptTerms(org, db.BotSeatTerm{
+			SeatGrn: r.SeatGrn, Version: r.Version.Int32, Instructions: r.Instructions.String,
+			InstructionsSealed: r.InstructionsSealed, SealedFor: r.SealedFor, KeyVersion: r.KeyVersion.Int32,
+		}), sealedtext.Kept{
+			Place: registrationpg.InstructionsAt(r.OrgGrn, r.BotGrn.String),
+			Text:  sealedtext.Text{Plain: r.Soul.String, Sealed: r.SoulSealed, Version: r.SoulKeyVersion.Int32},
+		})
+	}
+	read, err := sealedtext.Read(ctx, keys, kept...)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		rows[i].Instructions.String, rows[i].Soul.String = read[2*i], read[2*i+1]
+	}
+	return nil
 }
 
 func mineRow(member string, r db.MineRow) (seat.Mine, error) {

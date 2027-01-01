@@ -23,7 +23,7 @@ func (s *Store) Ask(ctx context.Context, org, address, by, member grn.GRN, versi
 		if err := t.confirm(ctx, address.String(), id, rights); err != nil {
 			return err
 		}
-		out, err = get(ctx, t.q, org, address.String())
+		out, err = get(ctx, t.q, t.keys, org, address.String())
 		return err
 	})
 	return out, err
@@ -36,7 +36,7 @@ func (s *Store) Apply(ctx context.Context, org, address, member grn.GRN, version
 		if err != nil {
 			return err
 		}
-		out, err = mineOf(ctx, t.q, member, id)
+		out, err = mineOf(ctx, t.q, t.keys, member, id)
 		return err
 	})
 	return out, err
@@ -110,7 +110,7 @@ func (s *Store) ApplyNew(ctx context.Context, org, member grn.GRN, terms seat.Te
 		if err != nil {
 			return err
 		}
-		out, err = mineOf(ctx, t.q, member, id)
+		out, err = mineOf(ctx, t.q, t.keys, member, id)
 		return err
 	})
 	return out, err
@@ -153,7 +153,7 @@ func (s *Store) Approve(ctx context.Context, org, by grn.GRN, request string, ve
 		if err := t.confirm(ctx, held.Grn, id, rights); err != nil {
 			return err
 		}
-		out, err = get(ctx, t.q, org, held.Grn)
+		out, err = get(ctx, t.q, t.keys, org, held.Grn)
 		return err
 	})
 	return out, err
@@ -268,7 +268,7 @@ func (s *Store) Accept(ctx context.Context, org, member grn.GRN, request string,
 				return err
 			}
 		}
-		out, err = mineOf(ctx, t.q, member, bot)
+		out, err = mineOf(ctx, t.q, t.keys, member, bot)
 		return err
 	})
 	return out, err
@@ -284,16 +284,16 @@ func (t step) fill(ctx context.Context, member grn.GRN, request string, a seat.A
 	if _, err := seat.After(seat.State(held.State), held.Provisional, seat.Accept); err != nil {
 		return "", err
 	}
-	terms, err := t.q.Terms(ctx, db.TermsParams{SeatGrn: held.Grn, Version: held.Version})
+	terms, err := t.seatedTerms(ctx, held)
 	if err != nil {
-		return "", pgxerr.Classify(err, "read terms", nil, nil)
+		return "", err
 	}
 	address, err := grn.Parse(held.Grn)
 	if err != nil {
 		return "", errorx.Wrap(err, "parse seat", errorx.KindInternal)
 	}
 	in := registrationpg.Seated{
-		Organization: t.org, Owner: member, Seat: address, Terms: seatedTerms(terms), Isolation: a.Isolation, AI: a.AI,
+		Organization: t.org, Owner: member, Seat: address, Terms: terms, Isolation: a.Isolation, AI: a.AI,
 	}
 	if q.BotGrn.Valid {
 		if in.Bot, err = grn.Parse(q.BotGrn.String); err != nil {
@@ -305,7 +305,7 @@ func (t step) fill(ctx context.Context, member grn.GRN, request string, a seat.A
 	if err := t.end(ctx, q, "accepted"); err != nil {
 		return "", err
 	}
-	bot, err := registrationpg.Seat(ctx, t.tx, in)
+	bot, err := registrationpg.Seat(ctx, t.tx, t.keys, in)
 	if err != nil {
 		return "", err
 	}
@@ -323,8 +323,18 @@ func (t step) fill(ctx context.Context, member grn.GRN, request string, a seat.A
 	}, member)
 }
 
-func seatedTerms(t db.BotSeatTerm) registrationpg.SeatedTerms {
-	return registrationpg.SeatedTerms{Version: int(t.Version), Name: t.Name, Job: t.Job, Soul: t.Instructions}
+// seatedTerms reads the terms a seat stands at, as its bot is registered
+// with them.
+func (t step) seatedTerms(ctx context.Context, held db.BotSeat) (registrationpg.SeatedTerms, error) {
+	terms, err := t.q.Terms(ctx, db.TermsParams{SeatGrn: held.Grn, Version: held.Version})
+	if err != nil {
+		return registrationpg.SeatedTerms{}, pgxerr.Classify(err, "read terms", nil, nil)
+	}
+	told, err := instructions(ctx, t.keys, t.org, terms)
+	if err != nil {
+		return registrationpg.SeatedTerms{}, err
+	}
+	return registrationpg.SeatedTerms{Version: int(terms.Version), Name: terms.Name, Job: terms.Job, Soul: told}, nil
 }
 
 // owned holds a filled seat whose bot is member's, for a step only its
@@ -376,21 +386,21 @@ func (s *Store) AnswerTerms(ctx context.Context, org, address, member grn.GRN, v
 		if err != nil {
 			return err
 		}
-		out, err = mineOf(ctx, t.q, member, bot.String())
+		out, err = mineOf(ctx, t.q, t.keys, member, bot.String())
 		return err
 	})
 	return out, err
 }
 
 func (t step) accept(ctx context.Context, held db.BotSeat, bot, member grn.GRN) error {
-	terms, err := t.q.Terms(ctx, db.TermsParams{SeatGrn: held.Grn, Version: held.Version})
+	terms, err := t.seatedTerms(ctx, held)
 	if err != nil {
-		return pgxerr.Classify(err, "read terms", nil, nil)
+		return err
 	}
 	if err := t.q.AcceptTerms(ctx, held.Grn); err != nil {
 		return pgxerr.Classify(err, "accept terms", nil, nil)
 	}
-	if err := registrationpg.Retell(ctx, t.tx, bot, seatedTerms(terms)); err != nil {
+	if err := registrationpg.Retell(ctx, t.tx, t.keys, bot, terms); err != nil {
 		return err
 	}
 	return t.move(ctx, db.MoveParams{SeatGrn: held.Grn, What: "terms_accepted", Version: number(held.Version), BotGrn: held.BotGrn}, member)
@@ -427,7 +437,7 @@ func (s *Store) MoveTo(ctx context.Context, org, address, member, bot grn.GRN, f
 				return err
 			}
 		}
-		out, err = mineOf(ctx, t.q, member, bot.String())
+		out, err = mineOf(ctx, t.q, t.keys, member, bot.String())
 		return err
 	})
 	return out, err

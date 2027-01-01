@@ -10,6 +10,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -17,12 +18,14 @@ import (
 // transaction so that no declaration of them is written under it.
 type Places struct {
 	q    *db.Queries
+	keys seal.Keys
 	held []db.HoldOrgInstancesRow
 }
 
 // HoldPlaces holds every instance of orgGRN in tx, as a declaration
 // write holds its one, for a change of what is handed out to them all.
-func HoldPlaces(ctx context.Context, tx pgx.Tx, orgGRN grn.GRN) (Places, error) {
+// keys are the transaction's.
+func HoldPlaces(ctx context.Context, tx pgx.Tx, keys seal.Keys, orgGRN grn.GRN) (Places, error) {
 	q := db.New(tx)
 	if err := q.LockOrgPages(ctx, orgGRN.String()); err != nil {
 		return Places{}, pgxerr.Classify(err, "lock pages", nil, nil)
@@ -31,7 +34,7 @@ func HoldPlaces(ctx context.Context, tx pgx.Tx, orgGRN grn.GRN) (Places, error) 
 	if err != nil {
 		return Places{}, pgxerr.Classify(err, "hold instances", nil, nil)
 	}
-	return Places{q: q, held: held}, nil
+	return Places{q: q, keys: keys, held: held}, nil
 }
 
 // Rehand raises the generation of each live Bot declaration that is
@@ -57,17 +60,25 @@ func (p Places) rehandAt(ctx context.Context, g grn.GRN, before, after bot.Reach
 		return pgxerr.Classify(err, "list declarations", nil, nil)
 	}
 	for _, row := range rows {
-		changed, err := before.HandsOutDifferently(after, row.Object)
+		held, err := object(ctx, p.keys, row)
+		if err != nil {
+			return err
+		}
+		changed, err := before.HandsOutDifferently(after, held)
 		if err != nil {
 			return err
 		}
 		if !changed {
 			continue
 		}
+		kept, err := keep(ctx, p.q, p.keys, g, row.ID, held)
+		if err != nil {
+			return err
+		}
 		if _, err := write(ctx, p.q, g, db.WriteDeclarationParams{
 			ID: row.ID, InstanceGrn: g.String(), Generation: row.Generation + 1,
 			Kind: row.Kind, Namespace: row.Namespace, Name: row.Name,
-			Object: row.Object, WrittenAt: pgxtype.Timestamptz(now), Traceparent: traceparentOf(ctx),
+			Object: kept.Plain, ObjectSealed: kept.Sealed, KeyVersion: kept.Version, WrittenAt: pgxtype.Timestamptz(now), Traceparent: traceparentOf(ctx),
 		}, bot.OpApply, now); err != nil {
 			return err
 		}

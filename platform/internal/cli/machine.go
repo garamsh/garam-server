@@ -125,6 +125,7 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	spaceKeys := sealpg.NewKeySpace(pool, keyring)
 	tokenURL, err := operator.ParseTokenEndpoint(envOr(envMachineTokenURL, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envMachineTokenURL))
@@ -144,9 +145,9 @@ func serveMachine(cmd *cobra.Command) error {
 	}
 
 	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger,
-		identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
+		identity.WithBotOwners(registrationpg.NewOwners(pool), orgpg.New(pool), botrecordpg.New(pool)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)), identity.WithDevices(apppg.New(pool)),
-		identity.WithPlacedBots(botpg.New(pool)), identity.WithRuns(botrunpg.New(pool)))
+		identity.WithPlacedBots(botpg.New(pool, spaceKeys)), identity.WithRuns(botrunpg.New(pool)))
 	if err != nil {
 		return err
 	}
@@ -172,7 +173,7 @@ func serveMachine(cmd *cobra.Command) error {
 	// this process, and a change of it wakes the polls held on the bot
 	// by whichever process wrote it (ADR-0197).
 	availabilityWakes := bot.NewWakes()
-	availability := bot.NewAvailabilityService(botpg.New(pool), apppg.New(pool),
+	availability := bot.NewAvailabilityService(botpg.New(pool, spaceKeys), apppg.New(pool),
 		bot.AvailabilityConfig{Wakes: availabilityWakes})
 	// A chat turn stopped, watched or deleted by any process wakes the
 	// request this one holds on it (ADR-0418).
@@ -190,8 +191,6 @@ func serveMachine(cmd *cobra.Command) error {
 	go availability.Sweep(ctx, bot.AvailabilityRecheck, func(err error) {
 		obs.logger.Warn("availability sweep failed", slog.String("error", err.Error()))
 	})
-
-	spaceKeys := sealpg.NewKeySpace(pool, keyring)
 
 	// A bot whose declaration went polls its chat no more, so its open
 	// turns are ended with a notice by a sweep instead (ADR-0364).
@@ -451,7 +450,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	if err != nil {
 		return nil, err
 	}
-	botStore := botpg.New(pool).WithOwnHosts(own)
+	botStore := botpg.New(pool, cfg.SpaceKeys).WithOwnHosts(own)
 	recheck := machine.NewRecheck(identityRegistrations{operators: operatorStore, instances: appStore}, cfg.Now)
 	// The listener notes how each request authenticated, and the issuing
 	// routes what they issued (ADR-0109).
@@ -510,7 +509,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		newExecutionService(pool, cfg.Decisions, authority, cfg.Now),
 		newAdmissionService(pool, authority, cfg.Now), keyring).
 		WithCredentialAudit(auditpg.NewCredentialStore(pool)).
-		WithSendPolicy(cfg.Decisions, recordStore, registrationpg.New(pool, nil)).
+		WithSendPolicy(cfg.Decisions, recordStore, registrationpg.New(pool, cfg.SpaceKeys)).
 		WithBotAvailability(cfg.Availability).
 		WithBotRuns(botrunpg.New(pool)).
 		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys)).

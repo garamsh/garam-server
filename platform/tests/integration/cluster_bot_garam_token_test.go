@@ -191,9 +191,9 @@ func TestClusterBot_TheTokenItsConnectorExchangesOpensGaramsOwnRoutes(t *testing
 	require.NoError(t, err)
 	// The options `serve machine` gives its issuer.
 	issuer, err := identity.NewIssuer(issuerURL, signing, authnpg.NewSessionStore(w.pool), nil,
-		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgpg.New(w.pool), botrecordpg.New(w.pool)),
+		identity.WithBotOwners(registrationpg.NewOwners(w.pool), orgpg.New(w.pool), botrecordpg.New(w.pool)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(w.pool), nil)), identity.WithDevices(apppg.New(w.pool)),
-		identity.WithPlacedBots(botpg.New(w.pool)), identity.WithRuns(botrunpg.New(w.pool)))
+		identity.WithPlacedBots(botpg.New(w.pool, keySpace(t, w.pool))), identity.WithRuns(botrunpg.New(w.pool)))
 	require.NoError(t, err)
 	_, sealer := keyEncryptionKey(t)
 	presented := loopbackCertificate(t)
@@ -213,7 +213,7 @@ func TestClusterBot_TheTokenItsConnectorExchangesOpensGaramsOwnRoutes(t *testing
 
 	d := registeredDevice(t, w, base)
 	const id = "decl-clustergaram-reviewer"
-	_, _, err = botpg.New(w.pool).Declare(ctx, d.instance, id, object(t, "reviewer"))
+	_, _, err = botpg.New(w.pool, keySpace(t, w.pool)).Declare(ctx, d.instance, id, object(t, "reviewer"))
 	require.NoError(t, err)
 	placed := bot.BotGRN(w.org.Identifier, id)
 
