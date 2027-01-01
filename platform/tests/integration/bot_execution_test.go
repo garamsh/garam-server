@@ -15,7 +15,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )

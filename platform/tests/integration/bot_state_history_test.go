@@ -12,7 +12,6 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
 // TestBotStateHistory_RecordsEachChangeAndWhenItBegan holds the

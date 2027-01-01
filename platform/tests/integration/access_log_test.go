@@ -29,7 +29,6 @@ import (
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/user"

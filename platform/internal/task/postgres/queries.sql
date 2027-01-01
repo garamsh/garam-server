@@ -393,7 +393,7 @@ WHERE owner_grn = @who AND id = ANY(@ids::uuid[]) AND org_grn IS NOT NULL;
 
 -- name: ListInboxEventLinks :many
 SELECT link, max(at)::timestamptz AS last_at FROM inbox_rows
-WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND kind = 'event'
+WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND of_type = 'event'
     AND gone_at IS NULL AND (done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR read_at IS NULL)
 GROUP BY link
 HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_at')::timestamptz
@@ -407,7 +407,7 @@ SELECT id, link, locator, event, event_kind, at, read_at, done_at, later FROM (
     SELECT i.id, i.link, i.locator, i.event, i.event_kind, i.at, i.read_at, i.done_at, i.later,
         row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
-    WHERE i.owner_grn = @who AND i.org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND i.kind = 'event'
+    WHERE i.owner_grn = @who AND i.org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND i.of_type = 'event'
         AND i.gone_at IS NULL AND i.link = ANY(@links::text[])
         AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
 ) latest
@@ -417,7 +417,7 @@ ORDER BY at DESC, id;
 -- name: ListInboxOfLink :many
 -- The rows of one link, the newest first, from after the place given.
 SELECT id, link, locator, event, event_kind, at, read_at, done_at, later FROM inbox_rows
-WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND kind = 'event'
+WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND of_type = 'event'
     AND gone_at IS NULL AND link = @link
     AND (done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR read_at IS NULL)
     AND (sqlc.narg('after_at')::timestamptz IS NULL OR at < sqlc.narg('after_at')::timestamptz
@@ -430,17 +430,30 @@ SELECT EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = @org_grn::text A
 
 -- name: AddEventRow :exec
 -- The row of one event: an event given twice is one row.
-INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, event, event_kind, locator, at)
-VALUES (@who, NULLIF(@org_grn::text, ''), 'event', @link, 'event', @event, @event_kind, @locator, @at)
-ON CONFLICT (event) DO NOTHING;
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, service, event, event_kind, locator, at)
+VALUES (@who, NULLIF(@org_grn::text, ''), 'event', @link, 'event', @service, @event, @event_kind, @locator, @at)
+ON CONFLICT (service, event) DO NOTHING;
 
 -- name: TakeBackEventRows :exec
--- What `gone` takes back: with a locator the rows of that place, and
--- without one the rows that said the thing was shared.
+-- What `gone` takes back, of one reader or, where none is named, of each:
+-- with a locator the rows of that place, without one the rows that said
+-- the thing was shared, and with `*` every row of the link.
 UPDATE inbox_rows SET gone_at = now()
-WHERE owner_grn = @who AND kind = 'event' AND link = @link AND gone_at IS NULL
+WHERE (@who::text = '' OR owner_grn = @who) AND of_type = 'event' AND link = @link AND gone_at IS NULL
     AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '')
-    AND CASE WHEN @locator::text = '' THEN event_kind = 'shared' ELSE locator = @locator::text END;
+    AND CASE @locator::text WHEN '*' THEN true WHEN '' THEN event_kind = 'shared' ELSE locator = @locator::text END;
+
+-- name: ReplaceEventRows :exec
+-- The rows a newer event of one place takes the place of, so that one
+-- reader has one row of it.
+UPDATE inbox_rows SET gone_at = now()
+WHERE owner_grn = @who AND of_type = 'event' AND link = @link AND gone_at IS NULL
+    AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '')
+    AND locator = @locator::text AND (service, event) IS DISTINCT FROM (@service::text, @event::bigint);
+
+-- name: ReaderExists :one
+SELECT EXISTS (SELECT 1 FROM users u WHERE u.grn = @who::text)
+    OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = @who::text AND b.state = 'active') AS there;
 
 -- name: SweepGoneRows :exec
 DELETE FROM inbox_rows WHERE gone_at < now() - interval '30 days';

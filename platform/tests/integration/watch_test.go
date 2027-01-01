@@ -17,7 +17,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
 	"github.com/garamsh/garam/lib/errorx"

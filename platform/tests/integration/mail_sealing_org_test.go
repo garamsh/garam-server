@@ -9,7 +9,6 @@ import (
 
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"

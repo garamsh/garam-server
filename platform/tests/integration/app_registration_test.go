@@ -21,7 +21,6 @@ import (
 	identitypg "github.com/garamsh/garam-server/platform/internal/identity/postgres"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 

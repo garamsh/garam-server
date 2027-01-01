@@ -11,7 +11,6 @@ import (
 
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/grn"
 	rules "github.com/garamsh/garam/lib/task"

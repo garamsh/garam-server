@@ -15,6 +15,10 @@ import (
 // which names nobody once the account is gone (garam ADR-0420 decision
 // 9), and is not listed. $1 is the identifiers erased.
 var declaredOfPerson = []string{
+	// The rows others hold of the person's copies of pages go with the
+	// copies: the base takes them back by the link.
+	`INSERT INTO cowork_events (kind, reader_grn, link, locator)
+	 SELECT 'gone', '', 'grn:root/iam/document/' || id::text, '*' FROM cowork_copies WHERE owner_grn = ANY($1::text[])`,
 	`DELETE FROM cowork_copies WHERE owner_grn = ANY($1::text[])`,
 	`DELETE FROM cowork_notices WHERE user_grn = ANY($1::text[])`,
 	`DELETE FROM cowork_task_laters WHERE user_grn = ANY($1::text[])`,

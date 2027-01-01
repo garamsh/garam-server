@@ -9,7 +9,6 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam/lib/grn"
 )

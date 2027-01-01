@@ -29,7 +29,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/grn"
 )

@@ -28,7 +28,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	orgexportpg "github.com/garamsh/garam-server/platform/internal/orgexport/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"

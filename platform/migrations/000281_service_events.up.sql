@@ -17,7 +17,26 @@
 --
 -- What this does to stored rows: nothing. A server of the release before
 -- writes the rows of tasks and of companies as it did.
+-- A lock that is not had in 5 seconds is given up, so that nobody queues
+-- behind the wait, and asked for again, 12 times in all. A run that ends
+-- without it is undone whole.
 SET LOCAL lock_timeout = '5s';
+DO $$
+BEGIN
+    FOR v_try IN 1..12 LOOP
+        BEGIN
+            LOCK TABLE orgs IN SHARE ROW EXCLUSIVE MODE;
+            LOCK TABLE inbox_rows IN ACCESS EXCLUSIVE MODE;
+            RETURN;
+        EXCEPTION WHEN lock_not_available THEN
+            IF v_try = 12 THEN
+                RAISE;
+            END IF;
+        END;
+        PERFORM pg_sleep(1);
+    END LOOP;
+END
+$$;
 
 CREATE TABLE cowork_events (
     number       bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -25,13 +44,17 @@ CREATE TABLE cowork_events (
     -- of a page.
     org_grn      text REFERENCES orgs (grn) ON DELETE CASCADE,
     kind         text NOT NULL CHECK (kind IN ('mentioned', 'replied', 'shared', 'gone')),
-    reader_grn   text NOT NULL CHECK (reader_grn <> ''),
+    -- Empty on a gone that takes a place back from whoever holds it.
+    reader_grn   text NOT NULL CHECK (reader_grn <> '' OR kind = 'gone'),
     -- The link without its locator, and the locator, empty where none.
     link         text NOT NULL CHECK (link <> '' AND strpos(link, '#') = 0),
     locator      text NOT NULL DEFAULT '',
     at           timestamptz NOT NULL DEFAULT now(),
     tries        integer NOT NULL DEFAULT 0,
     next_at      timestamptz NOT NULL DEFAULT now(),
+    -- How often the policy service did not answer about it, which is not
+    -- counted towards setting it aside.
+    unanswered   integer NOT NULL DEFAULT 0,
     taken_at     timestamptz,
     set_aside_at timestamptz
 );
@@ -49,12 +72,15 @@ INSERT INTO notice_moving (one) VALUES (true);
 ALTER TABLE inbox_rows
     ALTER COLUMN org_grn DROP NOT NULL,
     ALTER COLUMN of_id DROP NOT NULL,
-    -- The number of the event, which makes one row though it is given
-    -- twice, its kind, and the locator of what it is about.
-    ADD COLUMN event bigint UNIQUE,
+    -- The service that told the event and its number in it, which make one
+    -- row though it is given twice, its kind, and the locator of what it
+    -- is about.
+    ADD COLUMN service text,
+    ADD COLUMN event bigint,
     ADD COLUMN event_kind text CHECK (event_kind IN ('mentioned', 'replied', 'shared')),
     ADD COLUMN locator text,
     ADD COLUMN gone_at timestamptz,
+    ADD CONSTRAINT inbox_rows_event UNIQUE (service, event),
     DROP CONSTRAINT inbox_rows_kind_check,
     ADD CONSTRAINT inbox_rows_kind_check CHECK (kind IN ('task', 'company', 'event')),
     DROP CONSTRAINT inbox_rows_of_type_check,
@@ -66,10 +92,11 @@ ALTER TABLE inbox_rows
         AND (kind = 'company') = (of_type = 'company')
         AND (kind = 'event') = (of_type = 'event')
         AND (kind = 'event') = (event IS NOT NULL)
+        AND (kind = 'event') = (service IS NOT NULL)
         AND (kind = 'event') = (event_kind IS NOT NULL)
         AND (kind = 'event') = (locator IS NOT NULL)
         AND (kind <> 'event') = (of_id IS NOT NULL)
         AND (kind = 'event' OR org_grn IS NOT NULL)
         AND (gone_at IS NULL OR kind = 'event'));
-CREATE INDEX inbox_rows_of_link ON inbox_rows (owner_grn, link) WHERE kind = 'event';
+CREATE INDEX inbox_rows_of_link ON inbox_rows (link, owner_grn) WHERE of_type = 'event';
 CREATE INDEX inbox_rows_gone ON inbox_rows (gone_at) WHERE gone_at IS NOT NULL;

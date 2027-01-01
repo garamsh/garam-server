@@ -2,7 +2,6 @@ package integration_test
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -390,7 +390,7 @@ func TestCoworkEvents_ABodyMentionWaitsForThePolicyServiceAndEndsWithTheMention(
 
 	w.bodyOf(page, mention(w.bob))
 	w.say(w.ada, other, mention(w.bob))
-	w.decisions.failWith(errors.New("the policy service is away"))
+	w.decisions.failWith(errorx.New(errorx.KindUnavailable, "the policy service is away"))
 	w.taker.Take(ctx)
 	assert.Equal(t, 1, w.rows(), "the comment was asked before it was written")
 	assert.Equal(t, []string{"mentioned " + w.bob}, w.events(), "kept, not ended")

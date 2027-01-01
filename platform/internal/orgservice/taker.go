@@ -2,6 +2,7 @@ package orgservice
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -58,11 +59,14 @@ func (t *Taker) Wake() {
 }
 
 // Take takes every event that may be taken now. One that fails is put
-// off and does not stop the others.
+// off and does not stop the others, and once a question got no answer
+// those that must be asked wait for the next time.
 func (t *Taker) Take(ctx context.Context) {
+	silent := false
 	for ctx.Err() == nil {
 		var unasked int64
-		took, err := t.Events.TakeEvent(ctx, func(ctx context.Context, tx pgx.Tx, e Event) error {
+		took, err := t.Events.TakeEvent(ctx, silent, func(ctx context.Context, tx pgx.Tx, e Event) error {
+			e.Service = t.Service
 			if t.Admit != nil {
 				ask, cancel := context.WithTimeout(ctx, admitWait)
 				defer cancel()
@@ -77,6 +81,7 @@ func (t *Taker) Take(ctx context.Context) {
 			}
 			return t.Inbox.AddEvent(ctx, tx, e)
 		})
+		silent = silent || errors.Is(err, ErrUnanswered)
 		switch {
 		case err == nil:
 		case unasked != 0:

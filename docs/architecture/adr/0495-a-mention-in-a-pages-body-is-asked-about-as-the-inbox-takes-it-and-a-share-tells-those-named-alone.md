@@ -2,7 +2,7 @@
 
 > Status: accepted; amends
 > [ADR-0467](./0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
-> (decision 13)
+> (decision 13, and on what a set-aside event holds back)
 > Date: 2027-01-01
 
 ## Context
@@ -18,25 +18,44 @@ without losing one or telling one twice.
 ## Decision
 
 A mention in a page's body is written for whoever it newly names, and
-the taker asks about each before it makes the row. Comments and shares
-are asked about before they are written, as decision 13 says.
+the taker asks about each before it makes the row. A comment is asked
+about before it is written, as decision 13 says. A share of an
+organization's page is asked about as it is taken too, since whoever
+shares may name one the policy service keeps out.
 
 - **Asked of a body mention.** The page still mentions the reader, and
   the policy service lets them read it. A bot is asked with its owner.
 - **A refusal ends the event.** No row is made, and none is made later
   for the same mention.
-- **No answer is no refusal.** The event is tried again and set aside as
-  any failed event is (ADR-0467 decision 13), and the gauge counts it.
-  The log names the event's number alone. Whoever wrote the mention is
-  not told whom it did not reach.
+- **No answer is no refusal, and no failure.** The event is tried again,
+  with a wait that grows to an hour, and is never set aside for it. Once
+  a question got no answer, the rest of that pass takes only the events
+  that need none. The log names the event's number alone. Whoever wrote
+  the mention is not told whom it did not reach.
 - **The row has no title and no words.** What it shows is read as the
   list is, by the reader's right then.
+- **A set-aside event holds back its reader alone.** What follows it on
+  its link for the same reader waits, and the other readers of that link
+  are told.
+- **One row for one place.** A reader holds one row of a comment: an
+  event of another kind about it takes the place of the row before.
 - **A share tells those it names.** A person or a bot shared with by
   name gets `shared`. A share with a team tells nobody, a changed role
   is no new event, one's own act on oneself tells nobody, and a share
   taken back sends `gone`.
 - **`gone` takes back what its place told.** With a locator it takes the
-  rows of that place, and without one the `shared` rows of the link.
+  rows of that place, without one the `shared` rows of the link, and
+  with `*` every row of the link, as when a copy is no longer shared or
+  its owner's account is erased. One that names no reader reaches
+  whoever holds such a row, so one who has since left the conversation
+  keeps none.
+- **A row's number.** A row of an event is kept by the service that told
+  it and the number the service gave it. What moves the old notices into
+  rows takes its numbers from the sequence of `cowork_events`, as any
+  other number could be one a later event is given.
+- **A bot's rows of a copy.** Its owner reads them in the bot's Inbox
+  with the page's title, and without the words of what was said on a copy
+  the owner may not read, as the notices did.
 - **The move's mark.** Events are written for an organization once
   `task_moving.moved_at` is set. Its writers hold
   `pg_advisory_xact_lock_shared` on
@@ -59,13 +78,15 @@ are asked about before they are written, as decision 13 says.
 
 ## Consequences
 
-An event of a body mention is in `cowork_events` for a reader the page
-may turn out to be closed to, until it is taken. A policy service that
-does not answer delays these mentions and no other event on another
-link. A right removed between the question and the row is met where the
-row is shown.
+An event of a body mention or a share is in `cowork_events` for a reader
+the page may turn out to be closed to, until it is taken. A policy
+service that does not answer delays these and what follows them on their
+links, and no event on another link. An event that fails for another
+reason keeps one reader of one link from being told until somebody
+mends it. A right removed between the question and the row is met where
+the row is shown.
 
 ## Signs the decision was wrong
 
-Body mentions are set aside while the policy service answers again, or a
+Events wait an hour at a time while the policy service answers, or a
 person is given access after a mention and expects to be told of it.

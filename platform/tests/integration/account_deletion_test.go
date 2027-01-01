@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/account"
-	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -353,7 +352,7 @@ func TestAccountDeletion_NobodyJoinsMeanwhile(t *testing.T) {
 			reach, err := orgs.DeletionReach(ctx, made)
 			require.NoError(t, err)
 			require.NoError(t, orgs.BeginDeletion(ctx, made, org.Confirm(reach, nil)))
-			require.NoError(t, orgs.DeleteOrg(ctx, made))
+			require.NoError(t, finishDeletion(ctx, orgs, made))
 		}
 
 		inv := org.NewInvitation(fmt.Sprint("join-", i), host, org.RoleMember, inviter, time.Now().Add(time.Hour))

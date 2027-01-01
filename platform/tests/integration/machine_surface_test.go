@@ -17,7 +17,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	messagepg "github.com/garamsh/garam-server/platform/internal/message/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
 // TestMachineSurface_ABotActsOnItsOwnQueueAndNoOther carries a

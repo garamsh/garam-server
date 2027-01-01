@@ -11,7 +11,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 

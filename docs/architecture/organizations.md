@@ -977,9 +977,9 @@ page nothing narrows, and that what a page says is sealed
   organization's tasks are moved; nothing moves them yet, and until then
   the old notices are written. A mention, a reply or a share is an event
   of one reader and a link, and a comment deleted or a share taken back
-  sends one that takes the row back. A comment and a share ask who may
-  read before they write. A mention in a page's body is asked about as
-  the Inbox takes it, and a share tells those it names and no team
+  sends one that takes the row back. A comment asks who may read before
+  it writes. A mention in a page's body and a share are asked about as
+  the Inbox takes them, and a share tells those it names and no team
   ([ADR-0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)).
 - **An organization turns Cowork off and on** (ADR-0467 decision 14,
   garam ADR-0475 decision 16). `org_services` keeps who changed it and

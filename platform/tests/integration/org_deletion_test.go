@@ -3,10 +3,13 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -384,7 +387,7 @@ func TestOrgDeletion_NobodyJoinsBetweenConfirmingAndDeleting(t *testing.T) {
 	// lock, as the deletion has it.
 	_, err := s.DeleteInstallation(ctx, elsewhere.GRN, app.EndedAppOwnerDeleted)
 	require.NoError(t, err)
-	require.NoError(t, orgs.DeleteOrg(ctx, acme))
+	require.NoError(t, finishDeletion(ctx, orgs, acme))
 }
 
 // deleteOrgSQL deletes the organizations whose GRN matches the LIKE
@@ -410,6 +413,21 @@ func deleteOrg(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
 		return err
 	}
 	if err := s.BeginDeletion(ctx, g, org.Confirm(reach, nil)); err != nil {
+		return err
+	}
+	return finishDeletion(ctx, s, g)
+}
+
+// finishDeletion takes a begun deletion through the services to its end.
+func finishDeletion(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
+	if err := s.BeginErasing(ctx, g, g); err != nil {
+		return err
+	}
+	p, ok := poolOf.Load(s)
+	if !ok {
+		return errors.New("the store is not one orgsOn made")
+	}
+	if _, err := erasuresOn(p.(*pgxpool.Pool)).Ask(ctx, orgservice.Subject{GRN: g, Org: true}); err != nil {
 		return err
 	}
 	return s.DeleteOrg(ctx, g)

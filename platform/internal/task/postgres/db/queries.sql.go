@@ -57,15 +57,16 @@ func (q *Queries) AddAsked(ctx context.Context, arg AddAskedParams) error {
 }
 
 const addEventRow = `-- name: AddEventRow :exec
-INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, event, event_kind, locator, at)
-VALUES ($1, NULLIF($2::text, ''), 'event', $3, 'event', $4, $5, $6, $7)
-ON CONFLICT (event) DO NOTHING
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, service, event, event_kind, locator, at)
+VALUES ($1, NULLIF($2::text, ''), 'event', $3, 'event', $4, $5, $6, $7, $8)
+ON CONFLICT (service, event) DO NOTHING
 `
 
 type AddEventRowParams struct {
 	Who       string
 	OrgGrn    string
 	Link      string
+	Service   pgtype.Text
 	Event     pgtype.Int8
 	EventKind pgtype.Text
 	Locator   pgtype.Text
@@ -78,6 +79,7 @@ func (q *Queries) AddEventRow(ctx context.Context, arg AddEventRowParams) error 
 		arg.Who,
 		arg.OrgGrn,
 		arg.Link,
+		arg.Service,
 		arg.Event,
 		arg.EventKind,
 		arg.Locator,
@@ -1045,7 +1047,7 @@ SELECT id, link, locator, event, event_kind, at, read_at, done_at, later FROM (
     SELECT i.id, i.link, i.locator, i.event, i.event_kind, i.at, i.read_at, i.done_at, i.later,
         row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
-    WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND i.kind = 'event'
+    WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND i.of_type = 'event'
         AND i.gone_at IS NULL AND i.link = ANY($3::text[])
         AND (i.done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR i.read_at IS NULL)
 ) latest
@@ -1115,7 +1117,7 @@ func (q *Queries) ListInboxEventLatest(ctx context.Context, arg ListInboxEventLa
 const listInboxEventLinks = `-- name: ListInboxEventLinks :many
 
 SELECT link, max(at)::timestamptz AS last_at FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND kind = 'event'
+WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND of_type = 'event'
     AND gone_at IS NULL AND (done_at IS NOT NULL) = $3::boolean AND (NOT $4::boolean OR read_at IS NULL)
 GROUP BY link
 HAVING $5::timestamptz IS NULL OR max(at) < $5::timestamptz
@@ -1241,7 +1243,7 @@ func (q *Queries) ListInboxLatest(ctx context.Context, arg ListInboxLatestParams
 
 const listInboxOfLink = `-- name: ListInboxOfLink :many
 SELECT id, link, locator, event, event_kind, at, read_at, done_at, later FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND kind = 'event'
+WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND of_type = 'event'
     AND gone_at IS NULL AND link = $3
     AND (done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR read_at IS NULL)
     AND ($6::timestamptz IS NULL OR at < $6::timestamptz
@@ -2048,6 +2050,18 @@ func (q *Queries) Party(ctx context.Context, arg PartyParams) (PartyRow, error) 
 	return i, err
 }
 
+const readerExists = `-- name: ReaderExists :one
+SELECT EXISTS (SELECT 1 FROM users u WHERE u.grn = $1::text)
+    OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = $1::text AND b.state = 'active') AS there
+`
+
+func (q *Queries) ReaderExists(ctx context.Context, who string) (pgtype.Bool, error) {
+	row := q.db.QueryRow(ctx, readerExists, who)
+	var there pgtype.Bool
+	err := row.Scan(&there)
+	return there, err
+}
+
 const readerIsOfOrg = `-- name: ReaderIsOfOrg :one
 SELECT EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = $1::text AND p.grn = $2::text AND p.active)
 `
@@ -2062,6 +2076,36 @@ func (q *Queries) ReaderIsOfOrg(ctx context.Context, arg ReaderIsOfOrgParams) (b
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const replaceEventRows = `-- name: ReplaceEventRows :exec
+UPDATE inbox_rows SET gone_at = now()
+WHERE owner_grn = $1 AND of_type = 'event' AND link = $2 AND gone_at IS NULL
+    AND org_grn IS NOT DISTINCT FROM NULLIF($3::text, '')
+    AND locator = $4::text AND (service, event) IS DISTINCT FROM ($5::text, $6::bigint)
+`
+
+type ReplaceEventRowsParams struct {
+	Who     string
+	Link    string
+	OrgGrn  string
+	Locator string
+	Service string
+	Event   int64
+}
+
+// The rows a newer event of one place takes the place of, so that one
+// reader has one row of it.
+func (q *Queries) ReplaceEventRows(ctx context.Context, arg ReplaceEventRowsParams) error {
+	_, err := q.db.Exec(ctx, replaceEventRows,
+		arg.Who,
+		arg.Link,
+		arg.OrgGrn,
+		arg.Locator,
+		arg.Service,
+		arg.Event,
+	)
+	return err
 }
 
 const seatParty = `-- name: SeatParty :one
@@ -2137,9 +2181,9 @@ func (q *Queries) SweepGoneRows(ctx context.Context) error {
 
 const takeBackEventRows = `-- name: TakeBackEventRows :exec
 UPDATE inbox_rows SET gone_at = now()
-WHERE owner_grn = $1 AND kind = 'event' AND link = $2 AND gone_at IS NULL
+WHERE ($1::text = '' OR owner_grn = $1) AND of_type = 'event' AND link = $2 AND gone_at IS NULL
     AND org_grn IS NOT DISTINCT FROM NULLIF($3::text, '')
-    AND CASE WHEN $4::text = '' THEN event_kind = 'shared' ELSE locator = $4::text END
+    AND CASE $4::text WHEN '*' THEN true WHEN '' THEN event_kind = 'shared' ELSE locator = $4::text END
 `
 
 type TakeBackEventRowsParams struct {
@@ -2149,8 +2193,9 @@ type TakeBackEventRowsParams struct {
 	Locator string
 }
 
-// What `gone` takes back: with a locator the rows of that place, and
-// without one the rows that said the thing was shared.
+// What `gone` takes back, of one reader or, where none is named, of each:
+// with a locator the rows of that place, without one the rows that said
+// the thing was shared, and with `*` every row of the link.
 func (q *Queries) TakeBackEventRows(ctx context.Context, arg TakeBackEventRowsParams) error {
 	_, err := q.db.Exec(ctx, takeBackEventRows,
 		arg.Who,

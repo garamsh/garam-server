@@ -15,7 +15,6 @@ import (
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
 // TestCodehubInstallation_ExchangeAnswersTheIssuersTokenForPolicy runs

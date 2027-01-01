@@ -9,12 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	keptsecretpg "github.com/garamsh/garam-server/platform/internal/keptsecret/postgres"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"

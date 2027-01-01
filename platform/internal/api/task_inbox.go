@@ -142,7 +142,7 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 			}
 		}
 	}
-	words, err := s.readEvents(r, c, page.Groups)
+	words, err := s.readEvents(r, c, page.Groups, grn.GRN{})
 	if err != nil {
 		return part, err
 	}
@@ -166,7 +166,8 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 
 // outsideInboxIn reads who's rows of no organization, which only a
 // service's events have.
-func (s *Server) outsideInboxIn(r *http.Request, who *user.User, a inboxAsk, after *task.Place) (inboxPart, error) {
+// viewer is the person who reads it where that is not who: a bot's owner.
+func (s *Server) outsideInboxIn(r *http.Request, who *user.User, viewer grn.GRN, a inboxAsk, after *task.Place) (inboxPart, error) {
 	var part inboxPart
 	c := &caller{user: who}
 	page, err := s.tasks.Inbox(r.Context(), grn.GRN{}, a.listing(who.GRN.String(), grn.GRN{}, after))
@@ -174,7 +175,7 @@ func (s *Server) outsideInboxIn(r *http.Request, who *user.User, a inboxAsk, aft
 		return part, err
 	}
 	part.unread = page.Unread
-	words, err := s.readEvents(r, c, page.Groups)
+	words, err := s.readEvents(r, c, page.Groups, viewer)
 	if err != nil {
 		return part, err
 	}
@@ -474,7 +475,7 @@ func (s *Server) outsidePart(only *string, who *user.User, a inboxAsk, from list
 		if err != nil {
 			return inboxPart{}, err
 		}
-		return s.outsideInboxIn(r, who, a, after)
+		return s.outsideInboxIn(r, who, grn.GRN{}, a, after)
 	}
 }
 
@@ -544,7 +545,15 @@ func (s *Server) botInbox(r *http.Request, orgSlug apigen.Org, slug apigen.BotSl
 		return out, err
 	}
 	// A bot's rows of no organization are of the copies shared with it.
-	outside, err := s.outsideInboxIn(r, c.user, ask, after)
+	var owner grn.GRN
+	if !botCredentialPresented(r) && !delegatedPresented(r) {
+		u, err := s.currentUser(r)
+		if err != nil {
+			return out, err
+		}
+		owner = u.GRN
+	}
+	outside, err := s.outsideInboxIn(r, c.user, owner, ask, after)
 	if err != nil {
 		return out, err
 	}
