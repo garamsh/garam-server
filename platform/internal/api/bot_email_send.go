@@ -55,7 +55,12 @@ func (s *Server) SendBotEmail(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeError(w, err)
 		return
 	}
-	send, err := s.emailOutbound.Ask(r.Context(), o, bot, agentemail.Making{Asked: asked, Asking: asking})
+	files, err := s.emailCopies(r, orgSlug, bot, asked.Attachments)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	send, err := s.emailOutbound.Ask(r.Context(), o, bot, agentemail.Making{Asked: asked, Asking: asking, Files: files})
 	if err != nil {
 		writeEmailSendError(w, err)
 		return
@@ -216,6 +221,9 @@ func askedSend(body apigen.EmailSendRequest) (agentemail.Asked, error) {
 	if body.Answers != nil {
 		return agentemail.Asked{}, agentemail.ErrNotFound
 	}
+	if body.Attachments != nil {
+		out.Attachments = *body.Attachments
+	}
 	return out, nil
 }
 
@@ -260,6 +268,14 @@ func emailSend(s agentemail.Send) apigen.EmailSend {
 	if s.Again != uuid.Nil {
 		again := s.Again.String()
 		out.Again = &again
+	}
+	if len(s.Files) > 0 {
+		files := make([]apigen.EmailAttachment, 0, len(s.Files))
+		for _, f := range s.Files {
+			name, kind, size := f.Name, f.Type, f.Size
+			files = append(files, apigen.EmailAttachment{Id: strconv.Itoa(f.Number), Name: &name, Type: &kind, Size: &size})
+		}
+		out.Attachments = &files
 	}
 	return out
 }

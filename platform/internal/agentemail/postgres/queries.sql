@@ -276,6 +276,8 @@ DELETE FROM email_take_failures WHERE tried_at < @before;
 -- its sealed text.
 -- name: EmailBytes :one
 SELECT ((SELECT coalesce(sum(size), 0) FROM email_attachments a WHERE a.org_grn = @org_grn)
+    + (SELECT coalesce(sum(size), 0) FROM (
+        SELECT DISTINCT copy, number, size FROM email_send_attachments c WHERE c.org_grn = @org_grn) copies)
     + (SELECT coalesce(sum(octet_length(content_sealed)), 0) FROM emails e WHERE e.org_grn = @org_grn))::bigint;
 
 -- name: KeepThreadID :exec
@@ -510,3 +512,10 @@ DELETE FROM email_returns WHERE org_grn = $1 AND address_digest = $2 AND kind = 
 
 -- name: OrgExists :one
 SELECT EXISTS (SELECT 1 FROM orgs WHERE grn = $1);
+
+-- name: InsertSendAttachment :exec
+INSERT INTO email_send_attachments (send_key, number, org_grn, size, copy, what_sealed, file_key_sealed, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- name: SendAttachments :many
+SELECT * FROM email_send_attachments WHERE org_grn = $1 AND send_key = $2 ORDER BY number;

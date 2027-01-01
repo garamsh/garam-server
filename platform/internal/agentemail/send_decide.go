@@ -83,6 +83,8 @@ var (
 	ErrNoReplyTo   = errorx.New(errorx.KindInvalidArgument, "this send has no Reply-To to go to")
 	ErrSendChanged = errorx.NewWithReason(errorx.KindFailedPrecondition,
 		errorx.Reason{Code: ReasonSendChanged}, "the send was changed since it was read")
+	// ErrNoRoom is an attachment the organization has no storage for.
+	ErrNoRoom     = errorx.New(errorx.KindFailedPrecondition, "the organization has no storage for the attachments")
 	ErrAttachment = errorx.NewWithReason(errorx.KindInvalidArgument,
 		errorx.Reason{Code: ReasonAttachment}, "an attachment is a page or a file of this organization")
 	ErrTooLarge = errorx.NewWithReason(errorx.KindInvalidArgument,

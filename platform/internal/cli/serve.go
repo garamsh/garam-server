@@ -338,9 +338,12 @@ func serveAPI(cmd *cobra.Command) error {
 	var outbound *agentemail.Outbound
 	var email emailEvents
 	if outgoing.outbox != nil {
-		sends := agentemailpg.NewSends(pool, documents, outgoing.limits, outgoing.stopAt, time.Now)
+		sends := agentemailpg.NewSends(pool, documents, outgoing.limits, outgoing.stopAt, time.Now).
+			WithFiles(files.Store, emailRoom{documents})
 		outbound = &agentemail.Outbound{
 			Sends: sends, Standing: sends, Outbox: outgoing.outbox, Logger: obs.logger,
+			// A deployment that receives no email clears what sends left too.
+			Clear: agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent).ClearObjects,
 		}
 		if outbound.Returned, err = countReturns(obs.registry); err != nil {
 			return err

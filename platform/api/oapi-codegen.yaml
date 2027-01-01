@@ -32,7 +32,6 @@ output-options:
     - getBotAutomationPages
     - getBotEmailAttachment
     - getBotEmailRunPage
-    - getBotEmailSendAttachment
     - getBotEmailThread
     - getBotRun
     - getBotWork

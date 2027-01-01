@@ -508,6 +508,8 @@ func (q *Queries) DueSends(ctx context.Context, arg DueSendsParams) ([]DueSendsR
 
 const emailBytes = `-- name: EmailBytes :one
 SELECT ((SELECT coalesce(sum(size), 0) FROM email_attachments a WHERE a.org_grn = $1)
+    + (SELECT coalesce(sum(size), 0) FROM (
+        SELECT DISTINCT copy, number, size FROM email_send_attachments c WHERE c.org_grn = $1) copies)
     + (SELECT coalesce(sum(octet_length(content_sealed)), 0) FROM emails e WHERE e.org_grn = $1))::bigint
 `
 
@@ -1129,6 +1131,36 @@ func (q *Queries) InsertSendAddress(ctx context.Context, arg InsertSendAddressPa
 		arg.BotGrn,
 		arg.AddressDigest,
 		arg.CountedAt,
+	)
+	return err
+}
+
+const insertSendAttachment = `-- name: InsertSendAttachment :exec
+INSERT INTO email_send_attachments (send_key, number, org_grn, size, copy, what_sealed, file_key_sealed, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type InsertSendAttachmentParams struct {
+	SendKey       pgtype.UUID
+	Number        int32
+	OrgGrn        string
+	Size          int64
+	Copy          pgtype.UUID
+	WhatSealed    []byte
+	FileKeySealed []byte
+	KeyVersion    int32
+}
+
+func (q *Queries) InsertSendAttachment(ctx context.Context, arg InsertSendAttachmentParams) error {
+	_, err := q.db.Exec(ctx, insertSendAttachment,
+		arg.SendKey,
+		arg.Number,
+		arg.OrgGrn,
+		arg.Size,
+		arg.Copy,
+		arg.WhatSealed,
+		arg.FileKeySealed,
+		arg.KeyVersion,
 	)
 	return err
 }
@@ -2029,6 +2061,44 @@ func (q *Queries) RewriteSend(ctx context.Context, arg RewriteSendParams) error 
 		arg.Key,
 	)
 	return err
+}
+
+const sendAttachments = `-- name: SendAttachments :many
+SELECT send_key, number, org_grn, size, copy, what_sealed, file_key_sealed, key_version FROM email_send_attachments WHERE org_grn = $1 AND send_key = $2 ORDER BY number
+`
+
+type SendAttachmentsParams struct {
+	OrgGrn  string
+	SendKey pgtype.UUID
+}
+
+func (q *Queries) SendAttachments(ctx context.Context, arg SendAttachmentsParams) ([]EmailSendAttachment, error) {
+	rows, err := q.db.Query(ctx, sendAttachments, arg.OrgGrn, arg.SendKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EmailSendAttachment
+	for rows.Next() {
+		var i EmailSendAttachment
+		if err := rows.Scan(
+			&i.SendKey,
+			&i.Number,
+			&i.OrgGrn,
+			&i.Size,
+			&i.Copy,
+			&i.WhatSealed,
+			&i.FileKeySealed,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sendByID = `-- name: SendByID :one

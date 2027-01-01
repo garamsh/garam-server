@@ -64,6 +64,8 @@ CREATE TABLE email_send_attachments (
     number          integer NOT NULL CHECK (number >= 0),
     org_grn         text NOT NULL,
     size            bigint NOT NULL CHECK (size >= 0),
+    -- The content's name in the store: one sent again names the same.
+    copy            uuid NOT NULL,
     what_sealed     bytea NOT NULL,
     file_key_sealed bytea NOT NULL,
     key_version     integer NOT NULL CHECK (key_version >= 1),
@@ -74,13 +76,15 @@ CREATE TABLE email_send_attachments (
         octet_length(what_sealed) >= 33 AND substring(what_sealed FOR 5) = '\x01'::bytea || int4send(key_version)
         AND octet_length(file_key_sealed) >= 33 AND substring(file_key_sealed FOR 5) = '\x01'::bytea || int4send(key_version))
 );
+CREATE INDEX email_send_attachments_copy ON email_send_attachments (copy, number);
 CREATE INDEX email_send_attachments_of_org ON email_send_attachments (org_grn, key_version);
 
 CREATE FUNCTION email_send_attachments_list_deletions() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     INSERT INTO email_object_deletions (object, org_grn, due_from)
-    SELECT 'email-send/' || OLD.send_key || '/' || OLD.number || '/' || n, OLD.org_grn, now()
+    SELECT 'email-send/' || OLD.copy || '/' || OLD.number || '/' || n, OLD.org_grn, now()
     FROM generate_series(0, (OLD.size + 4194303) / 4194304 - 1) AS n
+    WHERE NOT EXISTS (SELECT 1 FROM email_send_attachments o WHERE o.copy = OLD.copy AND o.number = OLD.number)
     ON CONFLICT (object) DO UPDATE SET due_from = now();
     RETURN NULL;
 END $$;

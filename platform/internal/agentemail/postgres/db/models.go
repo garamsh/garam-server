@@ -54,6 +54,17 @@ type EmailSend struct {
 	KeyVersion    int32
 }
 
+type EmailSendAttachment struct {
+	SendKey       pgtype.UUID
+	Number        int32
+	OrgGrn        string
+	Size          int64
+	Copy          pgtype.UUID
+	WhatSealed    []byte
+	FileKeySealed []byte
+	KeyVersion    int32
+}
+
 type EmailSetting struct {
 	OrgGrn  string
 	BotGrn  string

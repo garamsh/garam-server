@@ -269,7 +269,15 @@ func (s *Sends) again(ctx context.Context, box mailbox, row db.EmailSend, old ag
 	// No request asked for it, so no request may name its id.
 	digest := sha256.Sum256(out.Key[:])
 	asked := agentemail.Asked{Answers: row.AnswersEmail.Bytes}
+	copies, err := box.copies(ctx, old.Key)
+	if err != nil {
+		return none, err
+	}
 	if err := box.insertSend(ctx, &out, asked, digest[:], digestKey, digests, false); err != nil {
+		return none, err
+	}
+	// Both sends name the one content in the store.
+	if err := box.keepCopies(ctx, out.Key, copies); err != nil {
 		return none, err
 	}
 	if _, err := box.closeSend(ctx, old, agentemail.SendEnded, out.ID, now); err != nil {

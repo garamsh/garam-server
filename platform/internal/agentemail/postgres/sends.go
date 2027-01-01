@@ -16,6 +16,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/blob"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -32,6 +33,16 @@ type Sends struct {
 	limits agentemail.SendLimits
 	now    func() time.Time
 	stopAt agentemail.StopThresholds
+	// files keeps the copies' content, nil where there is no store.
+	files blob.Store
+	rooms agentemail.Room
+}
+
+// WithFiles keeps the copies a send goes with in files, and counts them
+// against what rooms answers of an organization's storage.
+func (s *Sends) WithFiles(files blob.Store, rooms agentemail.Room) *Sends {
+	s.files, s.rooms = files, rooms
+	return s
 }
 
 // NewSends builds the store.
@@ -47,11 +58,26 @@ var _ agentemail.Sends = (*Sends)(nil)
 func (s *Sends) Ask(ctx context.Context, org, bot grn.GRN, m agentemail.Making) (agentemail.Send, bool, error) {
 	var out agentemail.Send
 	var created bool
-	err := s.keys.WithSpaceKeys(ctx, "ask for a send", func(tx pgx.Tx, keys seal.Keys) error {
+	// An email never goes without what it was asked to go with.
+	if len(m.Files) != len(m.Asked.Attachments) {
+		return out, false, errorx.New(errorx.KindInternal, "a send's attachments were not read")
+	}
+	files, objects, err := s.put(ctx, org, m.Files)
+	if err != nil {
+		return out, false, err
+	}
+	err = s.keys.WithSpaceKeys(ctx, "ask for a send", func(tx pgx.Tx, keys seal.Keys) error {
 		box := mailbox{q: db.New(tx), tx: tx, keys: keys, org: org, bot: bot}
 		var err error
-		out, created, err = s.ask(ctx, box, m)
-		return err
+		out, created, err = s.ask(ctx, box, m, files)
+		// The pieces of one not made stay listed, and are deleted.
+		if err != nil || !created || len(files) == 0 {
+			return err
+		}
+		if err := box.keepCopies(ctx, out.Key, files); err != nil {
+			return err
+		}
+		return box.q.UnlistDeletions(ctx, objects)
 	})
 	if err != nil {
 		// A refusal is answered as it is, and a fault of the database
@@ -64,7 +90,8 @@ func (s *Sends) Ask(ctx context.Context, org, bot grn.GRN, m agentemail.Making) 
 	return out, created, nil
 }
 
-func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making) (agentemail.Send, bool, error) {
+func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making,
+	files []kept) (agentemail.Send, bool, error) {
 	var none agentemail.Send
 	// The deployment's before the organization's, in every send.
 	if err := box.q.HoldSending(ctx); err != nil {
@@ -149,6 +176,9 @@ func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making) (agen
 	out := agentemail.Send{
 		Key: uuid.New(), ID: m.Asked.ID, Thread: answered.thread, State: state, Revision: 1, Why: why,
 		AddressID: m.Asked.From, From: from, Content: content, Automatic: m.Automatic, CreatedAt: now,
+	}
+	for _, k := range files {
+		out.Files = append(out.Files, agentemail.SendFile{Number: k.number, Name: k.what.Name, Type: k.what.Type, Size: k.size})
 	}
 	if err := box.insertSend(ctx, &out, m.Asked, digestOf[:], digestKey, digests, m.Asked.Answers == uuid.Nil); err != nil {
 		return none, false, err
@@ -323,7 +353,7 @@ func (m mailbox) insertSend(ctx context.Context, send *agentemail.Send, asked ag
 		Key: id(send.Key), ID: id(send.ID), OrgGrn: m.org.String(), BotGrn: m.bot.String(), ThreadID: id(send.Thread),
 		AddressID: id(send.AddressID), State: string(send.State), Why: why, Automatic: send.Automatic,
 		AnswersEmail:  pgtype.UUID{Bytes: asked.Answers, Valid: asked.Answers != uuid.Nil},
-		RequestDigest: requestDigest, Size: int64(len(plain)), Attachments: int32(len(asked.Attachments)),
+		RequestDigest: requestDigest, Size: int64(len(plain)), Attachments: int32(len(send.Files)),
 		CreatedAt: at(send.CreatedAt), ContentSealed: sealed, KeyVersion: version,
 	}); err != nil {
 		return err
@@ -418,7 +448,13 @@ func (m mailbox) send(ctx context.Context, row db.EmailSend, all []agentemail.Ad
 	if i := slices.IndexFunc(all, func(a agentemail.Address) bool { return a.ID == out.AddressID }); i >= 0 {
 		out.From = all[i].Address
 	}
-	err := m.open(ctx, out.Key, agentemail.ColumnSend, row.KeyVersion, row.ContentSealed, &out.Content)
+	if err := m.open(ctx, out.Key, agentemail.ColumnSend, row.KeyVersion, row.ContentSealed, &out.Content); err != nil {
+		return out, err
+	}
+	copies, err := m.copies(ctx, out.Key)
+	for _, c := range copies {
+		out.Files = append(out.Files, agentemail.SendFile{Number: c.number, Name: c.what.Name, Type: c.what.Type, Size: c.size})
+	}
 	return out, err
 }
 

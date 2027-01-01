@@ -23,6 +23,11 @@ type fakeSends struct {
 	making   agentemail.Making
 	settled  []agentemail.SendState
 	advanced int
+	filesErr error
+}
+
+func (f *fakeSends) Files(context.Context, grn.GRN, uuid.UUID) ([]agentemail.OutFile, error) {
+	return nil, f.filesErr
 }
 
 func (f *fakeSends) Ask(ctx context.Context, _, _ grn.GRN, m agentemail.Making) (agentemail.Send, bool, error) {
@@ -127,4 +132,14 @@ func TestOutbound_SweepHandsOverWhatGoesAndOneFailureKeepsNoOtherWaiting(t *test
 	assert.Equal(t, 3, sends.advanced)
 	assert.Equal(t, 1, outbox.calls)
 	assert.Equal(t, []agentemail.SendState{agentemail.SendSent}, sends.settled)
+}
+
+// An email never goes without what it was asked to go with.
+func TestOutboundHandOver_SendsNothingWhereTheCopiesCannotBeRead(t *testing.T) {
+	sends, outbox := &fakeSends{filesErr: errors.New("the store is away")}, &fakeOutbox{}
+	got, err := outbound(sends, outbox).HandOver(context.Background(), grn.GRN{},
+		agentemail.Send{Files: []agentemail.SendFile{{Name: "a"}}})
+	require.NoError(t, err)
+	assert.Equal(t, agentemail.SendFailed, got.State)
+	assert.Zero(t, outbox.calls)
 }

@@ -41,8 +41,16 @@ type SendContent struct {
 	References []string `json:"references,omitempty"`
 }
 
+// SendFile is what is shown of a copy a send goes with.
+type SendFile struct {
+	Number     int
+	Name, Type string
+	Size       int64
+}
+
 // Send is one send as it stands.
 type Send struct {
+	Files []SendFile
 	// Key is garam's own: the Message-ID's left part and the service's
 	// tag. ID is the caller's.
 	Key, ID  uuid.UUID
@@ -63,6 +71,9 @@ type Send struct {
 
 // Making is a send that is asked for.
 type Making struct {
+	// Files are the copies of what Asked.Attachments names, as read for
+	// who may read them.
+	Files  []OutFile
 	Asked  Asked
 	Asking Asking
 	// Automatic says that no person's chat began the run.
@@ -113,6 +124,11 @@ type DueSend struct {
 
 // Sends keeps what bots send.
 type Sends interface {
+	// Files reads the copies a send goes with.
+	Files(ctx context.Context, org grn.GRN, key uuid.UUID) ([]OutFile, error)
+	// File reads one of the copies of the bot's send, or answers
+	// ErrSendNotFound.
+	File(ctx context.Context, org, bot grn.GRN, send uuid.UUID, number int) (OutFile, error)
 	// Ask reads the facts of a send, asks DecideSend, and writes what it
 	// answers, in one transaction under the locks of the organization
 	// and of the deployment. created is false where the same request was

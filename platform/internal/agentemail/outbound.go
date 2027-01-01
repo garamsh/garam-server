@@ -28,11 +28,13 @@ type Outbound struct {
 	// be nil where no events are taken.
 	Standing Standing
 	Returned func(kind ReturnKind, taken bool)
+	// Clear deletes from the store what no email holds; it may be nil.
+	Clear func(ctx context.Context) error
 }
 
 // Ask records the send and, where it goes at once, hands it over.
 func (o *Outbound) Ask(ctx context.Context, org, bot grn.GRN, m Making) (Send, error) {
-	if err := checkAsked(m.Asked); err != nil {
+	if err := checkAsked(m.Asked, m.Files); err != nil {
 		return Send{}, err
 	}
 	m.Automatic = !m.Asking.PersonBegan
@@ -48,10 +50,20 @@ func (o *Outbound) Ask(ctx context.Context, org, bot grn.GRN, m Making) (Send, e
 // ctx is canceled: a handing over that has begun is not left unrecorded.
 func (o *Outbound) HandOver(ctx context.Context, org grn.GRN, send Send) (Send, error) {
 	ctx = context.WithoutCancel(ctx)
-	serviceID, err := o.Outbox.Send(ctx, FromRow{Address: send.From, Name: send.Content.FromName}, Outgoing{
-		ID: send.Key, To: send.Content.To, Subject: send.Content.Subject, Text: send.Content.Text,
-		InReplyTo: send.Content.InReplyTo, References: send.Content.References, Automatic: send.Automatic,
-	})
+	var files []OutFile
+	var err error
+	if len(send.Files) > 0 {
+		files, err = o.Sends.Files(ctx, org, send.Key)
+	}
+	var serviceID string
+	// An email never goes without what it was asked to go with.
+	if err == nil {
+		serviceID, err = o.Outbox.Send(ctx, FromRow{Address: send.From, Name: send.Content.FromName}, Outgoing{
+			Attachments: files,
+			ID:          send.Key, To: send.Content.To, Subject: send.Content.Subject, Text: send.Content.Text,
+			InReplyTo: send.Content.InReplyTo, References: send.Content.References, Automatic: send.Automatic,
+		})
+	}
 	switch {
 	case err == nil:
 		send.State = SendSent
@@ -74,7 +86,7 @@ func (o *Outbound) HandOver(ctx context.Context, org grn.GRN, send Send) (Send, 
 }
 
 // checkAsked refuses what no send can be.
-func checkAsked(a Asked) error {
+func checkAsked(a Asked, files []OutFile) error {
 	var to []string
 	for _, one := range a.To {
 		one = Normal(one)
@@ -89,7 +101,11 @@ func checkAsked(a Asked) error {
 	if len(to) == 0 {
 		return errorx.New(errorx.KindInvalidArgument, "an email is to an address")
 	}
-	if len(to) > MaxRecipients || len(a.Subject)+len(a.Text) > MaxSendBytes {
+	size := len(a.Subject) + len(a.Text)
+	for _, f := range files {
+		size += len(f.Content)
+	}
+	if len(to) > MaxRecipients || size > MaxSendBytes {
 		return ErrTooLarge
 	}
 	return nil
@@ -144,6 +160,9 @@ func (o *Outbound) sweep(ctx context.Context) error {
 			_, err = o.HandOver(ctx, one.Org, send)
 		}
 		failed = errors.Join(failed, err)
+	}
+	if o.Clear != nil {
+		failed = errors.Join(failed, o.Clear(ctx))
 	}
 	return failed
 }
