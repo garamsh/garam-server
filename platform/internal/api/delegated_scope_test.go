@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/garamsh/garam-server/platform/internal/automation"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -96,7 +98,8 @@ func (f *fixture) withEveryStore() {
 		WithConnections(connection.NewService(newMemConnections(), connection.Config{})).
 		WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}), botplugin.Config{})).
 		WithAccounts(&fakeAccounts{f: f}).WithSkills(&madeSkills{}).
-		WithBotRuns(&heldRuns{}).WithStaffGrants(struct{ staffaccess.Grants }{})
+		WithBotRuns(&heldRuns{}).WithStaffGrants(struct{ staffaccess.Grants }{}).
+		WithAutomations(struct{ automation.Store }{})
 }
 
 // refusedForScope says whether body is the refusal of a token whose

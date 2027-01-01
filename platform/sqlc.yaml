@@ -389,3 +389,13 @@ sql:
         out: internal/orgservice/postgres/db
         sql_package: pgx/v5
         omit_unused_structs: true
+
+  - engine: postgresql
+    schema: migrations
+    queries: internal/automation/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/automation/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
