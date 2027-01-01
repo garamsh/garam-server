@@ -57,6 +57,9 @@ var declaredOfOrg = slices.Concat([]string{
 var beforePages = []string{
 	`DELETE FROM cowork_errand_events WHERE org_grn = ANY($1::text[])`,
 	`DELETE FROM cowork_errands WHERE org_grn = ANY($1::text[])`,
+	// An errand of a task keeps what it read and was let have here too.
+	`DELETE FROM cowork_errand_reads WHERE org_grn = ANY($1::text[])`,
+	`DELETE FROM cowork_errand_pages WHERE org_grn = ANY($1::text[])`,
 	`DELETE FROM cowork_events WHERE org_grn = ANY($1::text[])`,
 	`DELETE FROM cowork_draft_keys WHERE org_grn = ANY($1::text[])`,
 	`DELETE FROM cowork_bot_writes WHERE org_grn = ANY($1::text[])`,
