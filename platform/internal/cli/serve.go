@@ -630,7 +630,6 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := countStartsRefusedFull(obs.registry, srv); err != nil {
 		return err
 	}
-	// Who may read a page, as the move of tasks asks it.
 	// A role a bot was given with its seat, that the request that gave it
 	// did not tell the policy service of (ADR-0393).
 	go srv.TellSeatRoles(orgchange.ByGaram(ctx), seatRolesToldEvery)

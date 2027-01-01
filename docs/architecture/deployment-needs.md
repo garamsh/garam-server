@@ -520,6 +520,19 @@ The deletion of an account or an organization asks each service, and
    deletes it again. The down migration lets such a deletion lapse after
    ten minutes, and a rollback of the program alone does not.
 
+### The release that removes the move of tasks
+
+No task of before is moved, and a migration marks every organization
+moved (ADR-0499).
+
+1. **After the release of ADR-0494, with no `api` older than that one
+   left running.** An older `api` makes an organization without the
+   mark, which nothing marks after this release, and its tasks answer
+   nothing.
+2. **`api.moveTasks` and `GARAM_TASKS_MOVE` are gone** from the chart
+   and the program; drop them from the values.
+3. **There is no way back to a release that kept the tasks of before.**
+
 ### Restoring a backup
 
 A backup says of each account and organization what stood when it was

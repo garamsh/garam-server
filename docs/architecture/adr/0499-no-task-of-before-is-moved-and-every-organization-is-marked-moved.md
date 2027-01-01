@@ -47,6 +47,14 @@ no way to have them there again. A deployment does not go back to a
 release that kept them. The old rows stay, unread, until the change of
 decision 4.
 
+This release is deployed after the one of ADR-0494, with no `api` older
+than that one left running: an older one makes an organization without
+the mark, which nothing marks later, and its tasks answer nothing.
+
+An organization ADR-0494 left unmoved for its rules is marked too. Its
+rules on documents hold for documents and say nothing of tasks, as in
+any new organization.
+
 ## Signs the decision was wrong
 
 Somebody needing a task of before that its page does not say.
