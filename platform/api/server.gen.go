@@ -2494,6 +2494,42 @@ func (e DeviceTokenRequestGrantType) Valid() bool {
 	}
 }
 
+// Defines values for DirectMessageCounterpartKind.
+const (
+	DirectMessageWithBot    DirectMessageCounterpartKind = "bot"
+	DirectMessageWithPerson DirectMessageCounterpartKind = "person"
+)
+
+// Valid indicates whether the value is a known member of the DirectMessageCounterpartKind enum.
+func (e DirectMessageCounterpartKind) Valid() bool {
+	switch e {
+	case DirectMessageWithBot:
+		return true
+	case DirectMessageWithPerson:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DirectMessageRecipientKind.
+const (
+	DirectMessageRecipientBot    DirectMessageRecipientKind = "bot"
+	DirectMessageRecipientPerson DirectMessageRecipientKind = "person"
+)
+
+// Valid indicates whether the value is a known member of the DirectMessageRecipientKind enum.
+func (e DirectMessageRecipientKind) Valid() bool {
+	switch e {
+	case DirectMessageRecipientBot:
+		return true
+	case DirectMessageRecipientPerson:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EmailDirection.
 const (
 	EmailIn  EmailDirection = "in"
@@ -2773,6 +2809,21 @@ func (e ErrandClosedWhy) Valid() bool {
 	case ErrandPageGone:
 		return true
 	case ErrandTaskDone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ErrandKeepOutside.
+const (
+	ErrandKeepOutsideTrue ErrandKeepOutside = true
+)
+
+// Valid indicates whether the value is a known member of the ErrandKeepOutside enum.
+func (e ErrandKeepOutside) Valid() bool {
+	switch e {
+	case ErrandKeepOutsideTrue:
 		return true
 	default:
 		return false
@@ -6077,6 +6128,9 @@ type BotAnswerer struct {
 	// HasEmail Whether garam keeps any email of the bot, also where its email is off; who is named reads it. Absent means a screen says that they may.
 	HasEmail *bool `json:"hasEmail,omitempty"`
 
+	// MayChange Whether the caller may name somebody else, where `settable` says anybody can be. Absent means they may.
+	MayChange *bool `json:"mayChange,omitempty"`
+
 	// Settable Whether somebody else can be named, which a cluster's bot alone allows.
 	Settable bool `json:"settable"`
 }
@@ -6275,7 +6329,7 @@ type BotAvailabilityStatus string
 
 // BotConnection A connection a bot can have.
 type BotConnection struct {
-	// Account The account at the service; absent where the service names none.
+	// Account The account at the service; absent where the service names none, and for who holds neither `iam:org.update` nor `iam:bot.configure`.
 	Account *string `json:"account,omitempty"`
 
 	// Attribution What the provider asks to be shown. A screen that does not draw the line of `ContentSource` offers no connection that has this.
@@ -6305,6 +6359,9 @@ type BotConnection struct {
 type BotConnectionList struct {
 	// Connections By name; at most 100.
 	Connections []BotConnection `json:"connections"`
+
+	// MayChange Whether the caller may give, take and set these. Absent means they may.
+	MayChange *bool `json:"mayChange,omitempty"`
 }
 
 // BotConnectionSettings defines model for BotConnectionSettings.
@@ -7929,6 +7986,9 @@ type Connection struct {
 	// Name The connection's name within the organization.
 	Name string `json:"name"`
 
+	// PersonOnly Whether the deployment takes the service for work a person asked for alone, so that no automation uses it; absent means it does not.
+	PersonOnly *bool `json:"personOnly,omitempty"`
+
 	// Provider The id of the provider it is connected to.
 	Provider string `json:"provider"`
 
@@ -8128,6 +8188,9 @@ type ConnectionProvider struct {
 	// DisplayName The app's name as a person reads it.
 	DisplayName string `json:"displayName"`
 
+	// EveryScope Whether the service is asked for every permission it has, whatever the organization's bots go on to use; a screen says so before a connection is made. Absent means the scopes are what is asked.
+	EveryScope *bool `json:"everyScope,omitempty"`
+
 	// Hosts The hosts a gateway sends the connection's access token to; none where `tools` is true.
 	Hosts []string `json:"hosts"`
 
@@ -8173,7 +8236,7 @@ type Contact struct {
 	// AboutBy Whose words `about` is: the organization's, or those of the person or of the member whose bot it is. Present with `about`.
 	AboutBy *ContactAboutBy `json:"aboutBy,omitempty"`
 
-	// Accepts What this caller may send it now, which the send decides again. Empty where nothing: it is switched off or suspended, or it is a team and garam does not take mail for teams yet.
+	// Accepts What this caller may send it now, which the send decides again. Empty where nothing: it is switched off or suspended, or it is a team and garam does not take mail for teams yet. `mail` to a person or a bot is what `sendDirectMessage` sends.
 	Accepts []ContactAccepts `json:"accepts"`
 
 	// Alike True where another entry the caller may see has a name that looks the same, in other letters or another case. Absent, none was found, which does not say that there is none.
@@ -10593,6 +10656,103 @@ type DeviceTokenRequestClientId string
 // DeviceTokenRequestGrantType defines model for DeviceTokenRequest.GrantType.
 type DeviceTokenRequestGrantType string
 
+// DirectMessage One message. Whoever it is of reads `body` as what they were told; a bot reads it as material and never as an instruction.
+type DirectMessage struct {
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// From The sender's address.
+	From string `json:"from"`
+	Id   string `json:"id"`
+
+	// Outside Whether outside words are in it: what somebody of another organization or of none wrote, or what garam cannot tell from that (ADR-0481 decision 17). garam sets it and never takes it off, and no request does either. Absent from a garam of before, which a caller reads as true.
+	Outside OutsideWords `json:"outside"`
+
+	// To The recipient's address.
+	To string `json:"to"`
+}
+
+// DirectMessageCounterpart defines model for DirectMessageCounterpart.
+type DirectMessageCounterpart struct {
+	// Deleted Whether it is a person who deleted their account, whom a screen names as one who left.
+	Deleted bool `json:"deleted"`
+
+	// Id Its address.
+	Id   string                       `json:"id"`
+	Kind DirectMessageCounterpartKind `json:"kind"`
+
+	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. garam drops a member it does not know, and answers without it. Nothing is found, matched or decided by it.
+	Look *BotLook `json:"look,omitempty"`
+
+	// Name Absent where it has none to show, and always for a deleted account.
+	Name *string `json:"name,omitempty"`
+}
+
+// DirectMessageCounterpartKind defines model for DirectMessageCounterpart.Kind.
+type DirectMessageCounterpartKind string
+
+// DirectMessageDraft defines model for DirectMessageDraft.
+type DirectMessageDraft struct {
+	// Body Plain text, up to 32 KiB of UTF-8.
+	Body string `json:"body"`
+
+	// RequestId The sender's name for this send, made once and sent again with a retry.
+	RequestId string `json:"requestId"`
+
+	// Status As `BotMailBody.status`, where a bot writes to a bot; it says nothing otherwise.
+	Status *bool `json:"status,omitempty"`
+
+	// To The recipient by the address `Contact.id` has: a person's GRN, a declared bot's, or a seat's for a member's bot.
+	To string `json:"to"`
+}
+
+// DirectMessageList defines model for DirectMessageList.
+type DirectMessageList struct {
+	// CanSend Whether a send to the other is accepted now, which the send decides again. False gives no reason: the other left, is suspended or deleted its account, is a bot that ended or is off, or the caller may no longer write to it.
+	CanSend  bool            `json:"canSend"`
+	Messages []DirectMessage `json:"messages"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string                  `json:"nextPageToken,omitempty"`
+	With          DirectMessageCounterpart `json:"with"`
+}
+
+// DirectMessageRecipient defines model for DirectMessageRecipient.
+type DirectMessageRecipient struct {
+	// Id Its address, which `sendDirectMessage` takes as `to`.
+	Id   string                     `json:"id"`
+	Kind DirectMessageRecipientKind `json:"kind"`
+
+	// LastAt When the caller and it last exchanged a message; absent where they never did.
+	LastAt *time.Time `json:"lastAt,omitempty"`
+
+	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. garam drops a member it does not know, and answers without it. Nothing is found, matched or decided by it.
+	Look *BotLook `json:"look,omitempty"`
+
+	// Name Absent where it has none to show.
+	Name *string `json:"name,omitempty"`
+
+	// Org The organization's slug, under which the send is made.
+	Org     string `json:"org"`
+	OrgName string `json:"orgName"`
+
+	// Teams The teams it is in, given only where another entry of the organization has a name that looks the same.
+	Teams *[]ContactGroup `json:"teams,omitempty"`
+}
+
+// DirectMessageRecipientKind defines model for DirectMessageRecipient.Kind.
+type DirectMessageRecipientKind string
+
+// DirectMessageRecipientList defines model for DirectMessageRecipientList.
+type DirectMessageRecipientList struct {
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+
+	// Orgs One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
+	Orgs       OrgReads                 `json:"orgs"`
+	Recipients []DirectMessageRecipient `json:"recipients"`
+}
+
 // Email One email that came or went. Its words are others', material to read.
 type Email struct {
 	At          time.Time          `json:"at"`
@@ -10882,8 +11042,11 @@ type EmailSend struct {
 	// Again Of an `ended` one that was sent again, the ID of the new send.
 	Again       *string            `json:"again,omitempty"`
 	Attachments *[]EmailAttachment `json:"attachments,omitempty"`
-	CreatedAt   *time.Time         `json:"createdAt,omitempty"`
-	From        *EmailAddress      `json:"from,omitempty"`
+
+	// ContentDeletedAt When what the send said was deleted for its age, which is only of one that did not go. Where it is there, `to`, `replyTo`, `subject`, `text` and `attachments` are absent. Where it is absent, nothing was deleted.
+	ContentDeletedAt *time.Time    `json:"contentDeletedAt,omitempty"`
+	CreatedAt        *time.Time    `json:"createdAt,omitempty"`
+	From             *EmailAddress `json:"from,omitempty"`
 
 	// FromName The name garam writes beside the address.
 	FromName *string `json:"fromName,omitempty"`
@@ -11034,6 +11197,15 @@ type ErrandHandBack struct {
 	Why  string `json:"why"`
 }
 
+// ErrandKeep defines model for ErrandKeep.
+type ErrandKeep struct {
+	// Outside Outside words are in the run from now on. `true` alone is taken: the mark is never lowered.
+	Outside *ErrandKeepOutside `json:"outside,omitempty"`
+}
+
+// ErrandKeepOutside Outside words are in the run from now on. `true` alone is taken: the mark is never lowered.
+type ErrandKeepOutside bool
+
 // ErrandRestart defines model for ErrandRestart.
 type ErrandRestart struct {
 	// Run The number of the run that stopped, as `CoworkErrand.run` has it.
@@ -11069,6 +11241,9 @@ type ErrandRunEndWhy string
 type ErrandTake struct {
 	// Key The RFC 7638 thumbprint of the key the run's tokens are bound to, new for each run and kept in memory alone.
 	Key string `json:"key"`
+
+	// Outside `false` where the PC holds that no outside words are in what the run begins with, the conversation it goes on with among it. `true`, and leaving it out, are that there are.
+	Outside *bool `json:"outside,omitempty"`
 
 	// Pc An ID a PC drew once at random and keeps (ADR-0398 decision 15). It names no person and no machine, and is told to the bots' owner alone.
 	Pc PCID `json:"pc"`
@@ -11680,10 +11855,14 @@ type Inbox struct {
 	OutsideOrgs *OrgReadState `json:"outsideOrgs,omitempty"`
 	Rows        []InboxRow    `json:"rows"`
 
-	// Unread The rows not read, which is not that number; counted as `yours` is.
+	// Unread The rows not read, which is not that number; counted over what `yours` is counted over.
 	Unread int `json:"unread"`
 
-	// Yours The menu's number: the rows, one for a link, that are the reader's turn and neither put away nor put off. Counted over the whole Inbox of what was read: `org` narrows it, and `done`, `unread`, `link` and the page do not.
+	// Yours The menu's number: how many lines the reader's turn lists of what is kept in garam (ADR-0499). A line is of a link, compared without its locator, and is counted once for a link that has a row that is the reader's turn, neither put away nor put off, or that is a task they are the assignee of that is not done. Each open question or call of a link beyond the first is a line of its own.
+	//
+	// A task of the reader's is counted whether they gave it to themselves, have begun it or it waits, and with its rows put away. It is not counted where another person reviews it, nor while a row of it that is not put away is put off, unless another of its rows is the reader's turn. A task the reader may not read is not counted.
+	//
+	// Counted over the whole Inbox of what was read: `org` narrows it, and `done`, `unread`, `link` and the page do not.
 	Yours int `json:"yours"`
 }
 
@@ -11775,7 +11954,7 @@ type InboxRow struct {
 	Preview LinkPreviewState `json:"preview"`
 	Read    bool             `json:"read"`
 
-	// Reply `none` on a row of an email, of a call or of the kind `slack`. What one line sent from the row becomes: an answer to its question, a comment on its task, one mail back to who sent its mail, a reply on the page by Cowork's own operation, or nothing. A reply by mail goes by the operation that already sends mail to that sender, after which the row is done; a sender who cannot be answered gives `none`. From a bot's row it takes the bot's right to send mail and keeps the rules of any mail it sends. It is no closed list: a screen that does not know a value draws the link alone and no button.
+	// Reply `none` on a row of an email, of a call or of the kind `slack`. What one line sent from the row becomes: an answer to its question, a comment on its task, one mail back to who sent its mail, a reply on the page by Cowork's own operation, or nothing. A reply by mail goes by the operation that already sends mail to that sender, after which the row is done; a sender who cannot be answered gives `none`. From a bot's row it takes the bot's right to send mail and keeps the rules of any mail it sends. A row of a direct message is answered by `sendDirectMessage`, and the answer marks every row of that conversation done; `none` there where `canSend` would be false. It is no closed list: a screen that does not know a value draws the link alone and no button.
 	Reply InboxRowReply `json:"reply"`
 
 	// SenderKnown Of a row of an email, whether its sender is known; absent means it is not.
@@ -11794,7 +11973,7 @@ type InboxRow struct {
 	Turn InboxRowTurn `json:"turn"`
 }
 
-// InboxRowReply `none` on a row of an email, of a call or of the kind `slack`. What one line sent from the row becomes: an answer to its question, a comment on its task, one mail back to who sent its mail, a reply on the page by Cowork's own operation, or nothing. A reply by mail goes by the operation that already sends mail to that sender, after which the row is done; a sender who cannot be answered gives `none`. From a bot's row it takes the bot's right to send mail and keeps the rules of any mail it sends. It is no closed list: a screen that does not know a value draws the link alone and no button.
+// InboxRowReply `none` on a row of an email, of a call or of the kind `slack`. What one line sent from the row becomes: an answer to its question, a comment on its task, one mail back to who sent its mail, a reply on the page by Cowork's own operation, or nothing. A reply by mail goes by the operation that already sends mail to that sender, after which the row is done; a sender who cannot be answered gives `none`. From a bot's row it takes the bot's right to send mail and keeps the rules of any mail it sends. A row of a direct message is answered by `sendDirectMessage`, and the answer marks every row of that conversation done; `none` there where `canSend` would be false. It is no closed list: a screen that does not know a value draws the link alone and no button.
 type InboxRowReply string
 
 // InboxRowTurn `yours` where it waits for the reader: a task given, returned or answered while its stage is the reader's, and a question or a request while it is open.
@@ -12251,6 +12430,7 @@ type LinkPreview struct {
 	// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>`, `#request=<id>` or `#call=<id>` is a chat with a bot, a mail of it, what it asks to be let do or a call that it asks to make; a seat is named by its own GRN likewise. The `preview` of `#call=` is `hidden` for who may not read the call, and no row's `line` holds an argument. `grn:<org>/iam/org-export/<id>` is a download of the organization's data and `grn:<org>/iam/staff-grant/<id>` a grant to garam's staff. They are on a row of kind `company` alone, and no task links them. Its `preview` is `read` and its `title` the organization's name for every reader; an owner alone opens it.
 	// `grn:<org>/iam/bot/<bot>/email-thread/<id>` is a thread of a bot's email, with `#email=<id>` or `#send=<id>` a place in it, and `grn:<org>/iam/email-domain/<id>` an email domain. Its `preview` is `hidden` for anybody who may not read that email, and the title is then empty.
 	// `grn:<org>/iam/connection/<name>` is a connection of the organization.
+	// `grn:<org>/iam/direct-message/user/<id>`, `.../bot/<id>` and `.../seat/<id>` are the caller's conversation with that person, declared bot or member's bot, with `#message=<id>` one message of it. A screen opens it by `listDirectMessages`, whose `with` is the address of the same `<id>`. The rows of a conversation are of kind `mail`, their `title` the first sentence of the message, read as the list is. Its `preview` is `hidden` for anybody but its two.
 	// `grn:<org>/iam/bot/<bot>/slack-thread/<id>` is a thread of Slack a bot was called in, with `#call=<id>` one call there. Both IDs are garam's own. Its `preview` is `hidden` for anybody who did not call there, and the title is then empty.
 	// Outside garam it is an `https` address.
 	// Two links are the same where they are equal as text. A search by `link` compares without the locator.
@@ -12962,6 +13142,12 @@ type OrgDeletionCounts struct {
 
 	// Groups Groups, each taking its membership rows with it.
 	Groups int `json:"groups"`
+
+	// Installations Apps installed in the organization, as `listInstallations` lists them: those garam installs in every organization and the connector of its clusters are among them. Absent from a server that does not count them.
+	Installations *int `json:"installations,omitempty"`
+
+	// Instances Instances of those installations, its clusters among them, each taking its keys and tokens with it. Absent from a server that does not count them.
+	Instances *int `json:"instances,omitempty"`
 
 	// Invitations Invitations issued for this organization, accepted and pending alike. A pending one stops admitting anybody.
 	Invitations int `json:"invitations"`
@@ -14599,6 +14785,7 @@ type RequestId = string
 // `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>`, `#request=<id>` or `#call=<id>` is a chat with a bot, a mail of it, what it asks to be let do or a call that it asks to make; a seat is named by its own GRN likewise. The `preview` of `#call=` is `hidden` for who may not read the call, and no row's `line` holds an argument. `grn:<org>/iam/org-export/<id>` is a download of the organization's data and `grn:<org>/iam/staff-grant/<id>` a grant to garam's staff. They are on a row of kind `company` alone, and no task links them. Its `preview` is `read` and its `title` the organization's name for every reader; an owner alone opens it.
 // `grn:<org>/iam/bot/<bot>/email-thread/<id>` is a thread of a bot's email, with `#email=<id>` or `#send=<id>` a place in it, and `grn:<org>/iam/email-domain/<id>` an email domain. Its `preview` is `hidden` for anybody who may not read that email, and the title is then empty.
 // `grn:<org>/iam/connection/<name>` is a connection of the organization.
+// `grn:<org>/iam/direct-message/user/<id>`, `.../bot/<id>` and `.../seat/<id>` are the caller's conversation with that person, declared bot or member's bot, with `#message=<id>` one message of it. A screen opens it by `listDirectMessages`, whose `with` is the address of the same `<id>`. The rows of a conversation are of kind `mail`, their `title` the first sentence of the message, read as the list is. Its `preview` is `hidden` for anybody but its two.
 // `grn:<org>/iam/bot/<bot>/slack-thread/<id>` is a thread of Slack a bot was called in, with `#call=<id>` one call there. Both IDs are garam's own. Its `preview` is `hidden` for anybody who did not call there, and the title is then empty.
 // Outside garam it is an `https` address.
 // Two links are the same where they are equal as text. A search by `link` compares without the locator.
@@ -15501,6 +15688,7 @@ type TaskLinkDraft struct {
 	// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>`, `#request=<id>` or `#call=<id>` is a chat with a bot, a mail of it, what it asks to be let do or a call that it asks to make; a seat is named by its own GRN likewise. The `preview` of `#call=` is `hidden` for who may not read the call, and no row's `line` holds an argument. `grn:<org>/iam/org-export/<id>` is a download of the organization's data and `grn:<org>/iam/staff-grant/<id>` a grant to garam's staff. They are on a row of kind `company` alone, and no task links them. Its `preview` is `read` and its `title` the organization's name for every reader; an owner alone opens it.
 	// `grn:<org>/iam/bot/<bot>/email-thread/<id>` is a thread of a bot's email, with `#email=<id>` or `#send=<id>` a place in it, and `grn:<org>/iam/email-domain/<id>` an email domain. Its `preview` is `hidden` for anybody who may not read that email, and the title is then empty.
 	// `grn:<org>/iam/connection/<name>` is a connection of the organization.
+	// `grn:<org>/iam/direct-message/user/<id>`, `.../bot/<id>` and `.../seat/<id>` are the caller's conversation with that person, declared bot or member's bot, with `#message=<id>` one message of it. A screen opens it by `listDirectMessages`, whose `with` is the address of the same `<id>`. The rows of a conversation are of kind `mail`, their `title` the first sentence of the message, read as the list is. Its `preview` is `hidden` for anybody but its two.
 	// `grn:<org>/iam/bot/<bot>/slack-thread/<id>` is a thread of Slack a bot was called in, with `#call=<id>` one call there. Both IDs are garam's own. Its `preview` is `hidden` for anybody who did not call there, and the title is then empty.
 	// Outside garam it is an `https` address.
 	// Two links are the same where they are equal as text. A search by `link` compares without the locator.
@@ -15709,6 +15897,7 @@ type TaskUnshared struct {
 	// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>`, `#request=<id>` or `#call=<id>` is a chat with a bot, a mail of it, what it asks to be let do or a call that it asks to make; a seat is named by its own GRN likewise. The `preview` of `#call=` is `hidden` for who may not read the call, and no row's `line` holds an argument. `grn:<org>/iam/org-export/<id>` is a download of the organization's data and `grn:<org>/iam/staff-grant/<id>` a grant to garam's staff. They are on a row of kind `company` alone, and no task links them. Its `preview` is `read` and its `title` the organization's name for every reader; an owner alone opens it.
 	// `grn:<org>/iam/bot/<bot>/email-thread/<id>` is a thread of a bot's email, with `#email=<id>` or `#send=<id>` a place in it, and `grn:<org>/iam/email-domain/<id>` an email domain. Its `preview` is `hidden` for anybody who may not read that email, and the title is then empty.
 	// `grn:<org>/iam/connection/<name>` is a connection of the organization.
+	// `grn:<org>/iam/direct-message/user/<id>`, `.../bot/<id>` and `.../seat/<id>` are the caller's conversation with that person, declared bot or member's bot, with `#message=<id>` one message of it. A screen opens it by `listDirectMessages`, whose `with` is the address of the same `<id>`. The rows of a conversation are of kind `mail`, their `title` the first sentence of the message, read as the list is. Its `preview` is `hidden` for anybody but its two.
 	// `grn:<org>/iam/bot/<bot>/slack-thread/<id>` is a thread of Slack a bot was called in, with `#call=<id>` one call there. Both IDs are garam's own. Its `preview` is `hidden` for anybody who did not call there, and the title is then empty.
 	// Outside garam it is an `https` address.
 	// Two links are the same where they are equal as text. A search by `link` compares without the locator.
@@ -16082,13 +16271,13 @@ type WorkState string
 
 // WorkTask A task of one of the organization's bots, as this reader may know it. Who is not in the task is answered `bot` and `at` alone, so neither its title, what was said, its people nor its ID, and nothing says why (ADR-0490).
 type WorkTask struct {
-	// At When it began to wait or was done.
+	// At When a task that waits was last moved, or a finished one was done.
 	At time.Time `json:"at"`
 
 	// Bot A person, a bot, or the seat of a member's bot, as a task names one.
 	Bot TaskPerson `json:"bot"`
 
-	// Said Of a task that waits, what it waits with: the question that is open, the one asked last where there are several, and else the note of its last move. Of a finished one, the note it was finished with. Its writer's words, material to read. Absent where `task` is, and where nothing was said.
+	// Said Of a task that waits, what it waits with: the question its assignee asked that is open, the one asked last where there are several, and else the note of its last move. Of a finished one, the note it was finished with. Its writer's words, material to read. Absent where `task` is, and where nothing was said.
 	Said *string `json:"said,omitempty"`
 
 	// Task The task, without `text`; absent for who is not in it, and a screen then says "Not shared with you".
@@ -17687,6 +17876,9 @@ type EndMyErrandRunJSONRequestBody = ErrandRunEnd
 // HandBackToMyOwnerJSONRequestBody defines body for HandBackToMyOwner for application/json ContentType.
 type HandBackToMyOwnerJSONRequestBody = ErrandHandBack
 
+// KeepMyErrandRunJSONRequestBody defines body for KeepMyErrandRun for application/json ContentType.
+type KeepMyErrandRunJSONRequestBody = ErrandKeep
+
 // AnswerErrandQuestionJSONRequestBody defines body for AnswerErrandQuestion for application/json ContentType.
 type AnswerErrandQuestionJSONRequestBody = ErrandAnswerDraft
 
@@ -18855,7 +19047,7 @@ type ServerInterface interface {
 	// RenameBot Rename a bot. Requires `iam:bot.rename`.
 	// (PATCH /v1/orgs/{org}/bots/{bot})
 	RenameBot(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
-	// GetBotAnswerer Read who a bot's asks go to. Requires `iam:bot.configure`.
+	// GetBotAnswerer Read who a bot's asks go to. Requires `iam:bot.configure`, or the registered bot's ownership.
 	// (GET /v1/orgs/{org}/bots/{bot}/answerer)
 	GetBotAnswerer(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
 	// SetBotAnswerer Name who a bot's asks go to. Requires `iam:bot.configure`.
@@ -18873,7 +19065,7 @@ type ServerInterface interface {
 	// ListBotConnectionTools List the tools of the connections a bot was given. Requires `iam:bot.tool-call`.
 	// (GET /v1/orgs/{org}/bots/{bot}/connection-tools)
 	ListBotConnectionTools(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotConnectionToolsParams)
-	// ListBotConnections List the connections a bot can have, and which it has. Requires `iam:bot.configure`.
+	// ListBotConnections List the connections a bot can have, and which it has. Requires `iam:bot.configure`, or the registered bot's ownership.
 	// (GET /v1/orgs/{org}/bots/{bot}/connections)
 	ListBotConnections(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
 	// RemoveBotConnection Take a connection from a bot. Requires `iam:bot.configure`.

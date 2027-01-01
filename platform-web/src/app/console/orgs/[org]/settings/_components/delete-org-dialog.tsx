@@ -24,6 +24,8 @@ const KINDS = [
   "projects",
   "bots",
   "operators",
+  "installations",
+  "instances",
   "policies",
   "invitations",
 ] as const satisfies readonly (keyof Counts)[];
@@ -114,7 +116,7 @@ function DeletionPreview({ read }: { read: DeletionPreviewRead }) {
 function DeletionList({ preview }: { preview: OrgDeletionPreview }) {
   const t = useTranslator();
   const { counts, apps, clusters, ordersKept } = preview;
-  const held = KINDS.filter((kind) => counts[kind] > 0);
+  const held = KINDS.filter((kind) => (counts[kind] ?? 0) > 0);
   const told = clusters.filter((cluster) => cluster.reachable);
   const silent = clusters.filter((cluster) => !cluster.reachable);
   const leaving = apps.filter((app) => app.botsLeft > 0);

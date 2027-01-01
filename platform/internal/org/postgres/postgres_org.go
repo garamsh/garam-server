@@ -273,6 +273,9 @@ func (s *Store) CountOrgContents(ctx context.Context, g grn.GRN) (org.Contents, 
 		Invitations: int(row.InvitationCount),
 		Documents:   int(row.DocumentCount),
 		Files:       int(row.FileCount),
+
+		Installations: int(row.InstallationCount),
+		Instances:     int(row.InstanceCount),
 	}, nil
 }
 
