@@ -45,12 +45,12 @@ export async function runBots(
   const { org, act, bots } = asked.data;
   const refused: { bot: string; message: string }[] = [];
   for (const bot of bots) {
+    const path =
+      act === "stop"
+        ? `/orgs/${orgPath(org)}/bots/${encodeURIComponent(bot)}/stop`
+        : `/orgs/${orgPath(org)}/bots/${encodeURIComponent(bot)}/start`;
     try {
-      await garamFetchAuthenticated(
-        `/orgs/${orgPath(org)}/bots/${encodeURIComponent(bot)}/${act}`,
-        z.unknown(),
-        { method: "POST" },
-      );
+      await garamFetchAuthenticated(path, z.unknown(), { method: "POST" });
       revalidatePath(`/console/orgs/${org}/agents/${bot}`);
     } catch (error) {
       refused.push({ bot, message: await refusedRun(act, error) });
