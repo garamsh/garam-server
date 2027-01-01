@@ -29,18 +29,22 @@ func (s *Store) StartMove(ctx context.Context, t pgx.Tx, org grn.GRN) error {
 	return pgxerr.Classify(q.StartTasksMove(ctx, org.String()), "start moving tasks", nil, nil)
 }
 
-// TasksMoving reports whether the tasks of org are being moved, which
-// holds until the transaction t ends where they are not.
-func (s *Store) TasksMoving(ctx context.Context, t pgx.Tx, org grn.GRN) (bool, error) {
+// TasksMoving reports whether the tasks of org are being moved, and
+// whether they have been, and holds the start of a move off until the
+// transaction t ends.
+func (s *Store) TasksMoving(ctx context.Context, t pgx.Tx, org grn.GRN) (moving, moved bool, err error) {
 	q := db.New(t)
 	if err := q.HoldTaskWrites(ctx, org.String()); err != nil {
-		return false, pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
+		return false, false, pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
 	}
-	moved, err := q.TasksMoved(ctx, org.String())
+	at, err := q.TasksMoved(ctx, org.String())
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return false, false, nil
 	}
-	return err == nil && moved != true, pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
+	if err != nil {
+		return false, false, pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
+	}
+	return at != true, at == true, nil
 }
 
 // ShutNotices holds off the notices of org until the transaction t ends.

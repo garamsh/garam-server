@@ -170,6 +170,16 @@ func written(ctx context.Context, q *queries, org grn.GRN, at pgtype.UUID, befor
 	if next.IsTemplate() {
 		return nil, nil
 	}
+	// Nor do those on any page once tasks are rows of their own. The
+	// values the server alone wrote stay as they were.
+	if q.tasksMoved {
+		var held document.Properties
+		if before != nil {
+			held = before.Properties
+		}
+		next.Properties = document.KeepServer(held, next.Properties)
+		return nil, nil
+	}
 	kept, w, err := document.Written(before, *next, status)
 	if err != nil {
 		return nil, err
@@ -200,7 +210,7 @@ func written(ctx context.Context, q *queries, org grn.GRN, at pgtype.UUID, befor
 // question and its move are kept, and the index follows. It is the
 // transaction's that wrote the page.
 func recordTask(ctx context.Context, q *queries, org grn.GRN, n document.Node, w *document.TaskWrite) error {
-	if w == nil {
+	if w == nil || q.tasksMoved {
 		return nil
 	}
 	if q.tasksMoving && (w.Move.Kind != "" || w.Was != w.Now) {

@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/task"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -302,4 +303,36 @@ func TestTaskMove_ANewOrganizationIsMovedFromTheStart(t *testing.T) {
 	status, _, body = h.do("ada", http.MethodPost, "/v1/orgs/later/cowork/tasks",
 		map[string]any{"title": "Count"})
 	assert.Equal(t, http.StatusGone, status, body)
+}
+
+// Once tasks are rows of their own, what is written on a page says
+// nothing of a task (garam-server ADR-0467 decision 18).
+func TestTaskMove_APagesValuesMakeNoTaskAfterwards(t *testing.T) {
+	h := newServiceHTTP(t)
+	const pages = "/v1/orgs/acme/cowork/pages"
+	page := h.oldTask(map[string]any{"title": "Sweep"})
+	kept := func() (n int) {
+		t.Helper()
+		require.NoError(t, h.db.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM cowork_tasks)
+			+ (SELECT count(*) FROM cowork_task_people) + (SELECT count(*) FROM cowork_task_moves)
+			+ (SELECT count(*) FROM cowork_questions)`).Scan(&n))
+		return n
+	}
+	before := kept()
+	h.moveTasks(true)
+
+	values := map[string]any{"assignee": h.user("bob"), "status": "done"}
+	status, _, out := h.do("ada", http.MethodPost, pages, map[string]any{"title": "Mop", "properties": values})
+	require.Equal(t, http.StatusCreated, status, out)
+	// No rule of tasks fills in who asked.
+	status, _, out = h.do("ada", http.MethodPost, pages,
+		map[string]any{"title": "Dust", "properties": map[string]any{"assignee": values["assignee"]}})
+	require.Equal(t, http.StatusCreated, status, out)
+	assert.NotContains(t, out["properties"], string(cowork.PropertyRequestedBy))
+	was := h.seen("ada", pages+"/"+page)
+	status, _, out = h.do("ada", http.MethodPatch, pages+"/"+page+"/properties",
+		map[string]any{"version": was["version"], "properties": values})
+	require.Equal(t, http.StatusOK, status, out)
+
+	assert.Equal(t, before, kept(), "%v", out["properties"])
 }

@@ -15,13 +15,15 @@ import (
 )
 
 // TaskMoves is the base's, which says whether the tasks of org are being
-// moved to it. Until the transaction t ends the move does not begin.
+// moved to it, and whether they have been. Until the transaction t ends
+// no move begins.
 type TaskMoves interface {
-	TasksMoving(ctx context.Context, t pgx.Tx, org grn.GRN) (bool, error)
+	TasksMoving(ctx context.Context, t pgx.Tx, org grn.GRN) (moving, moved bool, err error)
 }
 
 // WithTaskMoves has a write that would change a task refused with
-// [task.ErrMoving] while m says tasks are moved (garam-server ADR-0467
+// [task.ErrMoving] while m says tasks are moved, and once they have been
+// has a page's values make no task of it (garam-server ADR-0467
 // decision 18), and answers s.
 func (s *Store) WithTaskMoves(m TaskMoves) *Store {
 	s.taskMoves = m
@@ -33,7 +35,7 @@ func (q *queries) holdTaskMove(ctx context.Context, org grn.GRN) error {
 		return nil
 	}
 	var err error
-	q.tasksMoving, err = q.taskMoves.TasksMoving(ctx, q.t, org)
+	q.tasksMoving, q.tasksMoved, err = q.taskMoves.TasksMoving(ctx, q.t, org)
 	return err
 }
 
