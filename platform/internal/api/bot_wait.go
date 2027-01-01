@@ -34,7 +34,8 @@ type waitsAsked struct {
 	run      string
 }
 
-// waitsBy admits the bot itself, at a run of it.
+// waitsBy admits the bot itself, at a run of it. That it is a cluster's
+// is the store's to read: no other has a wait.
 func (s *Server) waitsBy(r *http.Request, orgSlug apigen.Org, botSlug apigen.BotSlug) (waitsAsked, error) {
 	if s.waits == nil {
 		return waitsAsked{}, errNoWaits
@@ -55,9 +56,6 @@ func (s *Server) waitsBy(r *http.Request, orgSlug apigen.Org, botSlug apigen.Bot
 	}
 	if out.bot != u.GRN {
 		return waitsAsked{}, botwait.ErrNotFound
-	}
-	if _, err := s.clusterBotOf(r, orgSlug, botSlug); err != nil {
-		return waitsAsked{}, err
 	}
 	at := forRun(r)
 	if at == nil {

@@ -726,6 +726,19 @@ them.
   run there was of that chat, and counts toward the limits of an hour.
   `getBotRunState` says of it what the automation allows as it stands
   then, and nothing where it was deleted.
+- **A bot may wait for a time** (ADR-0475 decision 14):
+  `platform/internal/botwait`, served by
+  `platform/internal/api/bot_wait.go` to the bot alone, at a run of it.
+  A run reaches the waits of its own conversation: a chat's are those
+  made in the chat with that person, and a task's those of that task. One
+  is for a minute to 30 days ahead, and a bot has 30 at once. A run at
+  the end of its chain makes none. Nothing looks for those that are due:
+  the bot's poll begins them, and hands each out as a turn of the kind
+  `wait`. Its run goes on with the conversation and the task of the one
+  that made it, for the same people, one deeper, and begins with the
+  mark of every run of that conversation. The policy service is asked of
+  each of them as of given work. Where one may not any more, it ends
+  with no word of it in a chat.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose

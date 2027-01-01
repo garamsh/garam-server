@@ -347,9 +347,12 @@ func TestBotWait_ItIsHeldOrEndedAsWhatStartsByItselfIs(t *testing.T) {
 		assert.Zero(t, w.count(`SELECT count(*) FROM bot_waits`))
 	})
 	t.Run("its bot is gone", func(t *testing.T) {
-		w, _ := due(t, "waitgone")
+		w, asked := due(t, "waitgone")
 		execSQL(t, w.pool, `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE id = $1`, w.bot.Identifier)
 		assert.Zero(t, w.count(`SELECT count(*) FROM bot_waits`))
+		execSQL(t, w.pool, `UPDATE bot_runs SET ended_at = NULL, ended = NULL, stop_at = NULL WHERE id = $1`, asked.Run)
+		_, err := w.make(asked.Run, "")
+		assert.ErrorIs(t, err, botwait.ErrNotFound)
 	})
 }
 
@@ -407,6 +410,7 @@ func TestBotWait_TheBotAloneReachesThemAtItsRun(t *testing.T) {
 	given := w.run("automation", w.bot)
 	w.asked(given, w.owner)
 	w.turnOf(given)
+	execSQL(t, w.pool, `UPDATE bot_runs SET instance_grn = $2 WHERE id = $1`, given, w.instance.String())
 	execSQL(t, w.pool, `UPDATE org_messages m SET sender_grn = (SELECT o.sender_grn FROM org_messages o
 			JOIN bot_chat_turns t ON t.message_id = o.id JOIN bot_runs r ON r.turn_id = t.id WHERE r.id = $2)
 		FROM bot_chat_turns t JOIN bot_runs r ON r.turn_id = t.id WHERE m.id = t.message_id AND r.id = $1`, given, w.turnRun)

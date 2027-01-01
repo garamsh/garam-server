@@ -38,15 +38,19 @@ func (activeWork) Waiting(context.Context, grn.GRN, grn.GRN) ([]botrun.Candidate
 	return nil, nil
 }
 
-// oneAutomation is a turn of one that waits.
-type oneAutomation struct{ turn chat.Turn }
+// oneAutomation is a turn of an automation and one of a wait, where it
+// has any.
+type oneAutomation struct{ turn, wait chat.Turn }
 
 func (a oneAutomation) ClaimAutomation(context.Context, grn.GRN, string, time.Duration, botrun.Limits) (chat.Turn, error) {
 	return a.turn, nil
 }
 
-func (oneAutomation) ClaimWait(context.Context, grn.GRN, string, time.Duration, botrun.Limits) (chat.Turn, []string, error) {
-	return chat.Turn{}, nil, chat.ErrNoTurn
+func (a oneAutomation) ClaimWait(context.Context, grn.GRN, string, time.Duration, botrun.Limits) (chat.Turn, []string, error) {
+	if a.wait.ID == "" {
+		return chat.Turn{}, nil, chat.ErrNoTurn
+	}
+	return a.wait, []string{"grn:acme/iam/user/ada"}, nil
 }
 
 func TestPollBotChat_AnAutomationsTurnGoesToAProcessThatTakesIt(t *testing.T) {
@@ -59,7 +63,7 @@ func TestPollBotChat_AnAutomationsTurnGoesToAProcessThatTakesIt(t *testing.T) {
 		SentAt: time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC),
 	}
 	served := serveChat(t, g, allowing([2]grn.GRN{ada, g}), func(s *machineapi.Server) {
-		s.WithGivenWork(givenwork.New(placedTurns{}, activeWork{}, botrun.Limits{}).WithAutomations(oneAutomation{turn}, nil))
+		s.WithGivenWork(givenwork.New(placedTurns{}, activeWork{}, botrun.Limits{}).WithAutomations(oneAutomation{turn: turn}, nil))
 	})
 	served.turns.ready = []chat.Turn{{ID: "typed", Cursor: "cursor-0", Attempt: 1, Sender: ada.String(), Body: "ping"}}
 	status, body := served.call(t, chatOf(g, ""), "?takes=given", "")
@@ -77,5 +81,30 @@ func TestPollBotChat_AnAutomationsTurnGoesToAProcessThatTakesIt(t *testing.T) {
 	assert.Equal(t, machinegen.BotChatTurn{
 		Id: "turn-1", Kind: &kind, Outside: &outside, Run: &run,
 		Conversation: &from, Sender: &from, Message: &message, Body: "Read the news", SentAt: turn.SentAt,
+	}, delivery.Turn)
+}
+
+func TestPollBotChat_AWaitsTurnGoesToAProcessThatTakesIt(t *testing.T) {
+	g := bot.BotGRN("acme", "decl-a")
+	ada := grn.New("acme", "user", "ada")
+	run := uuid.New()
+	// One made in given work is of no chat.
+	turn := chat.Turn{
+		ID: "turn-1", Cursor: "cursor-1", Attempt: 1, Kind: chat.KindWait, Run: run.String(),
+		Context: "task-1", Continued: true, Body: "[garam] The time has come.", SentAt: time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC),
+	}
+	served := serveChat(t, g, allowing([2]grn.GRN{ada, g}), func(s *machineapi.Server) {
+		s.WithGivenWork(givenwork.New(placedTurns{}, activeWork{}, botrun.Limits{}).WithAutomations(oneAutomation{wait: turn}, nil))
+	})
+	status, body := served.call(t, chatOf(g, ""), "?takes=given", "")
+	require.Equal(t, http.StatusNoContent, status, string(body))
+	status, body = served.call(t, chatOf(g, ""), "?takes=given&takes=wait", "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	var delivery machinegen.BotChatDelivery
+	require.NoError(t, json.Unmarshal(body, &delivery))
+	kind, outside, conversation, continued := machinegen.BotChatTurnWait, false, "task-1", true
+	assert.Equal(t, machinegen.BotChatTurn{
+		Id: "turn-1", Kind: &kind, Outside: &outside, Run: &run, ContextId: &conversation, Continued: &continued,
+		Body: "[garam] The time has come.", SentAt: turn.SentAt,
 	}, delivery.Turn)
 }
