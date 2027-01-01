@@ -123,6 +123,8 @@ type Place struct {
 type Standing struct {
 	ID   string
 	Kind Kind
+	// Task is the one the run is on, empty for none.
+	Task string
 	// Outside is whether words from outside the organization are in it.
 	Outside bool
 	// ByPerson is that the desktop said its owner themselves sent the

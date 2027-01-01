@@ -110,7 +110,8 @@ type standingRuns struct {
 func (r *standingRuns) Asked(context.Context, string, grn.GRN, grn.GRN) ([]botrun.Asker, error) {
 	var asked []botrun.Asker
 	for _, who := range r.askers {
-		asked = append(asked, botrun.Asker{Who: who, Subject: who})
+		// The bot of the tests is member-sub's.
+		asked = append(asked, botrun.Asker{Who: who, Subject: who, Owns: who == userGRNOf("member-sub").String()})
 	}
 	return asked, nil
 }

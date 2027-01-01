@@ -376,7 +376,8 @@ SELECT count(*) FROM (
         AND CASE WHEN $3::boolean THEN p.reader AND NOT p.party ELSE p.party END
         AND ($4::timestamptz IS NULL OR t.done_at >= $4::timestamptz)
         AND ($5::timestamptz IS NULL OR t.done_at < $5::timestamptz)
-    LIMIT $6
+        AND (NOT $6::boolean OR t.id = ANY($7::uuid[]))
+    LIMIT $8
 ) AS done
 `
 
@@ -386,6 +387,8 @@ type CountDoneParams struct {
 	Reader bool
 	FromAt pgtype.Timestamptz
 	ToAt   pgtype.Timestamptz
+	Held   bool
+	Among  []pgtype.UUID
 	Most   int32
 }
 
@@ -396,6 +399,8 @@ func (q *Queries) CountDone(ctx context.Context, arg CountDoneParams) (int64, er
 		arg.Reader,
 		arg.FromAt,
 		arg.ToAt,
+		arg.Held,
+		arg.Among,
 		arg.Most,
 	)
 	var count int64
@@ -407,16 +412,27 @@ const countInboxUnread = `-- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
 WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND kind <> 'mail' AND read_at IS NULL AND done_at IS NULL
     AND ($3::boolean OR kind <> 'company') AND (later IS NULL OR later <= now())
+    AND (NOT $4::boolean OR task_id = ANY($5::uuid[]) OR task_id IS NULL AND $6::boolean)
 `
 
 type CountInboxUnreadParams struct {
 	Who     string
 	OrgGrn  string
 	Company bool
+	Held    bool
+	Among   []pgtype.UUID
+	Links   bool
 }
 
 func (q *Queries) CountInboxUnread(ctx context.Context, arg CountInboxUnreadParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countInboxUnread, arg.Who, arg.OrgGrn, arg.Company)
+	row := q.db.QueryRow(ctx, countInboxUnread,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Company,
+		arg.Held,
+		arg.Among,
+		arg.Links,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -895,12 +911,15 @@ WHERE t.org_grn = $1
         ELSE t.done_at >= $2::timestamptz END
     AND t.id IN (SELECT p.task_id FROM task_people p
         WHERE p.org_grn = $1 AND p.who_grn = ANY($3::text[]) AND p.party)
+    AND (NOT $4::boolean OR t.id = ANY($5::uuid[]))
 `
 
 type HeadsOfBotsParams struct {
 	OrgGrn    string
 	DoneSince pgtype.Timestamptz
 	Bots      []string
+	Held      bool
+	Among     []pgtype.UUID
 }
 
 type HeadsOfBotsRow struct {
@@ -914,7 +933,13 @@ type HeadsOfBotsRow struct {
 // The open tasks a bot of bots is a party of, or those done since a time.
 // Whether it is the assignee is in the head.
 func (q *Queries) HeadsOfBots(ctx context.Context, arg HeadsOfBotsParams) ([]HeadsOfBotsRow, error) {
-	rows, err := q.db.Query(ctx, headsOfBots, arg.OrgGrn, arg.DoneSince, arg.Bots)
+	rows, err := q.db.Query(ctx, headsOfBots,
+		arg.OrgGrn,
+		arg.DoneSince,
+		arg.Bots,
+		arg.Held,
+		arg.Among,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1705,8 +1730,9 @@ WHERE p.who_grn = $1 AND p.org_grn = $2 AND t.done_at IS NOT NULL
     AND ($5::timestamptz IS NULL OR t.done_at < $5::timestamptz)
     AND ($6::timestamptz IS NULL OR t.done_at < $6::timestamptz
         OR (t.done_at = $6::timestamptz AND t.id > $7::uuid))
+    AND (NOT $8::boolean OR t.id = ANY($9::uuid[]))
 ORDER BY t.done_at DESC, t.id
-LIMIT $8
+LIMIT $10
 `
 
 type ListDoneParams struct {
@@ -1717,6 +1743,8 @@ type ListDoneParams struct {
 	ToAt    pgtype.Timestamptz
 	AfterAt pgtype.Timestamptz
 	AfterID pgtype.UUID
+	Held    bool
+	Among   []pgtype.UUID
 	Most    int32
 }
 
@@ -1731,6 +1759,8 @@ func (q *Queries) ListDone(ctx context.Context, arg ListDoneParams) ([]pgtype.UU
 		arg.ToAt,
 		arg.AfterAt,
 		arg.AfterID,
+		arg.Held,
+		arg.Among,
 		arg.Most,
 	)
 	if err != nil {
@@ -2066,8 +2096,9 @@ WHERE owner_grn = $1 AND org_grn = $2::text AND task_id = $3
     AND (done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR read_at IS NULL)
     AND ($6::timestamptz IS NULL OR at < $6::timestamptz
         OR (at = $6::timestamptz AND id > $7::uuid))
+    AND (NOT $8::boolean OR task_id = ANY($9::uuid[]))
 ORDER BY at DESC, id
-LIMIT $8
+LIMIT $10
 `
 
 type ListInboxOfTaskParams struct {
@@ -2078,6 +2109,8 @@ type ListInboxOfTaskParams struct {
 	Unread  bool
 	AfterAt pgtype.Timestamptz
 	AfterID pgtype.UUID
+	Held    bool
+	Among   []pgtype.UUID
 	Most    int32
 }
 
@@ -2102,6 +2135,8 @@ func (q *Queries) ListInboxOfTask(ctx context.Context, arg ListInboxOfTaskParams
 		arg.Unread,
 		arg.AfterAt,
 		arg.AfterID,
+		arg.Held,
+		arg.Among,
 		arg.Most,
 	)
 	if err != nil {
@@ -2168,11 +2203,12 @@ SELECT task_id, max(at)::timestamptz AS last_at FROM inbox_rows
 WHERE owner_grn = $1 AND org_grn = $2::text AND task_id IS NOT NULL
     AND (done_at IS NOT NULL) = $3::boolean
     AND (NOT $4::boolean OR read_at IS NULL)
+    AND (NOT $5::boolean OR task_id = ANY($6::uuid[]))
 GROUP BY task_id
-HAVING $5::timestamptz IS NULL OR max(at) < $5::timestamptz
-    OR (max(at) = $5::timestamptz AND task_id > $6::uuid)
+HAVING $7::timestamptz IS NULL OR max(at) < $7::timestamptz
+    OR (max(at) = $7::timestamptz AND task_id > $8::uuid)
 ORDER BY max(at) DESC, task_id
-LIMIT $7
+LIMIT $9
 `
 
 type ListInboxTasksParams struct {
@@ -2180,6 +2216,8 @@ type ListInboxTasksParams struct {
 	OrgGrn  string
 	Done    bool
 	Unread  bool
+	Held    bool
+	Among   []pgtype.UUID
 	AfterAt pgtype.Timestamptz
 	AfterID pgtype.UUID
 	Most    int32
@@ -2198,6 +2236,8 @@ func (q *Queries) ListInboxTasks(ctx context.Context, arg ListInboxTasksParams) 
 		arg.OrgGrn,
 		arg.Done,
 		arg.Unread,
+		arg.Held,
+		arg.Among,
 		arg.AfterAt,
 		arg.AfterID,
 		arg.Most,
@@ -2225,12 +2265,15 @@ SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later 
 JOIN tasks t ON t.org_grn = i.org_grn AND t.id = i.task_id
 WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.of_type = 'move' AND i.done_at IS NULL
     AND (i.later IS NULL OR i.later <= now()) AND t.done_at IS NULL
+    AND (NOT $3::boolean OR t.id = ANY($4::uuid[]))
 ORDER BY i.task_id
 `
 
 type ListInboxWaitingParams struct {
 	Who    string
 	OrgGrn string
+	Held   bool
+	Among  []pgtype.UUID
 }
 
 type ListInboxWaitingRow struct {
@@ -2247,7 +2290,12 @@ type ListInboxWaitingRow struct {
 // The rows of moves that may wait for their reader: of an open task,
 // neither put away nor put off.
 func (q *Queries) ListInboxWaiting(ctx context.Context, arg ListInboxWaitingParams) ([]ListInboxWaitingRow, error) {
-	rows, err := q.db.Query(ctx, listInboxWaiting, arg.Who, arg.OrgGrn)
+	rows, err := q.db.Query(ctx, listInboxWaiting,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Held,
+		arg.Among,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -2284,8 +2332,9 @@ WHERE t.org_grn = $1
         WHERE p.org_grn = t.org_grn AND p.task_id = t.id AND (p.who_grn = $3 OR b.owner_grn = $3))
     AND ($4::timestamptz IS NULL OR t.moved_at < $4::timestamptz
         OR (t.moved_at = $4::timestamptz AND t.id > $5::uuid))
+    AND (NOT $6::boolean OR t.id = ANY($7::uuid[]))
 ORDER BY t.moved_at DESC, t.id
-LIMIT $6
+LIMIT $8
 `
 
 type ListLinkingParams struct {
@@ -2294,6 +2343,8 @@ type ListLinkingParams struct {
 	Who     string
 	AfterAt pgtype.Timestamptz
 	AfterID pgtype.UUID
+	Held    bool
+	Among   []pgtype.UUID
 	Most    int32
 }
 
@@ -2306,6 +2357,8 @@ func (q *Queries) ListLinking(ctx context.Context, arg ListLinkingParams) ([]pgt
 		arg.Who,
 		arg.AfterAt,
 		arg.AfterID,
+		arg.Held,
+		arg.Among,
 		arg.Most,
 	)
 	if err != nil {
@@ -2430,12 +2483,15 @@ SELECT t.id, t.moved_at, t.head, t.key_version FROM task_people p
 JOIN tasks t ON t.org_grn = p.org_grn AND t.id = p.task_id
 WHERE p.who_grn = $1 AND p.org_grn = $2 AND t.done_at IS NULL
     AND CASE WHEN $3::boolean THEN p.reader AND NOT p.party ELSE p.party END
+    AND (NOT $4::boolean OR t.id = ANY($5::uuid[]))
 `
 
 type ListOpenHeadsParams struct {
 	Who    string
 	OrgGrn string
 	Reader bool
+	Held   bool
+	Among  []pgtype.UUID
 }
 
 type ListOpenHeadsRow struct {
@@ -2448,7 +2504,13 @@ type ListOpenHeadsRow struct {
 // The open tasks that name who, or with reader those who was added to
 // read and is no party of.
 func (q *Queries) ListOpenHeads(ctx context.Context, arg ListOpenHeadsParams) ([]ListOpenHeadsRow, error) {
-	rows, err := q.db.Query(ctx, listOpenHeads, arg.Who, arg.OrgGrn, arg.Reader)
+	rows, err := q.db.Query(ctx, listOpenHeads,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Reader,
+		arg.Held,
+		arg.Among,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -3918,6 +3980,48 @@ func (q *Queries) TaskWriters(ctx context.Context, arg TaskWritersParams) ([]Tas
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tasksAllAreIn = `-- name: TasksAllAreIn :many
+WITH stands AS (
+    SELECT w.who AS who_grn, w.who FROM unnest($1::text[]) AS w (who)
+    UNION ALL
+    SELECT b.grn, b.owner_grn FROM registered_bots b
+    WHERE b.org_grn = $2 AND b.owner_grn = ANY($1::text[]) AND b.state = 'active'
+)
+SELECT p.task_id FROM stands s
+JOIN task_people p ON p.who_grn = s.who_grn AND p.org_grn = $2
+GROUP BY p.task_id
+HAVING count(DISTINCT s.who) = cardinality($1::text[])
+`
+
+type TasksAllAreInParams struct {
+	Whom   []string
+	OrgGrn string
+}
+
+// The tasks each of whom is in, by a row of their own or as the owner of
+// a bot that has one. whom names each once; there are none for nobody.
+// The rows to look for are read first, so that the tasks' people are
+// read by who they are.
+func (q *Queries) TasksAllAreIn(ctx context.Context, arg TasksAllAreInParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, tasksAllAreIn, arg.Whom, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var task_id pgtype.UUID
+		if err := rows.Scan(&task_id); err != nil {
+			return nil, err
+		}
+		items = append(items, task_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -17,6 +17,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
@@ -192,19 +194,93 @@ func TestRun_EveryOperationThatGivesRowsAnswersARun(t *testing.T) {
 	assert.ElementsMatch(t, named, asked)
 
 	for route, body := range rowsAsked {
-		said := strings.NewReplacer("PERSON", userGRNOf("member-sub").String(), "NEW", uuid.NewString(), "PAGE", cleanPage, "ORG", d.f.slug)
-		method, path, _ := strings.Cut(route, " ")
-		page := cleanPage
-		if strings.Contains(path, "/memory") {
-			page = cleanMemo
-		}
-		path = said.Replace(strings.NewReplacer("{bot}", d.slug, "{page}", page, "{node}", page, "{task}", uuid.NewString(),
-			"{upload}", "u1", "{comment}", "c1", "{question}", "q1", "{share}", "s1", "{version}", "1", "{view}", "all", "{call}", uuid.NewString()).Replace(path))
+		method, path, said := d.asked(route, body)
 		for who, run := range map[string]botrun.Standing{"by itself": byItself, "by a person": byPerson} {
-			rec := d.as(t, run, method, path, said.Replace(body))
+			rec := d.as(t, run, method, path, said)
 			assert.Contains(t, []int{http.StatusOK, http.StatusCreated}, rec.Code, "%s %s: %s", route, who, rec.Body.String())
 		}
 	}
+}
+
+// asked is the request the fixture makes of route, sending body.
+func (d runReading) asked(route, body string) (method, path, sent string) {
+	said := strings.NewReplacer("PERSON", userGRNOf("member-sub").String(), "NEW", uuid.NewString(), "PAGE", cleanPage, "ORG", d.f.slug)
+	method, path, _ = strings.Cut(route, " ")
+	page := cleanPage
+	if strings.Contains(path, "/memory") {
+		page = cleanMemo
+	}
+	path = said.Replace(strings.NewReplacer("{bot}", d.slug, "{page}", page, "{node}", page, "{task}", uuid.NewString(),
+		"{upload}", "u1", "{comment}", "c1", "{question}", "q1", "{share}", "s1", "{version}", "1", "{view}", "all", "{call}", uuid.NewString()).Replace(path))
+	return method, path, said.Replace(body)
+}
+
+// TestRun_EachOperationSaysWhatKeepsItToWhoAsked: a new operation of a
+// bot's says how ADR-0475 decision 6 is kept on it.
+func TestRun_EachOperationSaysWhatKeepsItToWhoAsked(t *testing.T) {
+	all, own, _ := api.HeldOperations()
+	assert.ElementsMatch(t, api.BotOperations(), all)
+	assert.NotEmpty(t, own)
+}
+
+// TestRun_ARunOthersAskedInIsRefusedWhatIsTheBotsOwn calls each operation
+// that is the bot's own in a run somebody beside its owner asked in.
+func TestRun_ARunOthersAskedInIsRefusedWhatIsTheBotsOwn(t *testing.T) {
+	d := newRunReading(t)
+	d.f.withEveryStore()
+	d.runs.askers = []string{userGRNOf("member-sub").String(), userGRNOf("outsider-sub").String()}
+	_, own, _ := api.HeldOperations()
+	// What gives the bot's own mail, chats and what was shared with it is
+	// among them, named here so that none leaves them unnoticed.
+	bot := "/v1/orgs/{org}/registered-bots/{bot}/"
+	for _, read := range []string{"mail", "chat", "chat/messages", "cowork/nodes/{node}/room/messages",
+		"cowork/tasks", "cowork/notices", "cowork/shared", "cowork/shared/{share}", "cowork/shared/{share}/comments"} {
+		assert.Contains(t, own, "GET "+bot+read)
+	}
+	assert.Contains(t, own, "GET /v1/orgs/{org}/seat-mail")
+	for _, route := range own {
+		full, _, _ := strings.Cut(route, "?")
+		method, path, body := d.asked(strings.Replace(full, "/v1/orgs/{org}", "", 1), rowsAsked[strings.Replace(route, "/v1/orgs/{org}", "", 1)])
+		// Those under no organization take no run.
+		if strings.HasPrefix(path, "/v1/") {
+			continue
+		}
+		for _, run := range []botrun.Standing{byItself, byPerson} {
+			rec := d.as(t, run, method, path, body)
+			assert.GreaterOrEqual(t, rec.Code, http.StatusBadRequest, "%s: %s", route, rec.Body.String())
+			if _, there := rowsAsked[strings.Replace(route, "/v1/orgs/{org}", "", 1)]; there {
+				assert.Equal(t, http.StatusNotFound, rec.Code, "%s: %s", route, rec.Body.String())
+				assert.Contains(t, rec.Body.String(), "who asked", "%s", route)
+			}
+		}
+	}
+}
+
+// TestRun_ARunIsGivenNoPageOneWhoAskedMayNotRead calls each operation the
+// policy service keeps that gives something, with one who asked whom it
+// refuses everything: no answer names a page.
+func TestRun_ARunIsGivenNoPageOneWhoAskedMayNotRead(t *testing.T) {
+	d := newRunReading(t)
+	refused := userGRNOf("outsider-sub")
+	d.runs.askers = []string{refused.String()}
+	d.f.probe = func(q policydecision.Question) bool { return q.Subject != refused && q.Actor != refused }
+	d.f.grants = d.f.probe
+	_, _, policy := api.HeldOperations()
+	called := 0
+	for _, route := range policy {
+		short := strings.Replace(route, "/v1/orgs/{org}", "", 1)
+		body, there := rowsAsked[short]
+		if !there {
+			continue
+		}
+		called++
+		method, path, sent := d.asked(short, body)
+		rec := d.as(t, byItself, method, path, sent)
+		for _, title := range []string{"Clean", "Theirs", "Their memo", "Above", "their words"} {
+			assert.NotContains(t, rec.Body.String(), `"`+title+`"`, "%s: %d %s", route, rec.Code, rec.Body.String())
+		}
+	}
+	require.NotZero(t, called)
 }
 
 // TestRun_AWriteOfATaskAnswersWhatWasSentAndMarksNoRun holds the writes
@@ -276,4 +352,68 @@ func (s *countedCowork) Node(ctx context.Context, org grn.GRN, id string) (docum
 		s.read++
 	}
 	return s.runCowork.Node(ctx, org, id)
+}
+
+// elsewhere is a store in which every page is in another bot's memory.
+type elsewhere struct{ rowsCowork }
+
+func (elsewhere) MemoryOf(context.Context, grn.GRN, string) (string, string, error) {
+	return "post", "", nil
+}
+
+// TestRun_ABotReachesItsMemoryInARunWhoAskedCouldNotReadIt: what is in the
+// bot's memory is not asked of who asked, and what is not in it is.
+func TestRun_ABotReachesItsMemoryInARunWhoAskedCouldNotReadIt(t *testing.T) {
+	outsider := userGRNOf("outsider-sub")
+	refusing := func(t *testing.T) runReading {
+		t.Helper()
+		d := newRunReading(t)
+		d.runs.askers = []string{outsider.String()}
+		refuse := func(q policydecision.Question) bool { return q.Subject != outsider }
+		d.f.probe, d.f.grants = refuse, refuse
+		d.f.server.WithCowork(rowsCowork{d.store})
+		return d
+	}
+	t.Run("its own", func(t *testing.T) {
+		d := refusing(t)
+		assert.Equal(t, []string{"Memo"}, titlesIn(t, d.as(t, byItself, http.MethodGet, "/cowork/memory-pages/"+d.slug, "")))
+		for route, body := range rowsAsked {
+			if !strings.Contains(route, "/cowork/memory") {
+				continue
+			}
+			method, path, sent := d.asked(route, body)
+			rec := d.as(t, byItself, method, path, sent)
+			assert.Contains(t, []int{http.StatusOK, http.StatusCreated}, rec.Code, "%s: %s", route, rec.Body.String())
+		}
+		rec := d.as(t, byItself, http.MethodGet, "/cowork/pages/"+cleanPage, "")
+		assert.GreaterOrEqual(t, rec.Code, http.StatusBadRequest, rec.Body.String())
+	})
+	t.Run("a page of another's", func(t *testing.T) {
+		d := refusing(t)
+		d.f.server.WithCowork(elsewhere{rowsCowork{d.store}})
+		assert.Empty(t, titlesIn(t, d.as(t, byItself, http.MethodGet, "/cowork/memory-pages/"+d.slug, "")))
+	})
+}
+
+// TestRun_ManagingSkillsAnswersABotWhyItMayNot: the routes that say
+// themselves why a bot may not are left to say it.
+func TestRun_ManagingSkillsAnswersABotWhyItMayNot(t *testing.T) {
+	d := newRunReading(t)
+	d.f.withEveryStore()
+	d.runs.askers = []string{userGRNOf("member-sub").String(), userGRNOf("outsider-sub").String()}
+	skill := "/skills/" + uuid.NewString()
+	for route, body := range map[string]string{
+		"POST " + skill + "/versions": `{}`,
+		"PATCH " + skill:              `{}`,
+		"DELETE " + skill:             ``,
+		"POST /skills/public":         `{}`,
+	} {
+		method, path, _ := strings.Cut(route, " ")
+		run := byPerson
+		run.ID = uuid.NewString()
+		d.runs.standing[run.ID] = run
+		rec := d.send(t, method, d.f.path(path), body, d.issueRun(t, run.ID, org.ActionBotConfigure, org.ActionDocumentRead, org.ActionDocumentWrite), d.proving)
+		assert.Equal(t, http.StatusForbidden, rec.Code, "%s: %s", route, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "only a person", route)
+	}
 }

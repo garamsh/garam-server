@@ -25,7 +25,8 @@ type worked struct {
 // work answers the work of bots, the latest first. Who a task's assignee
 // is and where it stands are in its sealed head, so each head is opened.
 func (o ofOrg) work(ctx context.Context, bots []string, doneSince time.Time) ([]worked, error) {
-	rows, err := o.q.HeadsOfBots(ctx, db.HeadsOfBotsParams{OrgGrn: o.org.String(), Bots: bots, DoneSince: stamp(doneSince)})
+	rows, err := o.q.HeadsOfBots(ctx, db.HeadsOfBotsParams{OrgGrn: o.org.String(), Bots: bots, DoneSince: stamp(doneSince),
+		Held: o.held.on, Among: o.held.tasks})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the tasks of bots", nil, nil)
 	}

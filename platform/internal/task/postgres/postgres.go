@@ -779,7 +779,7 @@ func (t onTask) again(ctx context.Context, there task.State, by task.Actor, d ta
 	if said.Draft != d.Digest() {
 		return task.State{}, task.ErrID
 	}
-	if slices.Contains(there.People, by.ID) {
+	if slices.Contains(there.People, by.ID) && !bars(ctx, t.key.task, there.People) {
 		return there, nil
 	}
 	return task.AsMade(there.Record, task.Moved{ID: uuid.UUID(first.ID.Bytes).String(), At: first.At.Time}, by, d)
@@ -819,7 +819,7 @@ func (t onTask) in(ctx context.Context, who string, write bool) (task.State, err
 	if err := t.people(ctx, &before); err != nil {
 		return task.State{}, err
 	}
-	if !slices.Contains(before.People, who) {
+	if !slices.Contains(before.People, who) || bars(ctx, t.key.task, before.People) {
 		return task.State{}, task.ErrNotFound
 	}
 	return t.load(ctx, write, who)

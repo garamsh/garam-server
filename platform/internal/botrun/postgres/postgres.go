@@ -59,9 +59,13 @@ func standing(ctx context.Context, q *db.Queries, id string, bot grn.GRN, at bot
 	if err != nil {
 		return botrun.Standing{}, pgxerr.Classify(err, "read bot run", botrun.ErrOver, nil)
 	}
-	return botrun.Standing{
+	out := botrun.Standing{
 		ID: uuid.UUID(row.ID.Bytes).String(), Kind: botrun.Kind(row.Kind), Outside: row.Outside, ByPerson: row.ByPerson, Stopping: row.Stopping,
-	}, nil
+	}
+	if row.TaskID.Valid {
+		out.Task = uuid.UUID(row.TaskID.Bytes).String()
+	}
+	return out, nil
 }
 
 // Names implements botrun.Runs.
