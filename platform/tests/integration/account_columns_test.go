@@ -339,7 +339,7 @@ org_mail: org_grn
 org_marks: org_grn entity_type
 org_policy_writes: org_grn
 org_members: org_grn
-org_messages: org_grn
+org_messages: org_grn failure
 org_presence: org_grn
 org_services: org_grn name
 org_trust_policies: org_grn policy
