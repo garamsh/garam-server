@@ -115,7 +115,7 @@ func (q *Queries) EndTry(ctx context.Context, arg EndTryParams) error {
 }
 
 const forgetChannels = `-- name: ForgetChannels :exec
-UPDATE slack_channels SET private = NULL, outside = NULL, app_in = NULL, name = NULL, read_at = NULL
+UPDATE slack_channels SET private = NULL, other_company = NULL, app_in = NULL, name = NULL, read_at = NULL
 WHERE read_at < $1
 `
 
@@ -432,19 +432,19 @@ func (q *Queries) HoldWorkspace(ctx context.Context, arg HoldWorkspaceParams) (p
 
 const keepChannels = `-- name: KeepChannels :exec
 UPDATE slack_channels c
-SET private = f.private, outside = f.outside, app_in = f.app_in, name = nullif(f.name, ''), read_at = $1
-FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::boolean[]) AS private, unnest($4::boolean[]) AS outside,
+SET private = f.private, other_company = f.other_company, app_in = f.app_in, name = nullif(f.name, ''), read_at = $1
+FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::boolean[]) AS private, unnest($4::boolean[]) AS other_company,
              unnest($5::boolean[]) AS app_in, unnest($6::text[]) AS name) f
 WHERE c.id = f.id
 `
 
 type KeepChannelsParams struct {
-	At      pgtype.Timestamptz
-	Ids     []pgtype.UUID
-	Private []bool
-	Outside []bool
-	AppIn   []bool
-	Names   []string
+	At           pgtype.Timestamptz
+	Ids          []pgtype.UUID
+	Private      []bool
+	OtherCompany []bool
+	AppIn        []bool
+	Names        []string
 }
 
 func (q *Queries) KeepChannels(ctx context.Context, arg KeepChannelsParams) error {
@@ -452,7 +452,7 @@ func (q *Queries) KeepChannels(ctx context.Context, arg KeepChannelsParams) erro
 		arg.At,
 		arg.Ids,
 		arg.Private,
-		arg.Outside,
+		arg.OtherCompany,
 		arg.AppIn,
 		arg.Names,
 	)
@@ -530,7 +530,7 @@ func (q *Queries) LinkPerson(ctx context.Context, arg LinkPersonParams) (int64, 
 }
 
 const listChannels = `-- name: ListChannels :many
-SELECT id, channel, private, outside, app_in, name, read_at FROM slack_channels
+SELECT id, channel, private, other_company, app_in, name, read_at FROM slack_channels
 WHERE team_id = $1 AND id = ANY ($2::uuid[])
 `
 
@@ -540,13 +540,13 @@ type ListChannelsParams struct {
 }
 
 type ListChannelsRow struct {
-	ID      pgtype.UUID
-	Channel string
-	Private pgtype.Bool
-	Outside pgtype.Bool
-	AppIn   pgtype.Bool
-	Name    pgtype.Text
-	ReadAt  pgtype.Timestamptz
+	ID           pgtype.UUID
+	Channel      string
+	Private      pgtype.Bool
+	OtherCompany pgtype.Bool
+	AppIn        pgtype.Bool
+	Name         pgtype.Text
+	ReadAt       pgtype.Timestamptz
 }
 
 func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]ListChannelsRow, error) {
@@ -562,7 +562,7 @@ func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]L
 			&i.ID,
 			&i.Channel,
 			&i.Private,
-			&i.Outside,
+			&i.OtherCompany,
 			&i.AppIn,
 			&i.Name,
 			&i.ReadAt,
@@ -578,7 +578,7 @@ func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]L
 }
 
 const listGivenChannels = `-- name: ListGivenChannels :many
-SELECT c.id, c.channel, c.private, c.outside, c.app_in, c.name, c.read_at, b.outside_when_given,
+SELECT c.id, c.channel, c.private, c.other_company, c.app_in, c.name, c.read_at, b.outside_when_given,
        w.team_id, w.org_grn, w.name AS connection, w.bot_user, w.installed_at
 FROM slack_channel_bots b
 JOIN slack_channels c ON c.id = b.channel_id
@@ -596,7 +596,7 @@ type ListGivenChannelsRow struct {
 	ID               pgtype.UUID
 	Channel          string
 	Private          pgtype.Bool
-	Outside          pgtype.Bool
+	OtherCompany     pgtype.Bool
 	AppIn            pgtype.Bool
 	Name             pgtype.Text
 	ReadAt           pgtype.Timestamptz
@@ -621,7 +621,7 @@ func (q *Queries) ListGivenChannels(ctx context.Context, arg ListGivenChannelsPa
 			&i.ID,
 			&i.Channel,
 			&i.Private,
-			&i.Outside,
+			&i.OtherCompany,
 			&i.AppIn,
 			&i.Name,
 			&i.ReadAt,

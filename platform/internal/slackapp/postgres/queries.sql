@@ -101,7 +101,7 @@ SELECT user_grn FROM slack_people WHERE team_id = @team_id AND slack_user = @sla
 DELETE FROM slack_people WHERE org_grn = @org_grn AND user_grn = @user_grn;
 
 -- name: ListGivenChannels :many
-SELECT c.id, c.channel, c.private, c.outside, c.app_in, c.name, c.read_at, b.outside_when_given,
+SELECT c.id, c.channel, c.private, c.other_company, c.app_in, c.name, c.read_at, b.outside_when_given,
        w.team_id, w.org_grn, w.name AS connection, w.bot_user, w.installed_at
 FROM slack_channel_bots b
 JOIN slack_channels c ON c.id = b.channel_id
@@ -110,18 +110,18 @@ WHERE b.bot_grn = @bot_grn AND w.org_grn = @org_grn
 ORDER BY c.id;
 
 -- name: ListChannels :many
-SELECT id, channel, private, outside, app_in, name, read_at FROM slack_channels
+SELECT id, channel, private, other_company, app_in, name, read_at FROM slack_channels
 WHERE team_id = @team_id AND id = ANY (@ids::uuid[]);
 
 -- name: KeepChannels :exec
 UPDATE slack_channels c
-SET private = f.private, outside = f.outside, app_in = f.app_in, name = nullif(f.name, ''), read_at = @at
-FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@private::boolean[]) AS private, unnest(@outside::boolean[]) AS outside,
+SET private = f.private, other_company = f.other_company, app_in = f.app_in, name = nullif(f.name, ''), read_at = @at
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@private::boolean[]) AS private, unnest(@other_company::boolean[]) AS other_company,
              unnest(@app_in::boolean[]) AS app_in, unnest(@names::text[]) AS name) f
 WHERE c.id = f.id;
 
 -- name: ForgetChannels :exec
-UPDATE slack_channels SET private = NULL, outside = NULL, app_in = NULL, name = NULL, read_at = NULL
+UPDATE slack_channels SET private = NULL, other_company = NULL, app_in = NULL, name = NULL, read_at = NULL
 WHERE read_at < @before;
 
 -- name: GetRooms :one

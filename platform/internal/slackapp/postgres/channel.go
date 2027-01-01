@@ -34,7 +34,7 @@ func (s *Store) Given(ctx context.Context, org, bot grn.GRN) ([]slackapp.Given, 
 			return nil, err
 		}
 		out[i] = slackapp.Given{Workspace: w, OutsideWhenGiven: r.OutsideWhenGiven,
-			Channel: channelOf(db.ListChannelsRow{ID: r.ID, Channel: r.Channel, Private: r.Private, Outside: r.Outside, AppIn: r.AppIn, Name: r.Name, ReadAt: r.ReadAt})}
+			Channel: channelOf(db.ListChannelsRow{ID: r.ID, Channel: r.Channel, Private: r.Private, OtherCompany: r.OtherCompany, AppIn: r.AppIn, Name: r.Name, ReadAt: r.ReadAt})}
 	}
 	return out, nil
 }
@@ -58,7 +58,7 @@ func (s *Store) Channels(ctx context.Context, w slackapp.Workspace, ids []uuid.U
 
 func channelOf(r db.ListChannelsRow) slackapp.Channel {
 	return slackapp.Channel{ID: r.ID.Bytes, Slack: r.Channel, ReadAt: r.ReadAt.Time,
-		Facts: slackapp.Facts{Private: r.Private.Bool, Outside: r.Outside.Bool, AppIn: r.AppIn.Bool, Name: r.Name.String}}
+		Facts: slackapp.Facts{Private: r.Private.Bool, Outside: r.OtherCompany.Bool, AppIn: r.AppIn.Bool, Name: r.Name.String}}
 }
 
 // KeepChannels implements slackapp.ChannelStore.
@@ -68,7 +68,7 @@ func (s *Store) KeepChannels(ctx context.Context, channels []slackapp.Channel) e
 	}
 	p := db.KeepChannelsParams{At: stamp(channels[0].ReadAt)}
 	for _, ch := range channels {
-		p.Ids, p.Private, p.Outside = append(p.Ids, uid(ch.ID)), append(p.Private, ch.Private), append(p.Outside, ch.Outside)
+		p.Ids, p.Private, p.OtherCompany = append(p.Ids, uid(ch.ID)), append(p.Private, ch.Private), append(p.OtherCompany, ch.Outside)
 		p.AppIn, p.Names = append(p.AppIn, ch.AppIn), append(p.Names, ch.Name)
 	}
 	return pgxerr.Classify(db.New(s.pool).KeepChannels(ctx, p), "keep slack channels", nil, nil)

@@ -15,20 +15,20 @@ SET LOCAL lock_timeout = '5s';
 -- private channel's name is in none of them.
 
 CREATE TABLE slack_channels (
-    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    team_id      text NOT NULL REFERENCES slack_workspaces (team_id) ON DELETE CASCADE,
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    team_id       text NOT NULL REFERENCES slack_workspaces (team_id) ON DELETE CASCADE,
     -- Slack's ID of the channel.
-    channel      text NOT NULL CHECK (char_length(channel) BETWEEN 1 AND 64),
-    -- What Slack answered, all NULL where it was not asked. outside is
-    -- that another company is in the channel or was asked to be.
-    private      boolean,
-    outside      boolean,
-    app_in       boolean,
-    name         text,
-    read_at      timestamptz,
-    next_post_at timestamptz,
+    channel       text NOT NULL CHECK (char_length(channel) BETWEEN 1 AND 64),
+    -- What Slack answered, all NULL where it was not asked. other_company
+    -- is that one is in the channel or was asked to be.
+    private       boolean,
+    other_company boolean,
+    app_in        boolean,
+    name          text,
+    read_at       timestamptz,
+    next_post_at  timestamptz,
     UNIQUE (team_id, channel),
-    CHECK (num_nulls(private, outside, app_in, read_at) IN (0, 4)),
+    CHECK (num_nulls(private, other_company, app_in, read_at) IN (0, 4)),
     CHECK (name IS NULL OR NOT private AND private IS NOT NULL)
 );
 
