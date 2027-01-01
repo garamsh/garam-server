@@ -18245,6 +18245,9 @@ type CommentTaskJSONRequestBody = TaskCommentDraft
 // ChangeTaskCommentJSONRequestBody defines body for ChangeTaskComment for application/json ContentType.
 type ChangeTaskCommentJSONRequestBody = TaskCommentChange
 
+// GiveTaskToMyBotJSONRequestBody defines body for GiveTaskToMyBot for application/json ContentType.
+type GiveTaskToMyBotJSONRequestBody = TaskErrandDraft
+
 // LinkTaskJSONRequestBody defines body for LinkTask for application/json ContentType.
 type LinkTaskJSONRequestBody = TaskLinkDraft
 
@@ -20062,6 +20065,12 @@ type ServerInterface interface {
 	// ChangeTaskComment Change a comment the caller wrote. Requires `iam:task.read`.
 	// (PATCH /v1/orgs/{org}/tasks/{task}/comments/{comment})
 	ChangeTaskComment(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, taskCommentID TaskCommentID)
+	// TakeTaskFromMyBot Take a task back from the caller's bot. Requires `iam:task.read`.
+	// (DELETE /v1/orgs/{org}/tasks/{task}/errand)
+	TakeTaskFromMyBot(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID)
+	// GiveTaskToMyBot Have one of the caller's own personal bots do a task assigned to them. Requires `iam:task.write` and `iam:task.errand`.
+	// (PUT /v1/orgs/{org}/tasks/{task}/errand)
+	GiveTaskToMyBot(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID)
 	// UnlinkTask Take a link off a task. Requires `iam:task.write`.
 	// (DELETE /v1/orgs/{org}/tasks/{task}/links)
 	UnlinkTask(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, params UnlinkTaskParams)
@@ -40276,6 +40285,76 @@ func (siw *ServerInterfaceWrapper) ChangeTaskComment(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// TakeTaskFromMyBot operation middleware
+func (siw *ServerInterfaceWrapper) TakeTaskFromMyBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TakeTaskFromMyBot(w, r, org, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GiveTaskToMyBot operation middleware
+func (siw *ServerInterfaceWrapper) GiveTaskToMyBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GiveTaskToMyBot(w, r, org, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UnlinkTask operation middleware
 func (siw *ServerInterfaceWrapper) UnlinkTask(w http.ResponseWriter, r *http.Request) {
 
@@ -42276,6 +42355,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/links", wrapper.UnlinkTask)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/links", wrapper.LinkTask)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/readers", wrapper.SetTaskReaders)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/errand", wrapper.TakeTaskFromMyBot)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/errand", wrapper.GiveTaskToMyBot)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work/bots", wrapper.ListWorkBots)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work/waiting", wrapper.ListWorkWaiting)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/finished-tasks", wrapper.ListBotFinishedTasks)

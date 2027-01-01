@@ -39,7 +39,6 @@ output-options:
     - getOrgBotWork
     - giveBotSlackChannel
     - giveEmailAddress
-    - giveTaskToMyBot
     - listBotAutomations
     - listBotEmailRunPages
     - listBotEmailSends
@@ -58,7 +57,6 @@ output-options:
     - startSlackLink
     - stopBotRun
     - takeBotSlackChannel
-    - takeTaskFromMyBot
     - updateBotAutomation
     - updateBotWork
     - updateOrgBotWork

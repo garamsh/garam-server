@@ -249,11 +249,12 @@ func serveAPI(cmd *cobra.Command) error {
 	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
 	}).OnAnswered(chatpg.TaskAnswered)
+	tasks := taskpg.New(documents.Scoped(seal.Tasks))
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
 			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool)),
-			identity.WithErrands(documents), identity.WithRuns(botrunpg.New(pool)))...)
+			identity.WithErrands(documents), identity.WithTaskErrands(tasks), identity.WithRuns(botrunpg.New(pool)))...)
 	if err != nil {
 		return err
 	}
@@ -444,7 +445,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
 		WithService(orgservice.Cowork, documents).
-		WithTasks(taskpg.New(documents.Scoped(seal.Tasks))).
+		WithTasks(tasks).
 		WithDraftKeys(documents).
 		WithSkills(documents).
 		WithServices(orgservicepg.New(pool)).
