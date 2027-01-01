@@ -603,6 +603,57 @@ func (q *Queries) HasMove(ctx context.Context, arg HasMoveParams) (bool, error) 
 	return exists, err
 }
 
+const headsOfBots = `-- name: HeadsOfBots :many
+SELECT t.id, t.moved_at, t.done_at, t.head, t.key_version FROM tasks t
+WHERE t.org_grn = $1
+    AND CASE WHEN $2::timestamptz IS NULL THEN t.done_at IS NULL
+        ELSE t.done_at >= $2::timestamptz END
+    AND t.id IN (SELECT p.task_id FROM task_people p
+        WHERE p.org_grn = $1 AND p.who_grn = ANY($3::text[]) AND p.party)
+`
+
+type HeadsOfBotsParams struct {
+	OrgGrn    string
+	DoneSince pgtype.Timestamptz
+	Bots      []string
+}
+
+type HeadsOfBotsRow struct {
+	ID         pgtype.UUID
+	MovedAt    pgtype.Timestamptz
+	DoneAt     pgtype.Timestamptz
+	Head       []byte
+	KeyVersion int32
+}
+
+// The open tasks a bot of bots is a party of, or those done since a time.
+// Whether it is the assignee is in the head.
+func (q *Queries) HeadsOfBots(ctx context.Context, arg HeadsOfBotsParams) ([]HeadsOfBotsRow, error) {
+	rows, err := q.db.Query(ctx, headsOfBots, arg.OrgGrn, arg.DoneSince, arg.Bots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HeadsOfBotsRow
+	for rows.Next() {
+		var i HeadsOfBotsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MovedAt,
+			&i.DoneAt,
+			&i.Head,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdTaskOrg = `-- name: HoldTaskOrg :exec
 SELECT 1 FROM orgs WHERE grn = $1 FOR KEY SHARE
 `

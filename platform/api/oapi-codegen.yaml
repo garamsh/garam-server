@@ -37,9 +37,6 @@ output-options:
     - getEmailAddress
     - getMySlackLink
     - getOrgBotWork
-    - listBotFinishedTasks
-    - listWorkBots
-    - listWorkWaiting
     - giveBotSlackChannel
     - giveEmailAddress
     - giveTaskToMyBot

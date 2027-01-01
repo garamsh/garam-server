@@ -13,4 +13,7 @@ const (
 	// ColumnCommentPage is of no column: what a page token of a task's
 	// comments is sealed as.
 	ColumnCommentPage = "task_comments.page"
+	// ColumnWorkPage is such a one: of a page of what bots have done or
+	// wait with.
+	ColumnWorkPage = "tasks.work_page"
 )

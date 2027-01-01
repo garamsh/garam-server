@@ -404,3 +404,13 @@ SELECT (
         WHERE k.id = sqlc.narg('id')::uuid AND k.org_grn = @org_grn AND (k.sender_grn = @who
            OR EXISTS (SELECT 1 FROM org_mail_recipients r WHERE r.mail_id = k.id AND r.user_grn = @who)))
 )::boolean AS held;
+
+-- name: HeadsOfBots :many
+-- The open tasks a bot of bots is a party of, or those done since a time.
+-- Whether it is the assignee is in the head.
+SELECT t.id, t.moved_at, t.done_at, t.head, t.key_version FROM tasks t
+WHERE t.org_grn = @org_grn
+    AND CASE WHEN sqlc.narg('done_since')::timestamptz IS NULL THEN t.done_at IS NULL
+        ELSE t.done_at >= sqlc.narg('done_since')::timestamptz END
+    AND t.id IN (SELECT p.task_id FROM task_people p
+        WHERE p.org_grn = @org_grn AND p.who_grn = ANY(@bots::text[]) AND p.party);

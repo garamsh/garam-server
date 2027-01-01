@@ -470,33 +470,32 @@ func (s *Server) ListChatBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 		})
 		targets = append(targets, target)
 	}
-	s.markAvailability(r.Context(), targets, out.Bots)
+	judged := s.availabilityOf(r.Context(), targets)
+	for i, target := range targets {
+		out.Bots[i].Availability = judged[target]
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// markAvailability gives each of bots, whose GRN is at its index in
-// targets, its availability, so a screen marks every bot it lists from
-// one read. A bot that was not judged is listed all the same.
-func (s *Server) markAvailability(ctx context.Context, targets []grn.GRN, bots []apigen.ChatBot) {
+// availabilityOf is how available each of bots on a cluster is, so a
+// screen marks every bot it lists from one read. One that was not judged
+// is not in it, and is listed all the same.
+func (s *Server) availabilityOf(ctx context.Context, bots []grn.GRN) map[grn.GRN]*apigen.ChatBotAvailability {
+	out := map[grn.GRN]*apigen.ChatBotAvailability{}
 	if s.availability == nil {
-		return
+		return out
 	}
-	verdicts, err := s.availability.Judged(ctx, targets, func(b grn.GRN, err error) {
-		slog.WarnContext(ctx, "a chat bot is listed without its availability",
+	verdicts, err := s.availability.Judged(ctx, bots, func(b grn.GRN, err error) {
+		slog.WarnContext(ctx, "a bot is listed without its availability",
 			slog.String("bot", b.String()), slog.String("error", err.Error()))
 	})
 	if err != nil {
-		slog.WarnContext(ctx, "the chat bots are listed without their availability",
-			slog.String("error", err.Error()))
-		return
+		slog.WarnContext(ctx, "the bots are listed without their availability", slog.String("error", err.Error()))
 	}
-	for i, target := range targets {
-		if v, ok := verdicts[target]; ok {
-			bots[i].Availability = &apigen.ChatBotAvailability{
-				Status: apigen.ChatBotAvailabilityStatus(v.Status), Reason: v.Reason,
-			}
-		}
+	for g, v := range verdicts {
+		out[g] = &apigen.ChatBotAvailability{Status: apigen.ChatBotAvailabilityStatus(v.Status), Reason: v.Reason}
 	}
+	return out
 }
 
 // declaredAI is the AI b's declaration reads as, with the company of
