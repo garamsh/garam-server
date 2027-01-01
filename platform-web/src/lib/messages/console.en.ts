@@ -167,7 +167,6 @@ export const consoleEn = {
   "console.memberList.makeRole": "Make {role}",
   "console.memberList.sentBy": "Sent by",
   "console.memberList.cancelInvitation": "Cancel invitation",
-  "console.memberList.invite": "Invite members",
   "console.memberList.invitations": "Invitations",
   "console.memberList.columnStatus": "Doing",
   "console.memberList.columnRunsOn": "Runs on",

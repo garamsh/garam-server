@@ -7,12 +7,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/letter"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/source"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
+	"github.com/garamsh/garam-server/platform/internal/task"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -146,4 +151,27 @@ func TestAgentEmailTake_CountsInTheHoursBoundWhatWaits(t *testing.T) {
 	w.deliver(rawEmail("two", "s", "t"))
 	w.take()
 	assert.Zero(t, w.count(`emails`))
+}
+
+// The Inbox that is listed is of tasks: a row of an email is in none of
+// its lists, counts or marks.
+func TestAgentEmailTake_LeavesTheInboxOfTasksAsItWas(t *testing.T) {
+	w := newTakeWorld(t)
+	w.deliver(rawEmail("one", "s", "t"))
+	w.take()
+	require.Equal(t, 1, w.rowsOf(w.ada))
+	var row uuid.UUID
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT id FROM inbox_rows WHERE owner_grn = $1`, w.ada.String()).Scan(&row))
+	store := taskpg.New(sealpg.NewKeySpace(w.pool, spaceKeys(t)).Scoped(seal.Tasks))
+
+	page, err := store.Inbox(t.Context(), w.a, task.InboxListing{Who: w.ada.String(), Max: 10, PerTask: 10})
+	require.NoError(t, err)
+	assert.Empty(t, page.Groups)
+	assert.Zero(t, page.Unread)
+	named, err := store.InboxOrgs(t.Context(), w.ada.String(), []string{row.String()})
+	require.NoError(t, err)
+	assert.Empty(t, named)
+	done := true
+	require.NoError(t, store.Mark(t.Context(), w.a, w.ada.String(), []string{row.String()}, task.InboxMarks{Done: &done}))
+	assert.Equal(t, 1, w.count(`inbox_rows WHERE done_at IS NULL AND owner_grn = '`+w.ada.String()+`'`))
 }

@@ -323,15 +323,34 @@ instance, first met here.
   record or Sandbox (migration 000163 lets those four columns be null
   together), and never the token. A bot asks at most `IssuesPerCluster`
   times a minute, the same limiter keyed by the bot's GRN.
-- **Decided, not built: a connection whose service has an MCP server is
-  called by garam-server, and no gateway is given its token**
+- **A connection whose service has an MCP server is called by
+  garam-server, and no gateway is given its token**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md),
-  for garam's ADR-0483). `connection_bots` says which bot was given one
-  and whether it asks first, `bot_answerers` who answers for a
-  bot, for its email too. What a service answers is outside words and
-  marks the run. One function decides each call, and one that is no read
-  is a row of `connection_calls`, handed over once by one press. The two
-  routes above then answer for connections with `hosts` alone.
+  for garam's ADR-0483). A provider names either `hosts` or
+  `mcpServer`, which it keeps while a connection of it is there, and the
+  two routes above answer for connections with `hosts` alone. The port
+  `connection.Caller` lists a service's tools and makes one call, and its
+  adapter dials the server's origin alone, follows no redirect, declares
+  no capability of a client, and ends at a minute and 8 MiB. A call
+  answers done, never run, never handed over or not known; a refused
+  token is renewed once, and a call ends within two minutes.
+  `connection_tools` holds each such connection's list, read as it is
+  made and again when 10 minutes old, by one replica at a time, and never
+  sooner than 30 seconds after a reading. A server process takes 120
+  calls a minute of one bot on one connection
+  (`GARAM_CONNECTION_CALL_LIMIT`). The connection keeps the account the
+  service named and a number drawn from one sequence at each connecting:
+  a token is read for the provider and the number decided on, and for no
+  other. No route asks for a tool or a call yet.
+- **Decided, not built: who calls such a connection, and how a call is
+  decided**
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).
+  `connection_bots` says which bot was given one and whether it asks
+  first, `bot_answerers` who answers for a bot, for its email too. What a
+  service answers is outside words and marks the run. One function
+  decides each call, and one that is no read is a row of
+  `connection_calls`, handed over once by one press. Those who may
+  configure the organization are told of a change of the account.
 - **A PC is no place, and the PC places the desktop registered are
   deleted**
   ([ADR-0349](./adr/0349-the-platform-deletes-the-pc-places-the-desktop-registered-and-keeps-every-instance-route-for-clusters.md),

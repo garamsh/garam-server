@@ -4,23 +4,21 @@ import { axeViolations, expectHydrated, useTheme } from "./axe";
 import { expect, holdSession, test } from "./fixtures";
 import { seedMember } from "./seed";
 
-/** Opens the invitation dialog and asks for a member's link. */
+/** Opens the add member form and asks for a member's link. */
 async function inviteMember(page: Page) {
   await expectHydrated(page);
+  await page.getByRole("link", { name: "Add member", exact: true }).click();
+  await expect(page).toHaveURL(/\/members\/add$/);
+  await expectHydrated(page);
+  await page.getByRole("radio", { name: "Member", exact: true }).check();
   await page
-    .getByRole("button", { name: "Invite members", exact: true })
+    .getByRole("button", { name: "Copy invitation link", exact: true })
     .click();
-  const dialog = page.getByRole("dialog", { name: "Invite a member" });
-  await dialog.getByRole("combobox", { name: "Role", exact: true }).click();
-  await page.getByRole("option", { name: "Member", exact: true }).click();
-  await dialog
-    .getByRole("button", { name: "Create invitation", exact: true })
-    .click();
-  return page.getByRole("dialog", { name: "Invitation link" });
+  return page.locator("[data-add-member] pre");
 }
 
 test.describe("people", () => {
-  test("lists the organization's members alone, and invites through a dialog", async ({
+  test("lists the organization's members alone, and invites from the add member page", async ({
     page,
     signedIn,
   }) => {
@@ -33,13 +31,11 @@ test.describe("people", () => {
     // The seeded agent is Agents' to list (ADR-0116).
     await expect(members.getByText(signedIn.agentIdentifier)).toHaveCount(0);
 
-    const reveal = await inviteMember(page);
-    await expect(reveal).toHaveAccessibleDescription(
-      "Admits one member as Member, once.",
-    );
-    await expect(reveal.locator("pre")).toHaveText(
-      new RegExp(`/console/invitations/[^/]+$`),
-    );
+    const link = await inviteMember(page);
+    await expect(
+      page.getByText("Admits one member as Member, once."),
+    ).toBeVisible();
+    await expect(link).toHaveText(new RegExp(`/console/invitations/[^/]+$`));
   });
 
   test("redirects a person under the former Members list to People", async ({
@@ -113,14 +109,14 @@ test.describe("people", () => {
     // The page is Admin's (garam ADR-0271): the member list is readable
     // by every member, so the page reads the caller's role itself.
     const members = `/console/orgs/${signedIn.orgSlug}/members`;
-    const invite = page.getByRole("button", {
-      name: "Invite members",
+    const invite = page.getByRole("link", {
+      name: "Add member",
       exact: true,
     });
 
     // The control: the owner's page offers the invitation.
     await page.goto(members);
-    await expect(invite).not.toHaveAttribute("aria-disabled");
+    await expect(invite).toBeVisible();
 
     const member = await seedMember(signedIn);
     await context.clearCookies();
@@ -134,7 +130,7 @@ test.describe("people", () => {
   });
 
   for (const theme of ["light", "dark"] as const) {
-    test(`the list, its invitation and a person's page pass axe in the ${theme} theme`, async ({
+    test(`the list, the add member page and a person's page pass axe in the ${theme} theme`, async ({
       page,
       signedIn,
     }) => {
@@ -143,18 +139,9 @@ test.describe("people", () => {
       await expectHydrated(page);
       expect(await axeViolations(page)).toEqual([]);
 
-      await page
-        .getByRole("button", { name: "Invite members", exact: true })
-        .click();
-      await expect(
-        page.getByRole("dialog", { name: "Invite a member" }),
-      ).toBeVisible();
-      expect(await axeViolations(page, ['[role="dialog"]'])).toEqual([]);
-
-      await page.keyboard.press("Escape");
-      const reveal = await inviteMember(page);
-      await expect(reveal).toBeVisible();
-      expect(await axeViolations(page, ['[role="dialog"]'])).toEqual([]);
+      const link = await inviteMember(page);
+      await expect(link).toBeVisible();
+      expect(await axeViolations(page)).toEqual([]);
 
       await page.goto(
         `/console/orgs/${signedIn.orgSlug}/people/${signedIn.userSlug}`,

@@ -1,6 +1,7 @@
 # ADR 0473: The managing routes take a bot's token as a session, who gives a right is asked for it with its owner under one lock, and one list answers the access log from both databases
 
-> Status: accepted, built in part: of decision 7 the platform's side, for
+> Status: accepted, built in part: of decision 6 the policy service's one
+> transaction, of decision 7 the platform's side, for
 > members, teams, projects, invitations, clusters' declarations, bots'
 > switches, connections, the trusted signers, apps, installations,
 > instances, operators, seats, registered bots and skills, and of

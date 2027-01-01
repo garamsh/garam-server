@@ -99,6 +99,8 @@ export const chatEn = {
   "chat.deleting": "Deleting…",
   "chat.deleteTitle": "Delete the chat with {name}?",
   "chat.deleteTitleMany": "Delete {count} chats?",
+  "chat.deletedTitle": "Chat deleted",
+  "chat.deletedTitleMany": "{count} chats deleted",
   "chat.deleteLine":
     "The messages are deleted for good. The bot's memory and documents stay.",
   "chat.deleteLinePc":

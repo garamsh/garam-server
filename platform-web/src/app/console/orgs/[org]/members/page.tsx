@@ -1,3 +1,7 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+
+import { Button } from "@garam/design/ui/button";
 import { getSession } from "@/features/auth";
 import {
   getOrg,
@@ -28,7 +32,6 @@ import { roleLabel } from "../../../_components/role-label";
 import { SettingsEmpty } from "../../../_components/settings/frame";
 import { SettingsScreen } from "../../../_components/settings/screen";
 import { CreateProjectDialog } from "../projects/_components/create-project-dialog";
-import { InviteDialog } from "./_components/invite-dialog";
 import { MailEveryone } from "./_components/mail-everyone";
 import {
   MembersScreen,
@@ -64,6 +67,8 @@ export default async function MembersPage({ params, searchParams }: Params) {
   const refused = t("shared.cannotView", { subject });
   const unanswered = t("shared.apiUnreachableBody", { subject });
   const base = orgHref(org, "members");
+  // `?invite` asks for the form an invitation is made on.
+  if (query.invite !== undefined) redirect(`${base}/add`);
   // The invitations are a tab of whoever may invite.
   const tabs = (
     current: MembersTab,
@@ -202,9 +207,11 @@ export default async function MembersPage({ params, searchParams }: Params) {
     readMemberChoices(org, undefined, {
       invite: { action: "iam:org.invite" },
       owner: { action: "iam:org.delete" },
+      bot: { action: "iam:bot.create" },
     }),
   ]);
   const mayInvite = choices.may.get("invite") !== "denied";
+  const mayAdd = mayInvite || choices.may.get("bot") !== "denied";
   const [pending, session] = await Promise.all([
     mayInvite ? readPendingInvitations(org) : null,
     getSession(),
@@ -224,19 +231,18 @@ export default async function MembersPage({ params, searchParams }: Params) {
       {!(people.status === "ok" && people.data.length < 2) && (
         <MailEveryone org={org} />
       )}
-      {mayInvite ? (
-        <InviteDialog
-          org={org}
-          defaultOpen={query.invite !== undefined}
-          mails={pending?.status === "ok" && pending.data.mails}
-          admins={administers}
-        />
+      {mayAdd ? (
+        <Button asChild>
+          <Link href={mayInvite ? `${base}/add` : `${base}/add?kind=bot`}>
+            {t("addMember.title")}
+          </Link>
+        </Button>
       ) : (
         <InactiveButton
           variant="default"
           reason={t("admin.members.inviteReason")}
         >
-          {t("console.memberList.invite")}
+          {t("addMember.title")}
         </InactiveButton>
       )}
     </div>

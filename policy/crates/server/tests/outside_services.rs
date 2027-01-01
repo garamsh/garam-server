@@ -274,9 +274,11 @@ async fn seed(pool: &PgPool) {
     )
     .unwrap();
     store
+        .begin(&org)
+        .await
+        .unwrap()
         .create(NewPolicy {
             grn: "grn:acme/iam/policy/owen",
-            org: &org,
             name: "seeded",
             body: owning,
             created_by: "test",
@@ -284,7 +286,10 @@ async fn seed(pool: &PgPool) {
         .await
         .unwrap();
     store
-        .activate(&org, "grn:acme/iam/policy/owen")
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate("grn:acme/iam/policy/owen")
         .await
         .unwrap();
     let right = PermitRight::ask(
@@ -329,16 +334,24 @@ async fn seed(pool: &PgPool) {
     ] {
         let body = Body::permit(&engine, &right, &allows(caller, actions)).unwrap();
         store
+            .begin(&org)
+            .await
+            .unwrap()
             .create(NewPolicy {
                 grn,
-                org: &org,
                 name: "seeded",
                 body,
                 created_by: "grn:acme/iam/user/owen",
             })
             .await
             .unwrap();
-        store.activate_permit(&org, grn, &right).await.unwrap();
+        store
+            .begin(&org)
+            .await
+            .unwrap()
+            .activate_permit(grn, &right)
+            .await
+            .unwrap();
     }
 }
 

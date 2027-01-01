@@ -142,6 +142,7 @@ api:
   connections:
     secretName: garam-connections
     clientSecrets: [tracker-client-secret]
+    callsPerMinute: 60
   # The policy feed delivered, to an address of its own rather than
   # the service this chart deploys, with an injector's annotation
   # putting the signing key file in the pod (ADR-0140). The minimal
