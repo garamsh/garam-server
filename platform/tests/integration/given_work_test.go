@@ -325,7 +325,7 @@ func TestGivenWork_WhatBeganIsNotHandedOutAgain(t *testing.T) {
 
 func TestGivenWork_WhatNeverBeginsIsSetAsideAfterThree(t *testing.T) {
 	w := newStartWorld(t, "startaside", botrun.Limits{})
-	w.give(w.ada)
+	made := w.give(w.ada)
 	var runs []string
 	for attempt := 1; attempt <= botrun.GivenAttempts; attempt++ {
 		turn, ok := w.poll("")
@@ -337,6 +337,9 @@ func TestGivenWork_WhatNeverBeginsIsSetAsideAfterThree(t *testing.T) {
 	assert.False(t, ok)
 	assert.Equal(t, []string{"not_begun", "not_begun", "set_aside"},
 		[]string{w.ended(runs[0]), w.ended(runs[1]), w.ended(runs[2])})
+	// What a bot may read of its own task is judged by this column.
+	assert.Equal(t, botrun.GivenAttempts, w.count(`SELECT count(*) FROM bot_runs WHERE task_id = $1`, made.ID),
+		"the run of every hand-out names its task")
 }
 
 func TestGivenWork_OneForbiddenSinceTheHandOutStopsTheBeginning(t *testing.T) {

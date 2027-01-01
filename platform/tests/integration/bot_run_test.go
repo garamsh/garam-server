@@ -42,7 +42,8 @@ import (
 func TestBotRun_WhatBeganItGoesOnWithTheRun(t *testing.T) {
 	w := newBotRunWorld(t, "runkind")
 	before := w.begin(w.beginning())
-	execSQL(t, w.pool, `UPDATE bot_runs SET kind = 'given', outside = true WHERE id = $1`, before.ID)
+	on := uuid.NewString()
+	execSQL(t, w.pool, `UPDATE bot_runs SET kind = 'given', outside = true, task_id = $2 WHERE id = $1`, before.ID, on)
 	execSQL(t, w.pool, `INSERT INTO bot_run_askers (run_id, who_grn) VALUES ($1, $2)`, before.ID, w.sender.String())
 
 	w.quiet(before.ID)
@@ -55,6 +56,9 @@ func TestBotRun_WhatBeganItGoesOnWithTheRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{w.owner.String(), w.sender.String()}, askers)
 	assert.Equal(t, botrun.KindGiven, w.begin(next).Kind, "the same request again answers it")
+	var kept string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT task_id::text FROM bot_runs WHERE id = $1`, run.ID).Scan(&kept))
+	assert.Equal(t, on, kept, "and it names the task the run before was on")
 }
 
 type botRunWorld struct {
