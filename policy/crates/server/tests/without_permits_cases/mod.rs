@@ -29,6 +29,7 @@ impl Platform {
             probe: true,
             without_permits,
             actor: None,
+            asked_before: String::new(),
         }
     }
 

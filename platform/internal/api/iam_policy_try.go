@@ -31,7 +31,7 @@ func (s *Server) TryIamPolicy(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeError(w, err)
 		return
 	}
-	result, err := s.policyRelay.Try(r.Context(), pw.Writer, pw.Org, trial)
+	result, err := s.tryParts(r.Context(), pw.Writer, pw.Org, trial)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -44,6 +44,13 @@ func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
+	if len(roles) > 0 {
+		if err := s.authorizeBeside(r, orgGRN(orgSlug), orgGRN(orgSlug), u,
+			org.ActionGroupGrant, org.ActionGroupCreate); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	parent, err := parentGRN(body.Parent)
 	if err != nil {
 		writeError(w, err)
@@ -194,6 +201,13 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
+	if body.Roles != nil {
+		if err := s.authorizeBeside(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u,
+			org.ActionGroupGrant, org.ActionGroupUpdate); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	parent, err := parentPatch(body)
 	if err != nil {
 		writeError(w, err)
@@ -299,7 +313,7 @@ func (s *Server) ListGroupMembers(w http.ResponseWriter, r *http.Request, orgSlu
 }
 
 // AddGroupMember adds a member to a group. Requires iam:group.member-add
-// on the group, and iam:policy.attach on the organization where the group
+// on the group, and iam:group.grant on the organization where the group
 // holds grants. Where one of them is admin it also asks what granting a
 // role above member takes.
 func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
@@ -337,7 +351,7 @@ func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug 
 		return
 	}
 	if len(grants) > 0 {
-		if err := s.authorize(r, orgGRN(orgSlug), u, org.ActionPolicyAttach); err != nil {
+		if err := s.authorize(r, orgGRN(orgSlug), u, org.ActionGroupGrant); err != nil {
 			writeError(w, err)
 			return
 		}

@@ -98,6 +98,14 @@ type Reply struct {
 	Suggests *Dialogue
 }
 
+// Answer is what a bot answers a turn.
+type Answer struct {
+	Body string
+	// Failure is what its task failed for, nil where it did not or the bot
+	// did not say.
+	Failure *Failure
+}
+
 // Turns is a bot's side of the chat turns: what it is handed and how it
 // answers. Every call names the bot, which the caller has proved is the
 // caller.
@@ -122,7 +130,7 @@ type Turns interface {
 	// ClaimTurn hands holder the bot's oldest ready turn, or answers
 	// ErrNoTurn.
 	ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (Turn, error)
-	// ReplyTurn keeps body, checked by Body, as the bot's answer to the
+	// ReplyTurn keeps answer, its body checked by Body, as the bot's to the
 	// turn in its conversation, and answers it and true; a turn the bot
 	// answered before keeps its answer, answered with false. A turn
 	// garam answered with a notice takes the bot's answer after it. A
@@ -131,7 +139,7 @@ type Turns interface {
 	// ErrStaleTurn. Once the time a stopped turn is given has passed it
 	// is ErrStopped.
 	// Its answer completes the turn, which is not handed out again.
-	ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim, body string) (Reply, bool, error)
+	ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim string, answer Answer) (Reply, bool, error)
 	// Forgets answers a page of the names of the bot's deleted
 	// conversations it has not acknowledged, the oldest first, and the
 	// token of the next page, nil on the last (ADR-0413). p's cursor is

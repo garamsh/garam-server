@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -116,6 +116,13 @@ pub struct OrgPolicies {
     pub guardrails: Vec<Policy>,
     /// Its `permit` policies (ADR-0144).
     pub permits: Vec<Policy>,
+    /// Which of those were stored before the actions were divided
+    /// (ADR-0473 decision 18).
+    pub earlier: HashSet<PolicyId>,
+    /// Which of the earlier ones are asked by the action of today as
+    /// well: those that name a part and cannot be read as one stored
+    /// since.
+    pub both: HashSet<PolicyId>,
 }
 
 /// Reads an organization's active policies.
@@ -174,25 +181,41 @@ fn assemble(
 ) -> Result<Arc<Policies>, Error> {
     // Named by the organization they came from: two organizations choose
     // ids alone, and a shared id would fail the composition.
+    let mut earlier_ids = own.earlier;
+    let mut both_ids = own.both;
     let sender_guardrails: Vec<Policy> = match sender {
         Some(sender) => from
             .guardrails
             .into_iter()
             .map(|guardrail| {
                 let id = PolicyId::new(format!("{sender}/{}", guardrail.id()));
+                if from.earlier.contains(guardrail.id()) {
+                    earlier_ids.insert(id.clone());
+                }
+                if from.both.contains(guardrail.id()) {
+                    both_ids.insert(id.clone());
+                }
                 guardrail.new_id(id)
             })
             .collect(),
         None => Vec::new(),
     };
-    let written = [
+    let all = [
         own.guardrails.as_slice(),
         own.permits.as_slice(),
         sender_guardrails.as_slice(),
     ]
     .concat();
+    let of = |wanted: &dyn Fn(&PolicyId) -> bool| -> Vec<Policy> {
+        all.iter()
+            .filter(|policy| wanted(policy.id()))
+            .cloned()
+            .collect()
+    };
+    let earlier = of(&|id| earlier_ids.contains(id));
+    let since = of(&|id| !earlier_ids.contains(id) || both_ids.contains(id));
     engine
-        .compose_for(principal, &own.links, &written)
+        .compose_for_since(principal, &own.links, &since, &earlier)
         .map(Arc::new)
 }
 

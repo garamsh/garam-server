@@ -227,6 +227,8 @@ var feedClassification = map[string]string{
 	"changeTask":                       "writes the task tables, which no trigger watches (ADR-0467)",
 	"deleteTask":                       "writes the task tables, which no trigger watches (ADR-0467)",
 	"moveTask":                         "writes the task tables, which no trigger watches (ADR-0467)",
+	"linkTask":                         "writes the task tables, which no trigger watches (ADR-0467)",
+	"unlinkTask":                       "writes the task tables, which no trigger watches (ADR-0467)",
 	"answerTaskQuestion":               "writes the task tables, which no trigger watches (ADR-0467)",
 	"withdrawTaskQuestion":             "writes the task tables, which no trigger watches (ADR-0467)",
 	"commentTask":                      "writes the task tables, which no trigger watches (ADR-0467)",

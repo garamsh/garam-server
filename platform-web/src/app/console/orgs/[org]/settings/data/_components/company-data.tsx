@@ -117,7 +117,7 @@ export function CompanyData({
     writeAddress({ [RESUME_QUERY]: null }, "replace");
     if (!takePress(org, press)) return;
     if (press.act === "prepare") go.current();
-    else follow(companyFileHref(org, press.id));
+    else onceLoaded(() => follow(companyFileHref(org, press.id)));
   }, [hydrated, org, resumed]);
 
   useEffect(() => {
@@ -184,6 +184,15 @@ export function CompanyData({
       </SettingsSection>
     </SettingsPage>
   );
+}
+
+/**
+ * Runs `run` once the document has loaded. The page hydrates while it
+ * still arrives, and a download begun then stops it arriving.
+ */
+function onceLoaded(run: () => void) {
+  if (document.readyState === "complete") run();
+  else window.addEventListener("load", run, { once: true });
 }
 
 /** Goes to an address as a press on its link does. */

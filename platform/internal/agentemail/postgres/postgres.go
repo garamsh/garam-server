@@ -6,10 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -18,6 +20,10 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
+
+// lockNotAvailable is PostgreSQL's code for a lock not had within
+// lock_timeout.
+const lockNotAvailable = "55P03"
 
 // Store keeps the rows of email_domains.
 type Store struct {
@@ -31,71 +37,230 @@ func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
 func (s *Store) transact(ctx context.Context, what string, fn func(q *db.Queries) error) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return fn(db.New(tx)) })
+	var refused *pgconn.PgError
+	if errors.As(err, &refused) && refused.Code == lockNotAvailable {
+		return errorx.Wrap(err, what, errorx.KindUnavailable)
+	}
 	if err != nil {
 		return errorx.Wrap(err, what)
 	}
 	return nil
 }
 
-// Connect implements agentemail.Repository.
-func (s *Store) Connect(
-	ctx context.Context, d agentemail.Domain, maxPending int,
-	attach func(context.Context) (agentemail.Attached, error),
-) (agentemail.Domain, error) {
-	err := s.transact(ctx, "connect an email domain", func(q *db.Queries) error {
-		if err := q.HoldConnecting(ctx); err != nil {
+// briefly is transact whose locks refuse rather than wait.
+func (s *Store) briefly(ctx context.Context, what string, fn func(q *db.Queries) error) error {
+	return s.transact(ctx, what, func(q *db.Queries) error {
+		if err := q.HoldBriefly(ctx); err != nil {
+			return err
+		}
+		return fn(q)
+	})
+}
+
+// Reserve implements agentemail.Repository.
+func (s *Store) Reserve(ctx context.Context, h agentemail.Hold, maxPending int) error {
+	return s.briefly(ctx, "reserve an email domain", func(q *db.Queries) error {
+		if err := q.HoldName(ctx, h.Name); err != nil {
 			return err
 		}
 		// Before the limits, so that a retry is told why it is refused.
+		live, err := q.LiveName(ctx, db.LiveNameParams{OrgGrn: h.Org.String(), Name: h.Name})
+		if err != nil {
+			return err
+		}
+		asking, err := q.Asking(ctx, db.AskingParams{OrgGrn: h.Org.String(), Name: h.Name, Now: at(h.At)})
+		if err != nil {
+			return err
+		}
+		if live || asking.OfOrg > 0 {
+			return agentemail.ErrConnecting
+		}
+		if asking.OfGaram > 0 {
+			return errorx.New(errorx.KindUnavailable, "the mail service is being told of this name")
+		}
+		if err := q.HoldConnecting(ctx); err != nil {
+			return err
+		}
+		if err := within(ctx, q, h, maxPending); err != nil {
+			return err
+		}
+		return hold(ctx, q, h, true)
+	})
+}
+
+// within answers ErrLimit where one more connecting passes a limit of
+// the organization, the person or the deployment.
+func within(ctx context.Context, q *db.Queries, h agentemail.Hold, maxPending int) error {
+	since := at(h.At.Add(-time.Hour))
+	if err := q.PruneConnects(ctx, since); err != nil {
+		return err
+	}
+	hour, err := q.CountConnects(ctx, db.CountConnectsParams{
+		OrgGrn: h.Org.String(), ByGrn: h.By.String(), Since: since,
+	})
+	if err != nil {
+		return err
+	}
+	asking, err := q.CountAsking(ctx, db.CountAskingParams{
+		OrgGrn: h.Org.String(), ByGrn: h.By.String(), Now: at(h.At),
+	})
+	if err != nil {
+		return err
+	}
+	of, err := q.CountLive(ctx, h.Org.String())
+	if err != nil {
+		return err
+	}
+	by, err := q.CountPendingBy(ctx, h.By.String())
+	if err != nil {
+		return err
+	}
+	all, err := q.CountAllPending(ctx)
+	if err != nil {
+		return err
+	}
+	if hour.OfOrg >= agentemail.MaxConnectsHourly ||
+		hour.OfPerson >= agentemail.MaxConnectsHourly ||
+		hour.OfAll >= agentemail.MaxConnectsHourlyAll ||
+		of.Live+asking.OfOrg >= agentemail.MaxLivePerOrg ||
+		of.Pending+asking.OfOrg >= agentemail.MaxPendingPerOrg ||
+		by+asking.OfPerson >= agentemail.MaxPendingPerPerson ||
+		all+asking.OfAll >= int64(maxPending) {
+		return agentemail.ErrLimit
+	}
+	return nil
+}
+
+func hold(ctx context.Context, q *db.Queries, h agentemail.Hold, counted bool) error {
+	var org, by string
+	if !h.Org.IsZero() {
+		org, by = h.Org.String(), h.By.String()
+	}
+	return q.InsertConnect(ctx, db.InsertConnectParams{
+		ID: id(h.ID), OrgGrn: org, ByGrn: by, Name: h.Name,
+		At: at(h.At), AskingUntil: at(h.Until), Counted: counted,
+	})
+}
+
+// Confirm implements agentemail.Repository.
+func (s *Store) Confirm(ctx context.Context, h agentemail.Hold, d agentemail.Domain, made bool) error {
+	records, err := json.Marshal(d.Records)
+	if err != nil {
+		return errorx.Wrap(err, "an email domain's records")
+	}
+	changes, err := json.Marshal(d.Changes)
+	if err != nil {
+		return errorx.Wrap(err, "an email domain's changes")
+	}
+	return s.briefly(ctx, "connect an email domain", func(q *db.Queries) error {
 		if err := q.HoldName(ctx, d.Name); err != nil {
 			return err
 		}
-		live, err := q.LiveName(ctx, db.LiveNameParams{OrgGrn: d.Org.String(), Name: d.Name})
+		// A request given up may have had its name taken off since.
+		stands, err := q.ConnectStands(ctx, id(h.ID))
 		if err != nil {
 			return err
 		}
-		if live {
-			return agentemail.ErrConnecting
-		}
-		of, err := q.CountLive(ctx, d.Org.String())
+		asking, err := q.Asking(ctx, db.AskingParams{OrgGrn: d.Org.String(), Name: d.Name, Now: at(h.At)})
 		if err != nil {
 			return err
 		}
-		all, err := q.CountAllPending(ctx)
-		if err != nil {
-			return err
+		if !stands || asking.OfGaram > 0 {
+			return errorx.New(errorx.KindUnavailable, "the connecting took too long")
 		}
-		if of.Live >= agentemail.MaxLivePerOrg || of.Pending >= agentemail.MaxPendingPerOrg || all >= int64(maxPending) {
-			return agentemail.ErrLimit
-		}
-		made, err := q.MadeByGaram(ctx, d.Name)
-		if err != nil {
-			return err
-		}
-		attached, err := attach(ctx)
-		if err != nil {
-			return err
-		}
-		d.Records = attached.Records
-		records, err := json.Marshal(d.Records)
-		if err != nil {
-			return err
-		}
-		changes, err := json.Marshal(d.Changes)
-		if err != nil {
+		if err := q.SettleConnect(ctx, id(h.ID)); err != nil {
 			return err
 		}
 		return q.InsertDomain(ctx, db.InsertDomainParams{
 			ID: id(d.ID), OrgGrn: d.Org.String(), Name: d.Name, Proof: d.Proof, Receives: d.Receives,
 			Records: records, State: string(d.State), Changes: changes,
 			CreatedAt: at(d.CreatedAt), NextLookAt: at(d.NextLookAt),
-			MadeAtService: made || attached.Made,
+			MadeAtService: made, ConnectedBy: h.By.String(),
 		})
 	})
+}
+
+// Abandon implements agentemail.Repository.
+func (s *Store) Abandon(ctx context.Context, h agentemail.Hold, counted bool) error {
+	err := db.New(s.pool).AbandonConnect(ctx, db.AbandonConnectParams{ID: id(h.ID), Counted: counted})
 	if err != nil {
-		return agentemail.Domain{}, err
+		return errorx.Wrap(err, "abandon an email domain connecting")
 	}
-	return d, nil
+	return nil
+}
+
+// ClaimRenewal implements agentemail.Repository.
+func (s *Store) ClaimRenewal(ctx context.Context, h agentemail.Hold, owed bool) (claimed bool, err error) {
+	err = s.briefly(ctx, "claim an email domain name to make again", func(q *db.Queries) error {
+		if err := q.HoldName(ctx, h.Name); err != nil {
+			return err
+		}
+		asking, err := q.Asking(ctx, db.AskingParams{Name: h.Name, Now: at(h.At)})
+		if err != nil || asking.OfAll > 0 {
+			return err
+		}
+		made, err := q.MadeByGaram(ctx, h.Name)
+		if err != nil || !made {
+			return err
+		}
+		if !owed {
+			renewed, err := q.RenewedSince(ctx, db.RenewedSinceParams{
+				Name: h.Name, Since: at(h.At.Add(-24 * time.Hour)),
+			})
+			if err != nil || renewed {
+				return err
+			}
+			if err := q.OweRenewal(ctx, db.OweRenewalParams{Name: h.Name, Now: at(h.At)}); err != nil {
+				return err
+			}
+		}
+		claimed = true
+		return hold(ctx, q, h, false)
+	})
+	return claimed, err
+}
+
+// Renewed implements agentemail.Repository.
+func (s *Store) Renewed(ctx context.Context, h agentemail.Hold, signing []agentemail.Record) error {
+	records, err := json.Marshal(signing)
+	if err != nil {
+		return errorx.Wrap(err, "an email domain's records")
+	}
+	return s.briefly(ctx, "keep an email domain's new records", func(q *db.Queries) error {
+		if err := q.HoldName(ctx, h.Name); err != nil {
+			return err
+		}
+		if err := q.Renew(ctx, db.RenewParams{Name: h.Name, Signing: records}); err != nil {
+			return err
+		}
+		return q.DeleteConnect(ctx, id(h.ID))
+	})
+}
+
+// Unrenewed implements agentemail.Repository.
+func (s *Store) Unrenewed(ctx context.Context, h agentemail.Hold, forgo bool) error {
+	return s.transact(ctx, "give up making an email domain name again", func(q *db.Queries) error {
+		if forgo {
+			if err := q.ForgoRenewal(ctx, h.Name); err != nil {
+				return err
+			}
+		}
+		return q.DeleteConnect(ctx, id(h.ID))
+	})
+}
+
+// Occupied implements agentemail.Repository.
+func (s *Store) Occupied(ctx context.Context, now time.Time) (int, error) {
+	q := db.New(s.pool)
+	pending, err := q.CountAllPending(ctx)
+	if err != nil {
+		return 0, errorx.Wrap(err, "count the pending email domains")
+	}
+	asking, err := q.CountAsking(ctx, db.CountAskingParams{Now: at(now)})
+	if err != nil {
+		return 0, errorx.Wrap(err, "count the email domains being connected")
+	}
+	return int(pending + asking.OfAll), nil
 }
 
 // Get implements agentemail.Repository.
@@ -111,8 +276,25 @@ func (s *Store) Get(ctx context.Context, org grn.GRN, domain uuid.UUID) (agentem
 }
 
 // List implements agentemail.Repository.
-func (s *Store) List(ctx context.Context, org grn.GRN) ([]agentemail.Domain, error) {
-	rows, err := db.New(s.pool).ListDomains(ctx, org.String())
+func (s *Store) List(ctx context.Context, org grn.GRN, after uuid.UUID, limit int) ([]agentemail.Domain, error) {
+	params := db.ListDomainsParams{OrgGrn: org.String(), Most: int32(limit)}
+	if after != uuid.Nil {
+		last, err := s.Get(ctx, org, after)
+		if err != nil {
+			return nil, err
+		}
+		params.AfterAt, params.AfterID = at(last.CreatedAt), id(after)
+	}
+	rows, err := db.New(s.pool).ListDomains(ctx, params)
+	if err != nil {
+		return nil, errorx.Wrap(err, "list email domains")
+	}
+	return all(rows)
+}
+
+// Live implements agentemail.Repository.
+func (s *Store) Live(ctx context.Context, org grn.GRN) ([]agentemail.Domain, error) {
+	rows, err := db.New(s.pool).LiveDomains(ctx, org.String())
 	if err != nil {
 		return nil, errorx.Wrap(err, "list email domains")
 	}
@@ -271,46 +453,67 @@ func (s *Store) End(
 }
 
 // Unused implements agentemail.Repository.
-func (s *Store) Unused(ctx context.Context) ([]string, error) {
-	names, err := db.New(s.pool).UnusedNames(ctx)
+func (s *Store) Unused(ctx context.Context, now time.Time) ([]string, error) {
+	q := db.New(s.pool)
+	names, err := q.UnusedNames(ctx)
 	if err != nil {
 		return nil, errorx.Wrap(err, "list the unused email domain names")
 	}
-	return names, nil
+	left, err := q.LeftNames(ctx, at(now))
+	if err != nil {
+		return nil, errorx.Wrap(err, "list the email domain names left unsettled")
+	}
+	names = append(names, left...)
+	slices.Sort(names)
+	return slices.Compact(names), nil
 }
+
+// releaseFor is how long a name is held while it is taken off.
+const releaseFor = time.Minute
 
 // Release implements agentemail.Repository.
-func (s *Store) Release(ctx context.Context, name string, remove func(context.Context) error) error {
-	return s.transact(ctx, "release an email domain name", func(q *db.Queries) error {
-		if err := q.HoldName(ctx, name); err != nil {
-			return err
-		}
-		unused, err := q.NameUnused(ctx, name)
-		if err != nil || !unused {
-			return err
-		}
-		if err := remove(ctx); err != nil {
-			return err
-		}
-		return q.ForgetMade(ctx, name)
-	})
-}
-
-// Discard implements agentemail.Repository.
-func (s *Store) Discard(ctx context.Context, name string, remove func(context.Context) error) error {
-	return s.transact(ctx, "discard an email domain name", func(q *db.Queries) error {
+func (s *Store) Release(
+	ctx context.Context, name string, now time.Time, remove func(context.Context) error,
+) error {
+	claim := agentemail.Hold{ID: uuid.New(), Name: name, At: now, Until: now.Add(releaseFor)}
+	claimed := false
+	err := s.briefly(ctx, "claim an email domain name to take off", func(q *db.Queries) error {
 		if err := q.HoldName(ctx, name); err != nil {
 			return err
 		}
 		live, err := q.NameLive(ctx, name)
-		if err != nil || live {
+		if err != nil {
 			return err
 		}
-		if err := remove(ctx); err != nil {
+		// A name a row has is where it belongs.
+		if live {
+			return q.SettleName(ctx, db.SettleNameParams{Name: name, Now: at(now)})
+		}
+		asking, err := q.Asking(ctx, db.AskingParams{Name: name, Now: at(now)})
+		if err != nil || asking.OfAll > 0 {
+			return err
+		}
+		claimed = true
+		return hold(ctx, q, claim, false)
+	})
+	if err != nil || !claimed {
+		return err
+	}
+	removed := remove(ctx)
+	ctx = context.WithoutCancel(ctx)
+	err = s.transact(ctx, "settle an email domain name", func(q *db.Queries) error {
+		if err := q.HoldName(ctx, name); err != nil {
+			return err
+		}
+		if err := q.DeleteConnect(ctx, id(claim.ID)); err != nil || removed != nil {
+			return err
+		}
+		if err := q.SettleName(ctx, db.SettleNameParams{Name: name, Now: at(now)}); err != nil {
 			return err
 		}
 		return q.ForgetMade(ctx, name)
 	})
+	return errors.Join(removed, err)
 }
 
 func update(ctx context.Context, q *db.Queries, d agentemail.Domain) error {
@@ -353,7 +556,7 @@ func of(row db.EmailDomain) (agentemail.Domain, error) {
 		ID: row.ID.Bytes, Org: org, Name: row.Name, Proof: row.Proof, Receives: row.Receives,
 		State: agentemail.State(row.State), CreatedAt: row.CreatedAt.Time, NextLookAt: row.NextLookAt.Time,
 		LookedAt: row.LookedAt.Time, PressedAt: row.PressedAt.Time, LostSince: row.LostSince.Time,
-		GoneSince: row.GoneSince.Time, UnansweredSince: row.UnansweredSince.Time,
+		GoneSince: row.GoneSince.Time, RenewalOwed: row.RenewalOwed, UnansweredSince: row.UnansweredSince.Time,
 		Rival: row.RivalID.Bytes, RivalSince: row.RivalSince.Time,
 	}
 	if err := json.Unmarshal(row.Records, &d.Records); err != nil {

@@ -126,12 +126,16 @@ var rowsAsked = map[string]string{
 	"POST /registered-bots/{bot}/cowork/nodes/{node}/runs":                  `{"outcome":"done"}`,
 	"GET /tasks?link=PERSON":                                                ``,
 	"GET /bots/{bot}/tasks":                                                 ``,
+	"GET /work/waiting":                                                     ``,
+	"GET /bots/{bot}/finished-tasks":                                        ``,
 	"GET /bots/{bot}/inbox":                                                 ``,
 	"POST /links/preview":                                                   `{"links":["grn:ORG/iam/document/PAGE"]}`,
 	"GET /tasks/{task}":                                                     ``,
 	"PATCH /tasks/{task}":                                                   `{"version":1,"title":"Count"}`,
 	"POST /tasks":                                                           `{"id":"NEW","title":"Count","assignee":"PERSON"}`,
 	"PUT /tasks/{task}/readers":                                             `{"version":1,"readers":[]}`,
+	"POST /tasks/{task}/links":                                              `{"version":1,"link":"grn:ORG/iam/document/PAGE"}`,
+	"DELETE /tasks/{task}/links?version=1&link=grn:ORG/iam/document/PAGE":   ``,
 	"GET /tasks/{task}/moves":                                               ``,
 	"POST /tasks/{task}/moves":                                              `{"move":"finish","over":"x"}`,
 	"GET /tasks/{task}/questions":                                           ``,
@@ -170,6 +174,7 @@ var rowsAsked = map[string]string{
 // of is held back.
 func TestRun_EveryOperationThatGivesRowsAnswersARun(t *testing.T) {
 	d, tasks := newRunTasks(t)
+	d.declared(t, d.slug)
 	tasks.now, tasks.written = taskOf(4, false), taskOf(5, false)
 	d.store.versions = []document.NodeVersion{{Version: 1}}
 	board := d.store.nodes[cleanPage]
