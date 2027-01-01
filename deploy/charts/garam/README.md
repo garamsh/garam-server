@@ -666,6 +666,10 @@ The email send Secret, named by
 one garam's invitations go out with, and may send as the domains
 organizations connect and as no other. `host` and `daily` are set
 together or not at all, and `username` with the Secret (ADR-0476).
+`api.botEmail.send.eventTopics` names the SNS topics that announce what
+bounced or was reported, to `POST /mail/sns`; with none, nothing is taken
+back and no organization is stopped by itself, at `stopReturns` or
+`stopReports`.
 The plugin registry credential key Secret, named by
 `api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
 32-byte key under `api.pluginRegistryCredentialKey.key`

@@ -33,16 +33,27 @@ storage. `serve api` takes where `GARAM_EMAIL_IN_*` says where from, and
 api` does not sweep and a deployment has no adapter of a mail service's
 domains; it connects no domain, and answers `email_unconfigured` to what
 needs one. So no email is taken for a domain yet.
+**Built: what goes.** A bot asks for a send with its credential or a
+run's token, the one function judges it, and one that waits is pressed by
+the responsible person. It goes by the port `Outbox`, whose adapter is
+SMTP, with copies of the pages and files the bot may read, and `serve
+api` sweeps what is due. What bounces or is reported is taken from the
+service's events, takes the address off, tells the administrators and
+stops an organization that reaches a threshold; `garam email
+status|stop|resume` is an operator's hand on that. A company's data file
+holds the domains, addresses, settings, readers and kept emails, and no
+email garam itself sends has a From on a domain that is a company's. No
+domain is connected yet, so nothing is sent either. No run is given an
+email yet, so a send that answers one is answered as not found.
 **Decided, not built:** those two; asking an administrator for a domain;
-the permission check after the rows, and the actions `iam:email.send` and
-`iam:email.read`; the Inbox rows and `org_changes` rows of a stop and an
-end; reading what was kept, and leaving a bot's list without the rows its
-askers may not read, since no operation lists an Inbox or a thread;
-deleting a bot's email, with the bot or without it, so a deletion that
-asks for it is refused; forwarded addresses; sending, and what is kept of
-a sent email; how many emails wait at the source and how old the oldest
-is, which the queue's own measures say; telling the responsible person
-that a reader was added or that another now answers.
+the permission check after the rows, and the actions `iam:email.read`;
+the Inbox rows and `org_changes` rows of an address's end; reading what
+was received, and what a bot's token reads of what was sent; leaving a
+bot's list without the rows its askers may not read; deleting a bot's
+email, with the bot or without it, so a deletion that asks for it is
+refused; forwarded addresses; how many emails wait at the source and how
+old the oldest is, which the queue's own measures say; telling the
+responsible person that a reader was added or that another now answers.
 
 **Before an adapter of a mail service is wired**, as the first change of
 the one that adds it: the mail service and the DNS are asked outside the
@@ -160,6 +171,9 @@ a time by the database.
 - Why the mail service's verification is not the proof, why a send is
   judged by a row and not by an address in words, and why the bucket
   alone would not do: ADR-0476 §Rejected alternatives.
+- The From of garam's own email is refused on a domain a company has
+  proved, not on one only asked for: anyone can ask for a name, and
+  asking for garam's own would stop every invitation.
 
 ## Open questions
 

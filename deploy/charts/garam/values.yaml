@@ -317,6 +317,9 @@ api:
     # written on every email; in tagHeader and divisionHeader {} stands
     # for the send's ID and the organization's division. botDaily and
     # orgDaily bound a bot and an organization; empty takes 50 and 200.
+    # eventTopics are the SNS topics that announce bounces and reports,
+    # and stopReturns and stopReports the counts of them that stop an
+    # organization; empty takes 5 and 2.
     send:
       host: ""
       port: ""
@@ -330,6 +333,9 @@ api:
       botDaily: ""
       orgDaily: ""
       daily: ""
+      eventTopics: []
+      stopReturns: ""
+      stopReports: ""
     storagePercent: ""
   # Delivers the policy feed to the policy service (ADR-0140), which is
   # a required part of every deployment (ADR-0146), so the rest are

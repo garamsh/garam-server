@@ -48,7 +48,7 @@ spec:
 {{- $_ := set $incomingKeys "sources" (list (dict "secretName" $secret "key" (required "api.botEmail.receive.credentials.accessKeyKey is required once receiving email is set" $incoming.credentials.accessKeyKey)) (dict "secretName" $secret "key" (required "api.botEmail.receive.credentials.secretKeyKey is required once receiving email is set" $incoming.credentials.secretKeyKey))) }}
 {{- end }}
 {{- $outgoing := .Values.api.botEmail.send }}
-{{- $outgoingSet := or $outgoing.host $outgoing.username $outgoing.credentials.secretName $outgoing.daily }}
+{{- $outgoingSet := or $outgoing.host $outgoing.username $outgoing.credentials.secretName $outgoing.daily $outgoing.eventTopics $outgoing.stopReturns $outgoing.stopReports }}
 {{- $outgoingKeys := dict "name" "bot-email-send" "source" "/etc/garam/bot-email-send-secret" "dest" "/run/garam/bot-email-send" "mode" "0400" "sources" list }}
 {{- if and $outgoingSet (or $outgoing.username $outgoing.credentials.secretName) }}
 {{- $secret := required "api.botEmail.send.credentials.secretName is required with api.botEmail.send.username: the password is a Secret reference, never a value" $outgoing.credentials.secretName }}
@@ -292,6 +292,18 @@ spec:
 {{- with $outgoing.divisionHeader }}
             - name: GARAM_EMAIL_OUT_DIVISION_HEADER
               value: {{ . | quote }}
+{{- end }}
+{{- with $outgoing.eventTopics }}
+            - name: GARAM_EMAIL_OUT_EVENT_TOPICS
+              value: {{ join "," . | quote }}
+{{- end }}
+{{- with $outgoing.stopReturns }}
+            - name: GARAM_EMAIL_STOP_RETURNS
+              value: {{ . | int64 | quote }}
+{{- end }}
+{{- with $outgoing.stopReports }}
+            - name: GARAM_EMAIL_STOP_REPORTS
+              value: {{ . | int64 | quote }}
 {{- end }}
 {{- with $outgoing.botDaily }}
             - name: GARAM_EMAIL_SEND_BOT_DAILY

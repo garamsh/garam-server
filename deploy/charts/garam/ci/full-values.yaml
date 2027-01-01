@@ -125,6 +125,10 @@ api:
       botDaily: "40"
       orgDaily: "150"
       daily: "50000"
+      eventTopics:
+        - arn:aws:sns:us-east-1:123456789012:garam-email-events
+      stopReturns: "5"
+      stopReports: "2"
     storagePercent: "10"
   apple:
     clientId: sh.garam.example.signin
