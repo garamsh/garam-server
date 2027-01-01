@@ -21,10 +21,10 @@ import (
 )
 
 const (
-	// held is far past what an announcement takes, and never is an
-	// interval no poll here reads again at: a claim inside held was woken.
-	held  = 20 * time.Second
-	never = time.Hour
+	// wakeWait is far past what an announcement takes, and noInterval an
+	// interval no poll here lives to read again at: a claim was woken.
+	wakeWait   = 20 * time.Second
+	noInterval = time.Hour
 )
 
 // another is a process of its own: a pool of its own, which hears
@@ -76,16 +76,16 @@ func waits[T any](t *testing.T, poll func() (T, error)) func() T {
 		began := time.Now()
 		a := <-answered
 		require.NoError(t, a.err)
-		assert.Less(t, time.Since(began), held/2, "the poll found it by itself")
+		assert.Less(t, time.Since(began), wakeWait/2, "the poll found it by itself")
 		return a.got
 	}
 }
 
-// mailbox is a poll of to's mailbox as the process over p with wakes
+// mailboxPoll is a poll of to's mailbox as the process over p with wakes
 // makes it for holder.
-func mailbox(t *testing.T, p *pgxpool.Pool, wakes *bot.Wakes, to grn.GRN, holder string, interval time.Duration) func() (string, error) {
+func mailboxPoll(t *testing.T, p *pgxpool.Pool, wakes *bot.Wakes, to grn.GRN, holder string, interval time.Duration) func() (string, error) {
 	t.Helper()
-	s, err := message.NewService(messagepg.New(p, keySpace(t, p)), message.Config{Wakes: wakes, Wait: held, PollInterval: interval})
+	s, err := message.NewService(messagepg.New(p, keySpace(t, p)), message.Config{Wakes: wakes, Wait: wakeWait, PollInterval: interval})
 	require.NoError(t, err)
 	return func() (string, error) {
 		c, _, err := s.Poll(context.Background(), to, to, holder, nil, unsigned{})
@@ -111,7 +111,7 @@ func TestWaking_AMessageReachesAPollOfAnotherProcess(t *testing.T) {
 	}
 	wakes := bot.NewWakes()
 	elsewhere := another(t, messagepg.Listening(wakes))
-	poll := mailbox(t, elsewhere, wakes, to, "key-1", never)
+	poll := mailboxPoll(t, elsewhere, wakes, to, "key-1", noInterval)
 	done := func() {
 		execSQL(t, p, `UPDATE messages SET completed_at = now(), body = NULL, body_sealed = NULL, key_version = 0`)
 	}
@@ -152,7 +152,7 @@ func TestWaking_ATurnReachesAPollOfAnotherProcess(t *testing.T) {
 	there := chatpg.New(elsewhere, keySpace(t, elsewhere)).WithArrivals(arrivals)
 	cursor := ""
 	poll := func() (chat.Turn, error) {
-		return chat.PollTurn(ctx, there, to, "key-1", cursor, held, never, admitAll)
+		return chat.PollTurn(ctx, there, to, "key-1", cursor, wakeWait, noInterval, admitAll)
 	}
 	say := func(body string) {
 		_, err := store.Post(ctx, w.org, w.owner.String(), false, chat.Draft{To: to.String(), Body: body})
@@ -192,7 +192,7 @@ func TestWaking_WhatNobodyAnnouncesIsFoundByReadingAgain(t *testing.T) {
 	m, err := message.New(to, grnOf("user", "ada"), "key", "once more")
 	require.NoError(t, err)
 
-	poll := mailbox(t, p, bot.NewWakes(), to, "key-1", time.Second)
+	poll := mailboxPoll(t, p, bot.NewWakes(), to, "key-1", time.Second)
 	got := waits(t, poll)
 	_, err = store.Enqueue(ctx, m, nil)
 	require.NoError(t, err)
@@ -218,7 +218,7 @@ func TestWaking_ALostConnectionHasEveryPollReadAgain(t *testing.T) {
 	wakes, arrivals := bot.NewWakes(), bot.NewWakes()
 	p := another(t, lost(messagepg.Listening(wakes)), lost(chatpg.ArrivalsListening(arrivals)))
 
-	got := waits(t, mailbox(t, p, wakes, to, "key-1", never))
+	got := waits(t, mailboxPoll(t, p, wakes, to, "key-1", noInterval))
 	m, err := message.New(to, w.owner, "key", "a message")
 	require.NoError(t, err)
 	_, err = messagepg.New(w.pool, keySpace(t, w.pool)).Enqueue(ctx, m, nil)
@@ -227,7 +227,7 @@ func TestWaking_ALostConnectionHasEveryPollReadAgain(t *testing.T) {
 
 	store := chatpg.New(p, keySpace(t, p)).WithArrivals(arrivals)
 	turn := waits(t, func() (chat.Turn, error) {
-		return chat.PollTurn(ctx, store, to, "key-1", "", held, never, admitAll)
+		return chat.PollTurn(ctx, store, to, "key-1", "", wakeWait, noInterval, admitAll)
 	})
 	_, err = store.Post(ctx, w.org, w.owner.String(), false, chat.Draft{To: to.String(), Body: "a turn"})
 	require.NoError(t, err)
