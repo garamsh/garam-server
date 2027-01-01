@@ -117,8 +117,13 @@ type Table struct {
 	// another, which UnsealMessages takes alone.
 	Message bool
 	// Word is that its rows are of the scope Words, which UnsealWords
-	// takes alone. Those in plaintext are left and not counted.
+	// takes alone. Those in plaintext are left, and counted apart, until
+	// words are written sealed.
 	Word bool
+	// Settles are statements that settle whose some rows in plaintext
+	// are, at most $1 rows each, and are run until they find none before
+	// the rows are sealed.
+	Settles []string
 	// Batch is how many rows one transaction takes, where it is fewer
 	// than sealBatch.
 	Batch int

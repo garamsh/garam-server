@@ -1066,8 +1066,8 @@ snapshot.
 table once the sealing is on and has reached the rows written before it,
 as the metric `garam_cowork_unsealed_rows` does. Their plaintext stays
 in PostgreSQL's dead tuples until `VACUUM FULL` or a repack of the
-`cowork_` tables, and in the write-ahead log and the backups until those
-expire.
+tables `status` names, and in the write-ahead log and the backups until
+those expire.
 
 **Checking.** `garam cowork check` opens every sealed row and prints, by
 table, how many rows there are, how many are in plaintext and how many
@@ -1107,7 +1107,19 @@ order:
    it writes, the release before it reads.
 2. Once no pod of the release before is left, set `api.sealWords: true`
    and deploy again. That deploy rolls too, as both read both forms.
-   `garam cowork status` counts the rows that are still in plaintext.
+3. The rows written before are sealed by the same pass as the Cowork's,
+   100 at a time, where `api.coworkSealing` is `true`. A pass that stops
+   goes on with what is left, and several processes share the work.
+   `garam_cowork_unsealed_rows` and `garam cowork status` count what is
+   left, and `garam cowork check` ends with an error until it is none.
+   While the setting is off, `status` counts these rows apart and nothing
+   seals them.
+
+The pass writes the form of a text and nothing else: no version of a seat,
+no change of a declaration, no time of an order. Before it seals orders it
+settles whose they are. One whose orderer's account an earlier release
+erased becomes its maker's, and one whose maker is gone too is deleted, as
+nobody is left to read it.
 
 Where a pod of the release before did run beside sealed rows, look at the
 terms that were accepted meanwhile. Such a pod takes sealed instructions
@@ -1122,8 +1134,7 @@ WHERE what IN ('accepted', 'terms_accepted') AND at >= '<when the setting was on
 Write the terms of each such seat once more as they are, and its owner
 accepts them; a member's own application is made anew.
 
-The rows written before stay in plaintext until the release that moves
-them. To go back to a release without the setting, set it off and
+To go back to a release without the setting, set it off and
 deploy, scale both processes to 0, run `garam cowork unseal --words` to
 its end, and go on from step 3 below: 000294 and 000296 refuse while such
 a row is sealed. `helm rollback` comes after that, never before. An older

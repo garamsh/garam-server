@@ -184,15 +184,18 @@ func (s *Passes) owners(ctx context.Context, t Table, condition string) (map[sea
 	return out, pgxerr.Classify(err, "count rows of "+t.Name, nil, nil)
 }
 
-// Unsealed counts, by table, the rows still in plaintext.
+// leaves is whether the rows of t in plaintext stay so: words, until
+// they are written sealed.
+func (s *Passes) leaves(t Table) bool { return t.Word && !s.space.keys.SealsWords() }
+
+// Unsealed counts, by table, the rows in plaintext that a pass seals.
 func (s *Passes) Unsealed(ctx context.Context) (map[string]int64, error) {
-	return s.count(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return t.Word }), "= 0")
+	return s.count(ctx, slices.DeleteFunc(slices.Clone(s.tables), s.leaves), "= 0")
 }
 
-// PlainWords counts, by table, the rows of the scope Words in plaintext,
-// which no pass seals.
-func (s *Passes) PlainWords(ctx context.Context) (map[string]int64, error) {
-	return s.count(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return !t.Word }), "= 0")
+// Left counts, by table, the rows in plaintext that every pass leaves.
+func (s *Passes) Left(ctx context.Context) (map[string]int64, error) {
+	return s.count(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return !s.leaves(t) }), "= 0")
 }
 
 func (s *Passes) count(ctx context.Context, tables []Table, condition string) (map[string]int64, error) {
@@ -273,8 +276,11 @@ func (s *Passes) Seal(ctx context.Context) error {
 		}
 	}
 	for _, t := range s.tables {
-		if t.NeverPlain || t.Word {
+		if t.NeverPlain || s.leaves(t) {
 			continue
+		}
+		if err := s.settle(ctx, t); err != nil {
+			return err
 		}
 		by, err := s.owners(ctx, t, "= 0")
 		if err != nil {
@@ -300,6 +306,23 @@ func (s *Passes) Seal(ctx context.Context) error {
 		}
 		if err := s.skip(ctx, past, k.owner, s.retire(ctx, k)); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// settle runs what t has settled of its rows before they are sealed, a
+// batch in a transaction.
+func (s *Passes) settle(ctx context.Context, t Table) error {
+	for _, statement := range t.Settles {
+		for {
+			done, err := s.space.pool.Exec(ctx, statement, t.batch())
+			if err != nil {
+				return pgxerr.Classify(err, "settle the rows of "+t.Name, nil, nil)
+			}
+			if done.RowsAffected() == 0 {
+				break
+			}
 		}
 	}
 	return nil

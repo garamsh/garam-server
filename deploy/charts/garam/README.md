@@ -918,7 +918,8 @@ rows stay in plaintext, which `garam_cowork_unsealed_rows` and
 written sealed (ADR-0479), by the api and the machine listener together.
 It is false until no pod is left of a release without the value: such a
 pod reads a sealed one as missing. Both are read either way, and turning
-it on is a rolling deploy. Once it was on, `garam cowork unseal --words`
+it on is a rolling deploy. Those written before are then sealed too, where
+`api.coworkSealing` is true. Once it was on, `garam cowork unseal --words`
 runs to its end before any `helm rollback` to such a release.
 
 What the operator creates in OpenBao, the policy text and the auth role

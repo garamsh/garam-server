@@ -164,7 +164,7 @@ func baseTables() []Table {
 		},
 		ofDeclarations("bot_declarations", "t.id", "t.id", "0", "NOT tombstoned"),
 		ofDeclarations("bot_declaration_changes", "t.declaration_id", "t.instance_grn", "t.seq", "op = 'apply'"),
-		ofOrders("store_orders", "store_orders o", "o.*", "''", true, Col("request", product.ColumnRequest, AsText), Col("result", product.ColumnResult, AsText)),
+		ofOrders("store_orders", "store_orders o", "o.*", "''", true, Col("request", product.ColumnRequest, AsText), Col("result", product.ColumnResult, AsText)).settled(settlesOrders),
 		ofOrders("store_orders", "store_orders o", "o.*", "''", false, Col("request", product.ColumnRequest, AsText), Col("result", product.ColumnResult, AsText)),
 		ofOrders("store_order_messages", "store_order_messages m JOIN store_orders o ON o.id = m.order_id", "m.*", "t.order_id::text", true, Col("body", product.ColumnMessage, AsText)),
 		ofOrders("store_order_messages", "store_order_messages m JOIN store_orders o ON o.id = m.order_id", "m.*", "t.order_id::text", false, Col("body", product.ColumnMessage, AsText)),
@@ -198,6 +198,25 @@ func ofOrders(name, from, kept, row string, person bool, columns ...Column) Tabl
 		Name: name, From: "(SELECT " + kept + ", " + owner + " AS key_owner FROM " + from + " WHERE " + whose + ") t", Lock: "t", Word: true,
 		Owner: "t.key_owner", Person: person, Page: "t.id", Key: "t.id", Sub: "0", Row: row, Columns: columns, Scope: &seal.Words,
 	}
+}
+
+// settlesOrders says of each order in plaintext whose orderer is gone
+// that it is its maker's, as an earlier release's erasing of an account
+// did not, and deletes one whose maker is gone too: nobody is left to
+// read it (ADR-0480).
+var settlesOrders = []string{
+	`UPDATE store_orders SET with_maker = true WHERE id IN (SELECT id FROM store_orders
+		WHERE key_version = 0 AND NOT with_maker AND maker_org_grn IS NOT NULL AND orderer_is_gone(placed_by_grn)
+		ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)`,
+	`DELETE FROM store_orders WHERE id IN (SELECT id FROM store_orders
+		WHERE key_version = 0 AND maker_org_grn IS NULL AND orderer_is_gone(placed_by_grn)
+		ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)`,
+}
+
+// settled is t whose rows are settled by statements first.
+func (t Table) settled(statements []string) Table {
+	t.Settles = statements
+	return t
 }
 
 // ofTask answers the description of a table of what was said of a task:

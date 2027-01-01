@@ -626,7 +626,7 @@ func TestCoworkSealing_PlaintextRowsAreSealedOnceByEveryProcessTogether(t *testi
 	left, err = w.store.Unsealed(ctx)
 	require.NoError(t, err)
 	assert.Zero(t, total(left))
-	assert.ElementsMatch(t, wordTables, found(t, w.pool, secret), "all but the words, which no pass seals yet")
+	assert.Empty(t, found(t, w.pool, secret))
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM cowork_space_keys WHERE owner_grn = $1`, w.org.String()),
 		"the processes made one key")
 
@@ -673,7 +673,7 @@ func TestCoworkSealing_NoPassSealsWhatIsBeingUnsealed(t *testing.T) {
 	require.Error(t, pass)
 	assert.True(t, errorx.IsKind(pass, errorx.KindFailedPrecondition), "%v", pass)
 	require.NoError(t, w.store.Seal(ctx), "the next pass seals again")
-	assert.ElementsMatch(t, wordTables, found(t, w.pool, secret), "all but the words, which no pass seals yet")
+	assert.Empty(t, found(t, w.pool, secret))
 }
 
 // beforeStatement calls do before each statement that begins so.
@@ -1026,7 +1026,7 @@ func TestCoworkCommand_ShowsRotatesRewrapsAndUnsealsAsADeploymentDoes(t *testing
 	require.NoError(t, err)
 	for _, table := range plainTables() {
 		if slices.Contains(wordTables, table) {
-			assert.Regexp(t, table+`: \d+ rows in plaintext, of what bots are told and orders say, which nothing seals yet\n`, out)
+			assert.Regexp(t, table+`: \d+ rows in plaintext, of what bots are told and orders say, left while GARAM_SEAL_WORDS is off\n`, out)
 			continue
 		}
 		assert.Contains(t, out, table+": 0 rows in plaintext\n")

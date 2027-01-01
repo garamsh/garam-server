@@ -82,6 +82,8 @@ func newCoworkCommand() *cobra.Command {
 		Long: "Make the one pass serve api makes at its start with the sealing " +
 			"on, for an upgrade that checks what it did before anybody is " +
 			"served. Every process that writes the rows is stopped meanwhile. " +
+			"What bots are told and orders say is left while " +
+			"GARAM_SEAL_WORDS is off. " +
 			"garam cowork check then says how each table stands.",
 		Args: cobra.NoArgs,
 		RunE: withCowork(func(ctx context.Context, out io.Writer, store *documentpg.Store) error {
@@ -308,12 +310,12 @@ func coworkStatus(ctx context.Context, out io.Writer, store *documentpg.Store) e
 			return err
 		}
 	}
-	words, err := store.PlainWords(ctx)
+	words, err := store.Left(ctx)
 	if err != nil {
 		return err
 	}
 	for _, name := range slices.Sorted(maps.Keys(words)) {
-		if _, err := fmt.Fprintf(out, "%s: %d rows in plaintext, of what bots are told and orders say, which nothing seals yet\n", name, words[name]); err != nil {
+		if _, err := fmt.Fprintf(out, "%s: %d rows in plaintext, of what bots are told and orders say, left while GARAM_SEAL_WORDS is off\n", name, words[name]); err != nil {
 			return err
 		}
 	}
@@ -435,7 +437,7 @@ type unsealedRows struct{ gauge *prometheus.GaugeVec }
 func newUnsealedRows(registry prometheus.Registerer) (*unsealedRows, error) {
 	gauge := prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "garam_cowork_unsealed_rows",
-		Help: "Cowork rows still kept in plaintext, by table.",
+		Help: "Rows still kept in plaintext that the sealing takes, by table.",
 	}, []string{"table"})
 	if err := registry.Register(gauge); err != nil {
 		return nil, errorx.Wrap(err, "register the unsealed rows gauge", errorx.KindInternal)

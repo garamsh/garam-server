@@ -190,7 +190,7 @@ func TestWordSealing_IsOffUntilItIsSet(t *testing.T) {
 	out, err := coworkCommand(t, os.Getenv("GARAM_TEST_DATABASE_URL"))("status")
 	require.NoError(t, err)
 	for _, table := range wordTables {
-		assert.Regexp(t, table+`: [1-9]\d* rows in plaintext, of what bots are told and orders say`, out)
+		assert.Regexp(t, table+`: [1-9]\d* rows in plaintext, of what bots are told and orders say, left while GARAM_SEAL_WORDS is off`, out)
 	}
 }
 
