@@ -78,14 +78,18 @@ func (s *Server) askWithOwner(r *http.Request, c *caller) error {
 }
 
 func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, who func(*http.Request) (*user.User, error)) (*caller, error) {
-	c, err := s.coworkIn(r, orgSlug, who)
+	if s.cowork == nil {
+		return nil, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
+	}
+	u, err := who(r)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.authorize(r, c.org, c.user, action); err != nil {
+	if err := s.askWithOwner(r, &caller{user: u}); err != nil {
 		return nil, err
 	}
-	return c, nil
+	// The membership and the service are read once, with the action.
+	return s.authorizedCaller(r, orgGRN(orgSlug), orgGRN(orgSlug), u, action)
 }
 
 // serviceTypeDocument is the GRN type of a Cowork page as the policy

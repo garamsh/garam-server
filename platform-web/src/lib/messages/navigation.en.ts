@@ -18,7 +18,7 @@ export const navigationEn = {
   "nav.places": "Bot clusters",
   "nav.connectors": "Connectors",
   "nav.permissions": "Permissions",
-  "nav.audit": "Audit log",
+  "nav.audit": "Access log",
   "nav.device": "Sign in the CLI",
   "palette.title.actions": "Actions on this page",
   "palette.title.search": "Search or jump to",

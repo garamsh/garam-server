@@ -36,6 +36,7 @@ const SAME = new Set([
   // Only the two slots and the mark between them.
   "audit.action",
   "console.roleOf",
+  "accessLog.at",
   // The CLI is named as its program is.
   "sessions.cli",
   // The bots table heads the column as its mockup does.
@@ -119,11 +120,11 @@ describe("a Korean particle after a slot", () => {
   const t = translator("ko");
 
   it("takes the form the filled word reads with", () => {
-    expect(t("audit.event.memberJoined", { who: "민지", role: "소유자" })).toBe(
-      "민지님이 소유자로 들어왔습니다",
+    expect(t("accessLog.roleChanged", { role: "소유자" })).toBe(
+      "역할을 소유자로 바꿈",
     );
-    expect(t("audit.event.memberJoined", { who: "민지", role: "구성원" })).toBe(
-      "민지님이 구성원으로 들어왔습니다",
+    expect(t("accessLog.roleChanged", { role: "구성원" })).toBe(
+      "역할을 구성원으로 바꿈",
     );
     expect(t("shared.cannotView", { subject: "UI Review R2" })).toBe(
       "UI Review R2를 볼 수 없습니다",
