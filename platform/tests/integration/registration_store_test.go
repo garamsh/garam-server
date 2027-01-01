@@ -31,6 +31,14 @@ type registrationWorld struct {
 	owner, sender grn.GRN
 }
 
+// soulOf is what the bot g is told.
+func soulOf(t testing.TB, s registration.Store, g grn.GRN) string {
+	t.Helper()
+	soul, err := s.Soul(context.Background(), g)
+	require.NoError(t, err)
+	return soul.Text
+}
+
 func newRegistrationWorld(t testing.TB, name string) registrationWorld {
 	t.Helper()
 	return registrationWorldIn(t, pool(t), name)
@@ -85,7 +93,7 @@ func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 	assert.Equal(t, registration.IsolationOnThisPC, b.Isolation)
 	assert.Equal(t, 1, b.SoulVersion)
 	assert.Equal(t, "Ada", b.OwnerName)
-	assert.Equal(t, "Reads pull requests.", b.Soul)
+	assert.Equal(t, "Reads pull requests.", soulOf(t, w.store, b.GRN))
 
 	_, err = w.store.Send(ctx, b.GRN, w.sender, "too early")
 	assert.ErrorIs(t, err, registration.ErrNotActive)

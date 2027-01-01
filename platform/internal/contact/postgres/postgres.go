@@ -39,38 +39,48 @@ func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
 }
 
 // declaredBots answers the bots p names, and the role each declaration
-// gives.
+// gives: none for one that does not open.
 func (s *Store) declaredBots(ctx context.Context, p db.ListDeclaredBotsParams) (rows []db.ListDeclaredBotsRow, roles []string, err error) {
 	const op = "list declared bots"
 	err = s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
 		if rows, err = s.q.WithTx(tx).ListDeclaredBots(ctx, p); err != nil {
 			return pgxerr.Classify(err, op, nil, nil)
 		}
-		kept := make([]botpg.KeptObject, len(rows))
-		for i, r := range rows {
-			kept[i] = botpg.KeptObject{Instance: r.InstanceGrn, ID: r.ID, Plain: r.Object, Sealed: r.ObjectSealed, Version: r.KeyVersion}
-		}
-		objects, err := botpg.Objects(ctx, keys, kept...)
-		if err != nil {
-			return err
-		}
 		roles = make([]string, len(rows))
-		for i, o := range objects {
-			var bot struct {
-				Spec struct {
-					Persona struct {
-						Role string `json:"role"`
-					} `json:"persona"`
-				} `json:"spec"`
+		for i, r := range rows {
+			roles[i] = r.Role
+			if r.KeyVersion == 0 {
+				continue
 			}
-			if err := json.Unmarshal(o, &bot); err != nil {
-				return errorx.Wrap(err, "read the role a bot is declared with", errorx.KindInternal)
+			opened, err := botpg.Opened(ctx, keys, botpg.KeptObject{Instance: r.InstanceGrn, ID: r.ID, Sealed: r.ObjectSealed, Version: r.KeyVersion})
+			if err != nil {
+				return err
 			}
-			roles[i] = bot.Spec.Persona.Role
+			if opened[0].Unreadable {
+				continue
+			}
+			if roles[i], err = roleOf(opened[0].JSON); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
 	return rows, roles, err
+}
+
+// roleOf is the role that the Bot object gives.
+func roleOf(object json.RawMessage) (string, error) {
+	var bot struct {
+		Spec struct {
+			Persona struct {
+				Role string `json:"role"`
+			} `json:"persona"`
+		} `json:"spec"`
+	}
+	if err := json.Unmarshal(object, &bot); err != nil {
+		return "", errorx.Wrap(err, "read the role a bot is declared with", errorx.KindInternal)
+	}
+	return bot.Spec.Persona.Role, nil
 }
 
 // Entries implements contact.Store.

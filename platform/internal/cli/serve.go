@@ -250,7 +250,7 @@ func serveAPI(cmd *cobra.Command) error {
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
 	}).OnAnswered(chatpg.TaskAnswered)
 	issuer, err := identityIssuer(sessions, obs.logger,
-		append(clients, identity.WithBotOwners(registrationpg.NewOwners(pool), orgpg.New(pool), botrecordpg.New(pool)),
+		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
 			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool, documents)),
 			identity.WithErrands(documents), identity.WithRuns(botrunpg.New(pool)))...)

@@ -1104,13 +1104,54 @@ decision 14). They are written sealed only while `GARAM_SEAL_WORDS` is
    it writes, the release before it reads.
 2. Once no pod of the release before is left, set `api.sealWords: true`
    and deploy again. That deploy rolls too, as both read both forms.
+   `garam cowork status` counts the rows that are still in plaintext.
+
+Where a pod of the release before did run beside sealed rows, look at the
+terms that were accepted meanwhile. Such a pod takes sealed instructions
+for empty ones and writes the new version's number over the bot's older
+text, which the database does not refuse:
+
+```sql
+SELECT at, seat_grn, bot_grn, version FROM bot_seat_moves
+WHERE what IN ('accepted', 'terms_accepted') AND at >= '<when the setting was on>';
+```
+
+Write the terms of each such seat once more as they are, and its owner
+accepts them; a member's own application is made anew.
 
 The rows written before stay in plaintext until the release that moves
 them. To go back to a release without the setting, set it off and
 deploy, scale both processes to 0, run `garam cowork unseal --words` to
 its end, and go on from step 3 below: 000294 refuses while such a row is
-sealed. An older pod beside a sealed row reads it as missing: a bot is
-handed no instructions.
+sealed. `helm rollback` comes after that, never before. An older pod
+beside a sealed row reads it as missing: a bot is handed no instructions.
+
+**What does not open.** The log says `a sealed text does not open` with its
+column and its row. A list goes on without the text, a file of the
+organization names it as left out, and what reads the one answers an
+error. A connector that asks for every declaration of its instance gets
+an error as long as one of them does not open, since it takes down what is
+left out. What it already runs goes on. To mend a declaration:
+
+1. Its last change holds the same sealed object for 30 days. Take it
+   from there:
+
+   ```sql
+   UPDATE bot_declarations d SET object = c.object, object_sealed = c.object_sealed, key_version = c.key_version
+   FROM bot_declaration_changes c
+   WHERE c.instance_grn = d.instance_grn AND c.declaration_id = d.id AND c.generation = d.generation
+     AND c.op = 'apply' AND d.id = '<declaration>';
+   ```
+
+2. Where that does not open either, take the row's `object`,
+   `object_sealed` and `key_version` from a backup in which it opens.
+3. With neither, delete the declaration and declare the bot under another
+   identifier. A deletion reads no object, and the bot's memory goes with
+   it.
+
+While it does not open, a change of what the organization's bots reach
+goes to every other bot, and to this one once it is mended and declared
+again.
 
 **Going back a release.** No older pod starts before the last row is in
 plaintext. In this order:

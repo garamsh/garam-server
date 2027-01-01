@@ -128,7 +128,7 @@ func TestServeMachine_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 	require.NoError(t, err)
 	placed, key := bot.BotGRN(w.org.Identifier, id), dpoptest.NewKey(t)
 	issuer, err := identity.NewIssuer(issuerURL, keys.signing, authnpg.NewSessionStore(w.pool), nil,
-		identity.WithBotOwners(registrationpg.NewOwners(w.pool), orgpg.New(w.pool), botrecordpg.New(w.pool)),
+		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgpg.New(w.pool), botrecordpg.New(w.pool)),
 		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool, keySpace(t, w.pool))), identity.WithRuns(botrunpg.New(w.pool)))
 	require.NoError(t, err)
 	issued, err := issuer.IssueDelegation(t.Context(), identity.Delegation{

@@ -41,28 +41,10 @@ type Store struct {
 var _ registration.Store = (*Store)(nil)
 
 // New constructs a Postgres-backed store that seals and opens with keys.
+// One that is asked for no SOUL and no mail needs none and may be given
+// nil.
 func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
 	return &Store{pool: pool, q: db.New(pool), keys: keys}
-}
-
-// Owners reads registrations for what asks whose a bot is. It opens
-// nothing, so that no sign-in of a bot waits for a key.
-type Owners struct{ q *db.Queries }
-
-// NewOwners constructs the reader of registrations over pool.
-func NewOwners(pool *pgxpool.Pool) Owners { return Owners{q: db.New(pool)} }
-
-// Get answers the registration of g without its SOUL.
-func (o Owners) Get(ctx context.Context, g grn.GRN) (*registration.Bot, error) {
-	r, err := o.q.GetRegisteredBot(ctx, g.String())
-	if err != nil {
-		return nil, pgxerr.Classify(err, "get registered bot", registration.ErrBotNotFound, nil)
-	}
-	b, err := bot(r.RegisteredBot, r.OwnerName)
-	if err != nil {
-		return nil, err
-	}
-	return &b, nil
 }
 
 // Request writes the owner's offer as requested, within the member's
@@ -273,27 +255,35 @@ func (s *Store) Memories(ctx context.Context, person grn.GRN) ([]registration.Re
 }
 
 func (s *Store) ListActive(ctx context.Context, org grn.GRN) ([]registration.Bot, error) {
-	const op = "list registered bots"
-	return s.bots(ctx, op, func(q *db.Queries) ([]db.GetRegisteredBotRow, error) {
-		rows, err := q.ListActiveRegisteredBots(ctx, db.ListActiveRegisteredBotsParams{OrgGrn: org.String(), Max: registration.MaxListed})
-		out := make([]db.GetRegisteredBotRow, len(rows))
-		for i, r := range rows {
-			out[i] = db.GetRegisteredBotRow(r)
+	rows, err := s.q.ListActiveRegisteredBots(ctx, db.ListActiveRegisteredBotsParams{OrgGrn: org.String(), Max: registration.MaxListed})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list registered bots", nil, nil)
+	}
+	out := make([]registration.Bot, 0, len(rows))
+	for _, r := range rows {
+		b, err := bot(r.RegisteredBot, r.OwnerName)
+		if err != nil {
+			return nil, err
 		}
-		return out, pgxerr.Classify(err, op, nil, nil)
-	})
+		out = append(out, b)
+	}
+	return out, nil
 }
 
 func (s *Store) ListAll(ctx context.Context, org grn.GRN) ([]registration.Bot, error) {
-	const op = "list registrations"
-	return s.bots(ctx, op, func(q *db.Queries) ([]db.GetRegisteredBotRow, error) {
-		rows, err := q.ListRegisteredBots(ctx, db.ListRegisteredBotsParams{OrgGrn: org.String(), Max: registration.MaxListed})
-		out := make([]db.GetRegisteredBotRow, len(rows))
-		for i, r := range rows {
-			out[i] = db.GetRegisteredBotRow(r)
+	rows, err := s.q.ListRegisteredBots(ctx, db.ListRegisteredBotsParams{OrgGrn: org.String(), Max: registration.MaxListed})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list registrations", nil, nil)
+	}
+	out := make([]registration.Bot, 0, len(rows))
+	for _, r := range rows {
+		b, err := bot(r.RegisteredBot, r.OwnerName)
+		if err != nil {
+			return nil, err
 		}
-		return out, pgxerr.Classify(err, op, nil, nil)
-	})
+		out = append(out, b)
+	}
+	return out, nil
 }
 
 func (s *Store) Get(ctx context.Context, g grn.GRN) (*registration.Bot, error) {
@@ -305,50 +295,32 @@ func (s *Store) Get(ctx context.Context, g grn.GRN) (*registration.Bot, error) {
 }
 
 func (s *Store) read(ctx context.Context, g grn.GRN) (registration.Bot, error) {
-	const op = "get registered bot"
-	found, err := s.bots(ctx, op, func(q *db.Queries) ([]db.GetRegisteredBotRow, error) {
-		r, err := q.GetRegisteredBot(ctx, g.String())
-		return []db.GetRegisteredBotRow{r}, pgxerr.Classify(err, op, registration.ErrBotNotFound, nil)
-	})
+	r, err := s.q.GetRegisteredBot(ctx, g.String())
 	if err != nil {
-		return registration.Bot{}, err
+		return registration.Bot{}, pgxerr.Classify(err, "get registered bot", registration.ErrBotNotFound, nil)
 	}
-	return found[0], nil
+	return bot(r.RegisteredBot, r.OwnerName)
 }
 
-// bots answers the registrations read answers, with what each is told. A
-// SOUL that does not open is an error, and not one that says nothing.
-func (s *Store) bots(ctx context.Context, op string, read func(q *db.Queries) ([]db.GetRegisteredBotRow, error)) ([]registration.Bot, error) {
-	var out []registration.Bot
+// Soul implements registration.Store.
+func (s *Store) Soul(ctx context.Context, g grn.GRN) (registration.Soul, error) {
+	const op = "read what a registered bot is told"
+	var out registration.Soul
 	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
-		rows, err := read(s.q.WithTx(tx))
+		r, err := s.q.WithTx(tx).GetRegisteredBotSoul(ctx, g.String())
+		if err != nil {
+			return pgxerr.Classify(err, op, registration.ErrBotNotFound, nil)
+		}
+		said, err := sealedtext.Read(ctx, keys, sealedtext.Kept{
+			Place: InstructionsAt(r.OrgGrn, g.String()), Text: sealedtext.Text{Plain: r.Soul.String, Sealed: r.SoulSealed, Version: r.KeyVersion},
+		})
 		if err != nil {
 			return err
 		}
-		out = make([]registration.Bot, len(rows))
-		kept := make([]sealedtext.Kept, len(rows))
-		for i, r := range rows {
-			if out[i], err = bot(r.RegisteredBot, r.OwnerName); err != nil {
-				return err
-			}
-			kept[i] = sealedtext.Kept{
-				Place: InstructionsAt(r.RegisteredBot.OrgGrn, r.RegisteredBot.Grn),
-				Text:  sealedtext.Text{Plain: r.RegisteredBot.Soul.String, Sealed: r.RegisteredBot.SoulSealed, Version: r.RegisteredBot.KeyVersion},
-			}
-		}
-		souls, err := sealedtext.Read(ctx, keys, kept...)
-		if err != nil {
-			return err
-		}
-		for i := range out {
-			out[i].Soul = souls[i]
-		}
+		out = registration.Soul{Text: said[0], Version: int(r.SoulVersion.Int32)}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+	return out, err
 }
 
 func (s *Store) Send(ctx context.Context, botGRN, writer grn.GRN, body string) (registration.Mail, error) {
@@ -702,7 +674,7 @@ func newIdentifier() (string, error) {
 	return registration.IdentifierPrefix + hex.EncodeToString(b), nil
 }
 
-// bot reads a stored row without its SOUL, whose GRNs the database's constraints
+// bot reads a stored row, whose GRNs the database's constraints
 // admitted, so a failure to parse is the database's fault.
 func bot(r db.RegisteredBot, ownerName string) (registration.Bot, error) {
 	bg, err1 := grn.Parse(r.Grn)

@@ -120,6 +120,11 @@ SELECT * FROM bot_declaration_changes
 WHERE instance_grn = sqlc.arg('instance_grn') AND seq > sqlc.arg('after')
 ORDER BY seq LIMIT sqlc.arg('max_rows');
 
+-- Whether a change after seq says what the declaration is by then.
+-- name: DeclarationChangesLater :one
+SELECT EXISTS (SELECT 1 FROM bot_declaration_changes
+    WHERE instance_grn = @instance_grn AND declaration_id = @declaration_id AND seq > @seq)::boolean AS later;
+
 -- Reports (ADR-0188).
 
 -- The identifiers of ids a declaration of the record holds, live or

@@ -108,8 +108,8 @@ func Word(ctx context.Context, keys seal.Keys, at Place, s string) (Text, error)
 	return Seal(ctx, keys, at, s)
 }
 
-// errUnreadable is a text that has to be read and does not open.
-var errUnreadable = errorx.New(errorx.KindDataLoss, "a sealed text does not open")
+// ErrUnreadable is a text that has to be read and does not open.
+var ErrUnreadable = errorx.New(errorx.KindDataLoss, "a sealed text does not open")
 
 // Read is Open for texts that stand for nothing where they are empty,
 // as what a bot is told to do: one that does not open is an error.
@@ -121,7 +121,7 @@ func Read(ctx context.Context, keys seal.Keys, kept ...Kept) ([]string, error) {
 	out := make([]string, len(opened))
 	for i, o := range opened {
 		if o.Unreadable {
-			return nil, errorx.Wrap(errUnreadable, kept[i].Column+" of "+kept[i].row())
+			return nil, errorx.Wrap(ErrUnreadable, kept[i].Column+" of "+kept[i].row())
 		}
 		out[i] = o.Text
 	}
@@ -149,7 +149,19 @@ type spaceKey struct {
 // none of the others back. A key that cannot be had is an error, after
 // every key was asked for, so that one more run finds them all fetched.
 func Open(ctx context.Context, keys seal.Keys, kept ...Kept) ([]Opened, error) {
+	return open(ctx, keys, false, kept)
+}
+
+// OpenApart is Open for texts of several organizations: where the key of
+// one is gone or does not open, its texts alone are Unreadable. A key
+// that is out of reach for now is an error still.
+func OpenApart(ctx context.Context, keys seal.Keys, kept ...Kept) ([]Opened, error) {
+	return open(ctx, keys, true, kept)
+}
+
+func open(ctx context.Context, keys seal.Keys, apart bool, kept []Kept) ([]Opened, error) {
 	held := map[spaceKey]seal.SpaceKey{}
+	shut := map[spaceKey]bool{}
 	var failed error
 	for _, k := range kept {
 		name := spaceKey{k.Org, k.Version}
@@ -157,6 +169,10 @@ func Open(ctx context.Context, keys seal.Keys, kept ...Kept) ([]Opened, error) {
 			continue
 		}
 		key, err := keys.Version(ctx, seal.Owner{GRN: k.Org}, k.Version)
+		if apart && errorx.IsKind(err, errorx.KindDataLoss) {
+			slog.ErrorContext(ctx, "a space key does not open", slog.String("owner", k.Org), slog.Int("version", int(k.Version)))
+			shut[name], err = true, nil
+		}
 		if err != nil && failed == nil {
 			failed = noKey(err)
 		}
@@ -169,6 +185,10 @@ func Open(ctx context.Context, keys seal.Keys, kept ...Kept) ([]Opened, error) {
 	for i, k := range kept {
 		if k.Version == 0 {
 			out[i].Text = k.Plain
+			continue
+		}
+		if shut[spaceKey{k.Org, k.Version}] {
+			out[i].Unreadable = true
 			continue
 		}
 		row, err := k.key(held[spaceKey{k.Org, k.Version}])

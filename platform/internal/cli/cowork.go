@@ -308,6 +308,15 @@ func coworkStatus(ctx context.Context, out io.Writer, store *documentpg.Store) e
 			return err
 		}
 	}
+	words, err := store.PlainWords(ctx)
+	if err != nil {
+		return err
+	}
+	for _, name := range slices.Sorted(maps.Keys(words)) {
+		if _, err := fmt.Fprintf(out, "%s: %d rows in plaintext, of what bots are told, which nothing seals yet\n", name, words[name]); err != nil {
+			return err
+		}
+	}
 	for _, k := range keys {
 		state := "seals new writes"
 		switch {

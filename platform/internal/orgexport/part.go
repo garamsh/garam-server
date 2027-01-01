@@ -30,8 +30,8 @@ type Writer interface {
 	// each made by [Name], and ends the one begun before. The bytes of
 	// one that is packed already are kept as they are.
 	Create(name string, packed bool) (io.Writer, error)
-	// Pass says that a thing is left out since it does not open under a
-	// key that did.
+	// Pass says that a thing, or what it says, is left out since it does
+	// not open under a key that did.
 	Pass(item Item)
 }
 
