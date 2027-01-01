@@ -400,7 +400,24 @@ var betweenRuns = map[string]bool{
 	"GET /v1/orgs/{org}/registered-bots/{bot}/mail":                true,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking": true,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/access":             true,
-	"POST /v1/orgs/{org}/registered-bots/{bot}/connections/token":  true,
+	connectionTokenRoute: true,
+}
+
+// connectionTokenRoute answers an app connection's token.
+const connectionTokenRoute = "POST /v1/orgs/{org}/registered-bots/{bot}/connections/token"
+
+// mailReplyRoute stores a bot's answer to mail it holds.
+const mailReplyRoute = "POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/reply"
+
+// askedByHub reports whether r is at a route a bot's hub asks with no run
+// of the bot in hand, where a delegated token that names none is taken:
+// those of [betweenRuns] and an answer to mail that the hub carries once
+// the run that wrote it is over, which bears the mark as what any run
+// garam does not know writes. An app connection's token is not among
+// them: a connection is used by a bot at work, so what asks for it by
+// delegation names the run.
+func askedByHub(r *http.Request) bool {
+	return r.Pattern == mailReplyRoute || betweenRuns[r.Pattern] && r.Pattern != connectionTokenRoute
 }
 
 // credentialBot is the bot whose credential token is, held to what a
