@@ -77,6 +77,14 @@ export const chatEn = {
   "chat.noAnswer": "No answer yet.",
   "chat.noneCame": "No answer came.",
   "chat.noModel": "This bot has no model set.",
+  "chat.failed.balanceEmpty":
+    "The bot could not answer: the API credit it runs on is used up.",
+  "chat.failed.credentialRefused":
+    "The bot could not answer: the key it runs on was refused.",
+  "chat.failed.usageLimit":
+    "The bot could not answer: its AI reached a usage limit. Send it again later.",
+  "chat.failed.tell": "Tell your organization’s administrator.",
+  "chat.failed.connectors": "Open connectors",
   "chat.botState": "Status: {state}.",
   "chat.unconfirmed": "Not confirmed as sent",
   "chat.sendAgain": "Send again",
