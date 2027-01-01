@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/slackapp"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
@@ -112,6 +113,13 @@ func baseTables() []Table {
 			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.id::text",
 			Columns: []Column{{"asked", connection.ColumnCallAsked, AsGiven}, {"answered", connection.ColumnCallAnswered, AsGiven}},
 			Scope:   &seal.Messages,
+		},
+		// What members wrote to bots in Slack, which was never in plaintext
+		// and is deleted 3 days after it was written.
+		{
+			Name: "slack_words", From: "slack_words t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.id::text",
+			Columns: []Column{{"said", slackapp.ColumnSaid, AsGiven}}, Scope: &seal.Messages,
 		},
 		ofTask("task_moves", "id", task.ColumnMove),
 		ofTask("task_questions", "id", task.ColumnQuestion),

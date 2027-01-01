@@ -224,3 +224,76 @@ DELETE FROM slack_channel_bots WHERE channel_id = @channel_id AND bot_grn = @bot
 
 -- name: PickUnnamed :exec
 UPDATE slack_channels SET unnamed_bot = sqlc.narg('bot_grn') WHERE id = @id;
+
+-- name: HoldCalledChannel :one
+-- A channel some bot was given, by Slack's ID of it.
+SELECT c.id FROM slack_channels c
+WHERE c.team_id = @team_id AND c.channel = @channel
+  AND EXISTS (SELECT 1 FROM slack_channel_bots b WHERE b.channel_id = c.id)
+FOR KEY SHARE;
+
+-- name: LockMessage :exec
+-- What writes, and what deletes, one message of a channel take turns.
+SELECT pg_advisory_xact_lock(hashtextextended('slack-message ' || @channel_id::uuid::text || ' ' || @ts::text, 0));
+
+-- name: MessageTaken :one
+-- Whether the message is kept already, or is gone.
+SELECT (EXISTS (SELECT 1 FROM slack_words w WHERE w.channel_id = @channel_id AND w.ts = @ts)
+     OR EXISTS (SELECT 1 FROM slack_words_gone g WHERE g.channel_id = @channel_id AND g.ts = @ts))::boolean AS taken;
+
+-- name: GetThread :one
+SELECT id, bot_grn FROM slack_threads WHERE channel_id = @channel_id AND thread = @thread;
+
+-- name: CallInThread :one
+INSERT INTO slack_threads (channel_id, thread, bot_grn, called_at)
+VALUES (@channel_id, @thread, @bot_grn, @called_at)
+ON CONFLICT (channel_id, thread) DO UPDATE
+SET bot_grn = excluded.bot_grn, called_at = greatest(slack_threads.called_at, excluded.called_at)
+RETURNING id;
+
+-- name: AddCall :one
+INSERT INTO slack_calls (org_grn, user_grn, bot_grn, team_id, channel, ts, called_at)
+VALUES (@org_grn, @user_grn, @bot_grn, @team_id, @channel, @ts, @called_at)
+RETURNING id;
+
+-- name: AddWords :exec
+INSERT INTO slack_words (id, org_grn, channel_id, thread_id, ts, user_grn, call_id, said, key_version, left_out, written_at, goes_at)
+VALUES (@id, @org_grn, @channel_id, @thread_id, @ts, @user_grn, @call_id, @said, @key_version, @left_out, @written_at, @goes_at);
+
+-- name: CountNotGiven :execrows
+UPDATE slack_threads t SET not_given = t.not_given + 1
+FROM slack_channels c
+WHERE c.id = t.channel_id AND c.team_id = @team_id AND c.channel = @channel AND t.thread = @thread;
+
+-- name: MarkGone :exec
+INSERT INTO slack_words_gone (channel_id, ts, gone_at) VALUES (@channel_id, @ts, now())
+ON CONFLICT DO NOTHING;
+
+-- name: DeleteWords :exec
+DELETE FROM slack_words WHERE channel_id = @channel_id AND ts = @ts;
+
+-- name: DeleteOldWords :execrows
+-- What has no time left, and what was read by runs that are all over for
+-- that long. A run with an ask that waits is not over.
+DELETE FROM slack_words WHERE id IN (
+    SELECT w.id FROM slack_words w
+    WHERE w.goes_at <= @now::timestamptz
+       OR EXISTS (SELECT 1 FROM slack_words_given g WHERE g.word_id = w.id)
+          AND NOT EXISTS (
+              SELECT 1 FROM slack_words_given g JOIN bot_runs r ON r.id = g.run_id
+              WHERE g.word_id = w.id AND (r.ended_at IS NULL OR r.ended_at > @read_before::timestamptz
+                  OR EXISTS (SELECT 1 FROM connection_calls c WHERE c.run_id = r.id AND c.state = 'waiting')))
+    ORDER BY w.goes_at
+    LIMIT @max
+    FOR UPDATE SKIP LOCKED
+);
+
+-- name: DeleteOldGone :exec
+DELETE FROM slack_words_gone WHERE gone_at < @before;
+
+-- name: DeleteOldCalls :exec
+DELETE FROM slack_calls WHERE called_at < @before;
+
+-- name: DeleteOldThreads :exec
+DELETE FROM slack_threads t WHERE t.called_at < @before
+  AND NOT EXISTS (SELECT 1 FROM slack_words w WHERE w.thread_id = t.id);

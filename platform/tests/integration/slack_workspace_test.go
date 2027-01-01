@@ -137,6 +137,7 @@ func newSlackStack(t *testing.T) *slackStack {
 	}
 	s.connections = connection.NewService(connectionpg.New(p), s.cfg)
 	s.events = slackapp.NewService(slackapp.Config{App: slackapp.App{ID: "A1"}, Store: slackpg.New(p, connectionpg.EndByItself),
+		Words: slackpg.NewWords(p, keySpace(t, p)),
 		Count: func(_, cameTo string) { *s.came = append(*s.came, cameTo) }})
 	return s
 }

@@ -1,6 +1,8 @@
 package slackapp
 
 import (
+	"cmp"
+	"encoding/json"
 	"strings"
 
 	"github.com/garamsh/garam/lib/grn"
@@ -27,6 +29,10 @@ type Event struct {
 	// left in the place of one.
 	DeletedTS string `json:"deleted_ts"`
 	Message   *Event `json:"message"`
+	// Attachments and Files are what Slack sends beside the text: a message
+	// that was shared, a preview, a file.
+	Attachments json.RawMessage `json:"attachments"`
+	Files       json.RawMessage `json:"files"`
 	// SharedOutside is whether the channel is shared with another company,
 	// nil where Slack does not say. The event's envelope carries it.
 	SharedOutside *bool `json:"-"`
@@ -53,10 +59,27 @@ const (
 	MemberCall
 	// OtherCall is a call of somebody else.
 	OtherCall
+	// MemberWords and OtherWords are an answer in a thread that calls
+	// nobody, of a linked member and of somebody else.
+	MemberWords
+	OtherWords
 	// Deletion is that what was written is gone: deleted, or changed into
 	// other words, which call nobody.
 	Deletion
 )
+
+// thread is the time of the first message of the thread of e, which e is
+// itself where nobody answered anything.
+func (e Event) thread() string { return cmp.Or(e.ThreadTS, e.TS) }
+
+// leavesOut is whether Slack sent more with e than what was typed.
+func (e Event) leavesOut() bool { return some(e.Attachments) || some(e.Files) }
+
+// some is whether list, as JSON writes one, has something in it.
+func some(list json.RawMessage) bool {
+	var in []json.RawMessage
+	return json.Unmarshal(list, &in) == nil && len(in) > 0
+}
 
 // written are the subtypes of a message somebody wrote. Every other one is
 // a notice of the channel or of an app.
@@ -78,14 +101,23 @@ func sortMessage(e Event, r Rows) (Sort, string) {
 		return gone(e.TS)
 	case !written[e.Subtype] || e.BotID != "" || e.AppID != "" || e.User == "" || e.User == r.BotUser:
 		return Nothing, ""
-	case !mentions(e.Text, r.BotUser):
-		return Nothing, ""
-	case e.SharedOutside == nil || *e.SharedOutside:
-		return OtherCall, ""
-	case e.Channel == "" || e.TS == "" || r.Team == "" || e.Team != r.Team || r.Member == (grn.GRN{}):
-		return OtherCall, ""
 	}
-	return MemberCall, ""
+	// What Slack does not say of the channel, or of who wrote, makes them
+	// somebody else.
+	member := e.SharedOutside != nil && !*e.SharedOutside && e.Channel != "" && e.TS != "" &&
+		r.Team != "" && e.Team == r.Team && r.Member != (grn.GRN{})
+	calls := mentions(e.Text, r.BotUser)
+	switch {
+	case !calls && (e.ThreadTS == "" || e.ThreadTS == e.TS):
+		return Nothing, ""
+	case calls && member:
+		return MemberCall, ""
+	case calls:
+		return OtherCall, ""
+	case member:
+		return MemberWords, ""
+	}
+	return OtherWords, ""
 }
 
 // gone is the deletion of the message of that time.

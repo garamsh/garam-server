@@ -351,7 +351,12 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	notices := map[string]http.Handler{}
-	slackNotices, slackLinks, err := slackApp(pool, connections, obs.registry, obs.logger)
+	// What was written in Slack goes on time also where the app is no more.
+	slackWords := slackpg.NewWords(pool, documents)
+	go slackapp.SweepWords(ctx, slackWords, slackapp.WordsSweptEvery, func(err error) {
+		obs.logger.Error("deleting what was written in Slack failed", slog.String("error", err.Error()))
+	})
+	slackNotices, slackLinks, err := slackApp(pool, connections, slackWords, obs.registry, obs.logger)
 	if err != nil {
 		return err
 	}
@@ -752,7 +757,7 @@ func slackToken(ctx context.Context, connections *appconn.Service, w slackapp.Wo
 // slackApp is garam's own Slack app (ADR-0478), which one provider of the
 // providers file may be: what answers its events, and what links members to
 // their accounts there. Both are nil where no provider is it.
-func slackApp(pool *pgxpool.Pool, connections *appconn.Service, registry prometheus.Registerer,
+func slackApp(pool *pgxpool.Pool, connections *appconn.Service, words slackapp.WordStore, registry prometheus.Registerer,
 	logger *slog.Logger) (http.Handler, *slackapp.Links, error) {
 	if connections == nil {
 		return nil, nil, nil
@@ -763,7 +768,7 @@ func slackApp(pool *pgxpool.Pool, connections *appconn.Service, registry prometh
 	}
 	taken := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "garam_slack_events_total",
-		Help: "Events Slack signed for garam's app, by their type and what each came to. What calls nobody is counted here and kept nowhere.",
+		Help: "Events Slack signed for garam's app, by their type and what each came to. What calls nobody, and is in no thread of a call, is counted here and kept nowhere.",
 	}, []string{"type", "came_to"})
 	if err := registry.Register(taken); err != nil {
 		return nil, nil, errorx.Wrap(err, "register the Slack events counter", errorx.KindInternal)
@@ -772,6 +777,7 @@ func slackApp(pool *pgxpool.Pool, connections *appconn.Service, registry prometh
 	events := slackapp.NewService(slackapp.Config{
 		App:   slackapp.App{ID: p.SlackApp.ID, SigningSecrets: p.SlackApp.SigningSecrets},
 		Store: store,
+		Words: words,
 		Count: func(eventType, cameTo string) { taken.WithLabelValues(eventType, cameTo).Inc() },
 	})
 	links := slackapp.NewLinks(slackapp.LinksConfig{

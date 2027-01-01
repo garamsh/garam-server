@@ -11,6 +11,37 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addCall = `-- name: AddCall :one
+INSERT INTO slack_calls (org_grn, user_grn, bot_grn, team_id, channel, ts, called_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id
+`
+
+type AddCallParams struct {
+	OrgGrn   string
+	UserGrn  string
+	BotGrn   string
+	TeamID   string
+	Channel  string
+	Ts       string
+	CalledAt pgtype.Timestamptz
+}
+
+func (q *Queries) AddCall(ctx context.Context, arg AddCallParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, addCall,
+		arg.OrgGrn,
+		arg.UserGrn,
+		arg.BotGrn,
+		arg.TeamID,
+		arg.Channel,
+		arg.Ts,
+		arg.CalledAt,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const addPicture = `-- name: AddPicture :exec
 INSERT INTO slack_pictures (id, team_id, look) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
 `
@@ -23,6 +54,44 @@ type AddPictureParams struct {
 
 func (q *Queries) AddPicture(ctx context.Context, arg AddPictureParams) error {
 	_, err := q.db.Exec(ctx, addPicture, arg.ID, arg.TeamID, arg.Look)
+	return err
+}
+
+const addWords = `-- name: AddWords :exec
+INSERT INTO slack_words (id, org_grn, channel_id, thread_id, ts, user_grn, call_id, said, key_version, left_out, written_at, goes_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+`
+
+type AddWordsParams struct {
+	ID         pgtype.UUID
+	OrgGrn     string
+	ChannelID  pgtype.UUID
+	ThreadID   pgtype.UUID
+	Ts         string
+	UserGrn    string
+	CallID     pgtype.UUID
+	Said       []byte
+	KeyVersion int32
+	LeftOut    bool
+	WrittenAt  pgtype.Timestamptz
+	GoesAt     pgtype.Timestamptz
+}
+
+func (q *Queries) AddWords(ctx context.Context, arg AddWordsParams) error {
+	_, err := q.db.Exec(ctx, addWords,
+		arg.ID,
+		arg.OrgGrn,
+		arg.ChannelID,
+		arg.ThreadID,
+		arg.Ts,
+		arg.UserGrn,
+		arg.CallID,
+		arg.Said,
+		arg.KeyVersion,
+		arg.LeftOut,
+		arg.WrittenAt,
+		arg.GoesAt,
+	)
 	return err
 }
 
@@ -79,6 +148,126 @@ func (q *Queries) BindWorkspace(ctx context.Context, arg BindWorkspaceParams) er
 		arg.BotUser,
 		arg.InstalledAt,
 	)
+	return err
+}
+
+const callInThread = `-- name: CallInThread :one
+INSERT INTO slack_threads (channel_id, thread, bot_grn, called_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (channel_id, thread) DO UPDATE
+SET bot_grn = excluded.bot_grn, called_at = greatest(slack_threads.called_at, excluded.called_at)
+RETURNING id
+`
+
+type CallInThreadParams struct {
+	ChannelID pgtype.UUID
+	Thread    string
+	BotGrn    string
+	CalledAt  pgtype.Timestamptz
+}
+
+func (q *Queries) CallInThread(ctx context.Context, arg CallInThreadParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, callInThread,
+		arg.ChannelID,
+		arg.Thread,
+		arg.BotGrn,
+		arg.CalledAt,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const countNotGiven = `-- name: CountNotGiven :execrows
+UPDATE slack_threads t SET not_given = t.not_given + 1
+FROM slack_channels c
+WHERE c.id = t.channel_id AND c.team_id = $1 AND c.channel = $2 AND t.thread = $3
+`
+
+type CountNotGivenParams struct {
+	TeamID  string
+	Channel string
+	Thread  string
+}
+
+func (q *Queries) CountNotGiven(ctx context.Context, arg CountNotGivenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, countNotGiven, arg.TeamID, arg.Channel, arg.Thread)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteOldCalls = `-- name: DeleteOldCalls :exec
+DELETE FROM slack_calls WHERE called_at < $1
+`
+
+func (q *Queries) DeleteOldCalls(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, deleteOldCalls, before)
+	return err
+}
+
+const deleteOldGone = `-- name: DeleteOldGone :exec
+DELETE FROM slack_words_gone WHERE gone_at < $1
+`
+
+func (q *Queries) DeleteOldGone(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, deleteOldGone, before)
+	return err
+}
+
+const deleteOldThreads = `-- name: DeleteOldThreads :exec
+DELETE FROM slack_threads t WHERE t.called_at < $1
+  AND NOT EXISTS (SELECT 1 FROM slack_words w WHERE w.thread_id = t.id)
+`
+
+func (q *Queries) DeleteOldThreads(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, deleteOldThreads, before)
+	return err
+}
+
+const deleteOldWords = `-- name: DeleteOldWords :execrows
+DELETE FROM slack_words WHERE id IN (
+    SELECT w.id FROM slack_words w
+    WHERE w.goes_at <= $1::timestamptz
+       OR EXISTS (SELECT 1 FROM slack_words_given g WHERE g.word_id = w.id)
+          AND NOT EXISTS (
+              SELECT 1 FROM slack_words_given g JOIN bot_runs r ON r.id = g.run_id
+              WHERE g.word_id = w.id AND (r.ended_at IS NULL OR r.ended_at > $2::timestamptz
+                  OR EXISTS (SELECT 1 FROM connection_calls c WHERE c.run_id = r.id AND c.state = 'waiting')))
+    ORDER BY w.goes_at
+    LIMIT $3
+    FOR UPDATE SKIP LOCKED
+)
+`
+
+type DeleteOldWordsParams struct {
+	Now        pgtype.Timestamptz
+	ReadBefore pgtype.Timestamptz
+	Max        int32
+}
+
+// What has no time left, and what was read by runs that are all over for
+// that long. A run with an ask that waits is not over.
+func (q *Queries) DeleteOldWords(ctx context.Context, arg DeleteOldWordsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldWords, arg.Now, arg.ReadBefore, arg.Max)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteWords = `-- name: DeleteWords :exec
+DELETE FROM slack_words WHERE channel_id = $1 AND ts = $2
+`
+
+type DeleteWordsParams struct {
+	ChannelID pgtype.UUID
+	Ts        string
+}
+
+func (q *Queries) DeleteWords(ctx context.Context, arg DeleteWordsParams) error {
+	_, err := q.db.Exec(ctx, deleteWords, arg.ChannelID, arg.Ts)
 	return err
 }
 
@@ -379,6 +568,27 @@ func (q *Queries) GetRooms(ctx context.Context, arg GetRoomsParams) (GetRoomsRow
 	return i, err
 }
 
+const getThread = `-- name: GetThread :one
+SELECT id, bot_grn FROM slack_threads WHERE channel_id = $1 AND thread = $2
+`
+
+type GetThreadParams struct {
+	ChannelID pgtype.UUID
+	Thread    string
+}
+
+type GetThreadRow struct {
+	ID     pgtype.UUID
+	BotGrn string
+}
+
+func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (GetThreadRow, error) {
+	row := q.db.QueryRow(ctx, getThread, arg.ChannelID, arg.Thread)
+	var i GetThreadRow
+	err := row.Scan(&i.ID, &i.BotGrn)
+	return i, err
+}
+
 const getWorkspace = `-- name: GetWorkspace :one
 SELECT team_id, org_grn, name, bot_user, installed_at FROM slack_workspaces
 WHERE team_id = $1
@@ -480,6 +690,26 @@ type HoldBackParams struct {
 func (q *Queries) HoldBack(ctx context.Context, arg HoldBackParams) error {
 	_, err := q.db.Exec(ctx, holdBack, arg.Held, arg.ID)
 	return err
+}
+
+const holdCalledChannel = `-- name: HoldCalledChannel :one
+SELECT c.id FROM slack_channels c
+WHERE c.team_id = $1 AND c.channel = $2
+  AND EXISTS (SELECT 1 FROM slack_channel_bots b WHERE b.channel_id = c.id)
+FOR KEY SHARE
+`
+
+type HoldCalledChannelParams struct {
+	TeamID  string
+	Channel string
+}
+
+// A channel some bot was given, by Slack's ID of it.
+func (q *Queries) HoldCalledChannel(ctx context.Context, arg HoldCalledChannelParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, holdCalledChannel, arg.TeamID, arg.Channel)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const holdGift = `-- name: HoldGift :one
@@ -897,6 +1127,21 @@ func (q *Queries) LockChannel(ctx context.Context, arg LockChannelParams) (pgtyp
 	return unnamed_bot, err
 }
 
+const lockMessage = `-- name: LockMessage :exec
+SELECT pg_advisory_xact_lock(hashtextextended('slack-message ' || $1::uuid::text || ' ' || $2::text, 0))
+`
+
+type LockMessageParams struct {
+	ChannelID pgtype.UUID
+	Ts        string
+}
+
+// What writes, and what deletes, one message of a channel take turns.
+func (q *Queries) LockMessage(ctx context.Context, arg LockMessageParams) error {
+	_, err := q.db.Exec(ctx, lockMessage, arg.ChannelID, arg.Ts)
+	return err
+}
+
 const lockWorkspace = `-- name: LockWorkspace :exec
 
 SELECT pg_advisory_xact_lock(hashtextextended('slack-workspace ' || $1::text, 0))
@@ -909,6 +1154,39 @@ SELECT pg_advisory_xact_lock(hashtextextended('slack-workspace ' || $1::text, 0)
 func (q *Queries) LockWorkspace(ctx context.Context, teamID string) error {
 	_, err := q.db.Exec(ctx, lockWorkspace, teamID)
 	return err
+}
+
+const markGone = `-- name: MarkGone :exec
+INSERT INTO slack_words_gone (channel_id, ts, gone_at) VALUES ($1, $2, now())
+ON CONFLICT DO NOTHING
+`
+
+type MarkGoneParams struct {
+	ChannelID pgtype.UUID
+	Ts        string
+}
+
+func (q *Queries) MarkGone(ctx context.Context, arg MarkGoneParams) error {
+	_, err := q.db.Exec(ctx, markGone, arg.ChannelID, arg.Ts)
+	return err
+}
+
+const messageTaken = `-- name: MessageTaken :one
+SELECT (EXISTS (SELECT 1 FROM slack_words w WHERE w.channel_id = $1 AND w.ts = $2)
+     OR EXISTS (SELECT 1 FROM slack_words_gone g WHERE g.channel_id = $1 AND g.ts = $2))::boolean AS taken
+`
+
+type MessageTakenParams struct {
+	ChannelID pgtype.UUID
+	Ts        string
+}
+
+// Whether the message is kept already, or is gone.
+func (q *Queries) MessageTaken(ctx context.Context, arg MessageTakenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, messageTaken, arg.ChannelID, arg.Ts)
+	var taken bool
+	err := row.Scan(&taken)
+	return taken, err
 }
 
 const pickUnnamed = `-- name: PickUnnamed :exec

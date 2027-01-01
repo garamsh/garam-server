@@ -308,9 +308,8 @@ instance, first met here.
     app's own end the connection, and a person's ends their link; the
     event's ID is kept for a day, and one of before the installation
     changes nothing. `sortMessage` says of a message whether a linked
-    member, somebody else or nobody calls the app. A call in a channel
-    starts no bot yet, so a message is counted
-    (`garam_slack_events_total`) and nothing of it is kept.
+    member, somebody else or nobody calls the app, and each is counted
+    (`garam_slack_events_total`). A call starts no bot yet.
   - **A member links their own account** on the console's
     `/console/slack-link`, which opens Slack's own sign-in with
     `startSlackLink`. That takes a browser's session alone. The state and
@@ -351,9 +350,26 @@ instance, first met here.
     (`setSlackChannelUnnamed`) is the one of a channel with one, and the
     first as there come to be two. `org_changes` has each change by the
     bot and garam's ID of the channel.
-- **Decided, not built:** a linked member's call in a channel that starts
-  a bot, and keeping and deleting its words (ADR-0478
-  decisions 7 to 9, 13 and 15). The member's Inbox row about a link waits
+  - **What a linked member writes to a bot is kept sealed for three days at
+    most** (`slackapp.WordStore`), in a channel a bot was given and nowhere
+    else. `callee` says which bot is called: the one named after the
+    mention, else the thread's last, else the channel's. A call writes
+    `slack_calls`, which is kept for 90 days and has no word, and
+    `slack_words`; what linked members answer in that thread is kept
+    beside it, and what anybody else does is a number
+    (`slack_threads.not_given`). Each message has the time it goes from
+    the start. A sweep each minute deletes what is over, and what runs
+    read a day after the last of them ended, unless an ask of one waits. A
+    message deleted or changed in Slack goes at once, and is not kept when
+    Slack tells of it again (`slack_words_gone`).
+  - **A bot's conversation goes with the first of the words it was given**,
+    whatever deletes them (`slack_words_given` and its trigger): its name
+    is among those the bot's process is told to forget, the run in it is
+    told to stop, and an ask of it ends.
+- **Decided, not built:** a linked member's call that starts a bot, what
+  hands it these words, and its answer (ADR-0478 decisions 8 to 10; it
+  waits for ADR-0475's start of given work and for the answers of
+  ADR-0485). The member's Inbox row about a link waits
   for the Inbox's rows that are of no task.
 - **A cluster's connector is handed a connection's access token for one
   of its workspaces**

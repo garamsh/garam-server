@@ -69,16 +69,29 @@ func (s *Store) Bots(ctx context.Context, channels []uuid.UUID) (map[uuid.UUID][
 	if err != nil {
 		return nil, pgxerr.Classify(err, op, nil, nil)
 	}
+	bots, err := channelBots(rows)
+	if err != nil {
+		return nil, errorx.Wrap(err, op, errorx.KindInternal)
+	}
 	out := make(map[uuid.UUID][]slackapp.ChannelBot, len(channels))
-	for _, r := range rows {
-		b := slackapp.ChannelBot{Channel: r.ChannelID.Bytes, Picked: r.Picked, Off: r.Off, Connected: r.Given}
-		if b.Bot, err = grn.Parse(r.BotGrn); err == nil {
-			b.Face, err = faceOf(r.Name, r.Look, r.Owner)
-		}
-		if err != nil {
-			return nil, errorx.Wrap(err, op, errorx.KindInternal)
-		}
+	for _, b := range bots {
 		out[b.Channel] = append(out[b.Channel], b)
+	}
+	return out, nil
+}
+
+func channelBots(rows []db.ListBotsOfChannelsRow) ([]slackapp.ChannelBot, error) {
+	out := make([]slackapp.ChannelBot, len(rows))
+	for i, r := range rows {
+		b := slackapp.ChannelBot{Channel: r.ChannelID.Bytes, Picked: r.Picked, Off: r.Off, Connected: r.Given}
+		var err error
+		if b.Bot, err = grn.Parse(r.BotGrn); err != nil {
+			return nil, err
+		}
+		if b.Face, err = faceOf(r.Name, r.Look, r.Owner); err != nil {
+			return nil, err
+		}
+		out[i] = b
 	}
 	return out, nil
 }
