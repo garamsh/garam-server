@@ -1,0 +1,269 @@
+package integration_test
+
+import (
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	platformsdk "github.com/garamsh/garam/lib/platform-sdk-go"
+	"github.com/garamsh/garam-server/platform/internal/connection"
+	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/task"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// newBoardWorld is a switch world whose bot is at nothing yet.
+func newBoardWorld(t *testing.T, name string) switchWorld {
+	t.Helper()
+	w := newSwitchWorld(t, name)
+	execSQL(t, w.pool, `DELETE FROM bot_runs WHERE bot_grn = $1`, w.bot.String())
+	return w
+}
+
+func (w switchWorld) runsOf() string { return "/bots/" + w.bot.Identifier + "/runs" }
+
+// listed is the runs who is listed under query, by ID.
+func (w switchWorld) listed(who grn.GRN, query string) (map[string]apigen.BotRun, apigen.BotRunList) {
+	w.t.Helper()
+	var out apigen.BotRunList
+	status, body := w.send(who, http.MethodGet, w.runsOf()+query, nil, &out)
+	require.Equal(w.t, http.StatusOK, status, body)
+	byID := map[string]apigen.BotRun{}
+	for _, run := range out.Runs {
+		byID[run.Id.String()] = run
+	}
+	return byID, out
+}
+
+func (w switchWorld) asked(run string, who ...grn.GRN) {
+	w.t.Helper()
+	for _, one := range who {
+		execSQL(w.t, w.pool, `INSERT INTO bot_run_askers (run_id, who_grn) VALUES ($1, $2)`, run, one.String())
+	}
+}
+
+func (w switchWorld) ended(run, how string) {
+	w.t.Helper()
+	execSQL(w.t, w.pool, `UPDATE bot_runs SET ended_at = now(), ended = $2 WHERE id = $1`, run, how)
+}
+
+func (w switchWorld) stop(who grn.GRN, run string) (int, string) {
+	w.t.Helper()
+	return w.send(who, http.MethodPost, w.runsOf()+"/"+run+"/stop", nil, nil)
+}
+
+// w.sender may chat and not configure, and w.admin configures.
+func TestBotRunBoard_AskersAndWhoMayConfigureAreToldMoreThanThatItRuns(t *testing.T) {
+	w := newBoardWorld(t, "boardtold")
+	mine, others, chat := w.run("given", w.bot), w.run("automation", w.bot), w.run("chat", w.bot)
+	w.asked(mine, w.sender)
+	w.asked(others, w.owner)
+	w.asked(chat, w.owner)
+	execSQL(t, w.pool, `UPDATE bot_runs SET outside = true WHERE bot_grn = $1`, w.bot.String())
+
+	got, _ := w.listed(w.sender, "")
+	require.Len(t, got, 3)
+	require.NotNil(t, got[mine].Askers)
+	assert.Equal(t, w.sender.String(), (*got[mine].Askers)[0].Id)
+	require.NotNil(t, got[mine].Outside)
+	assert.True(t, *got[mine].Outside)
+	assert.True(t, got[mine].MayStop)
+	for name, run := range map[string]string{"another's automation": others, "another's chat": chat} {
+		assert.Nil(t, got[run].Askers, name)
+		assert.Nil(t, got[run].Outside, name)
+		assert.False(t, got[run].MayStop, name)
+		assert.Equal(t, apigen.BotRunRunning, got[run].State, name)
+	}
+
+	got, _ = w.listed(w.admin, "")
+	assert.NotNil(t, got[others].Askers, "nobody's turn began it")
+	assert.NotNil(t, got[mine].Askers)
+	assert.Nil(t, got[chat].Askers, "a chat is its asker's")
+	assert.Nil(t, got[chat].Outside)
+	assert.True(t, got[chat].MayStop)
+}
+
+func TestBotRunBoard_AnEndedRunIsAnsweredToWhoItIsWholeTo(t *testing.T) {
+	w := newBoardWorld(t, "boardended")
+	mine, others, chat := w.run("chat", w.bot), w.run("given", w.bot), w.run("chat", w.bot)
+	w.asked(mine, w.sender)
+	w.asked(others, w.owner)
+	w.asked(chat, w.owner)
+	waiting, unchosen, old := w.run("given", w.bot), w.run("given", w.bot), w.run("given", w.bot)
+	w.asked(waiting, w.sender)
+	w.asked(unchosen, w.sender)
+	w.asked(old, w.sender)
+	execSQL(t, w.pool, `UPDATE bot_runs SET ended_at = now() - interval '91 days', ended = 'done' WHERE id = $1`, old)
+	for _, run := range []string{mine, others, chat} {
+		w.ended(run, "done")
+	}
+	w.ended(waiting, "not_begun")
+	w.ended(unchosen, "not_chosen")
+	elsewhere := w.run("given", w.admin)
+	w.asked(elsewhere, w.sender)
+
+	got, _ := w.listed(w.sender, "")
+	assert.Len(t, got, 1)
+	assert.NotNil(t, got[mine].EndedAt)
+	assert.Equal(t, apigen.BotRunDone, got[mine].State)
+	assert.False(t, got[mine].MayStop)
+	got, _ = w.listed(w.admin, "")
+	assert.Len(t, got, 1)
+	assert.Contains(t, got, others)
+
+	for run, status := range map[string]int{mine: http.StatusOK, others: http.StatusNotFound, chat: http.StatusNotFound,
+		waiting: http.StatusNotFound, elsewhere: http.StatusNotFound, uuid.NewString(): http.StatusNotFound} {
+		got, body := w.send(w.sender, http.MethodGet, w.runsOf()+"/"+run, nil, nil)
+		assert.Equal(t, status, got, body)
+	}
+}
+
+func TestBotRunBoard_APageAtATimeAndOneState(t *testing.T) {
+	w := newBoardWorld(t, "boardpages")
+	first, second, third := w.run("given", w.bot), w.run("given", w.bot), w.run("given", w.bot)
+	w.ended(first, "failed")
+
+	got, page := w.listed(w.admin, "?pageSize=2")
+	require.Len(t, got, 2)
+	assert.Equal(t, third, page.Runs[0].Id.String())
+	assert.Equal(t, second, page.Runs[1].Id.String())
+	require.NotNil(t, page.NextPageToken)
+	got, page = w.listed(w.admin, "?pageSize=2&pageToken="+*page.NextPageToken)
+	assert.Len(t, got, 1)
+	assert.Contains(t, got, first)
+	assert.Nil(t, page.NextPageToken)
+
+	got, _ = w.listed(w.admin, "?state=failed")
+	assert.Len(t, got, 1)
+	assert.Contains(t, got, first)
+	got, _ = w.listed(w.admin, "?state=running")
+	assert.Len(t, got, 2)
+
+	for _, token := range []string{"nonsense", listfilter.At(time.Now(), "no run").Token()} {
+		status, body := w.send(w.admin, http.MethodGet, w.runsOf()+"?pageToken="+token, nil, nil)
+		assert.Equal(t, http.StatusBadRequest, status, body)
+	}
+}
+
+func TestBotRunBoard_OneWhoMayNeitherChatNorConfigureReadsNone(t *testing.T) {
+	w := newBoardWorld(t, "boardnone")
+	mine := w.run("given", w.bot)
+	w.asked(mine, w.sender)
+	w.listed(w.sender, "")
+
+	w.decisions.forbid(w.sender, org.ActionBotChat)
+	status, body := w.send(w.sender, http.MethodGet, w.runsOf(), nil, nil)
+	assert.Equal(t, http.StatusForbidden, status, body)
+	status, body = w.send(w.sender, http.MethodGet, w.runsOf()+"/"+mine, nil, nil)
+	assert.Equal(t, http.StatusForbidden, status, body)
+	status, body = w.stop(w.sender, mine)
+	assert.Equal(t, http.StatusNoContent, status, "who asked stops it without iam:bot.chat: %s", body)
+	assert.True(t, w.told(mine))
+}
+
+func TestBotRunBoard_StoppedByWhoAskedOrMayConfigure(t *testing.T) {
+	w := newBoardWorld(t, "boardstop")
+	others, theirChat := w.run("given", w.bot), w.run("chat", w.bot)
+	turned := w.turnOf(others)
+	w.asked(others, w.owner)
+	w.asked(theirChat, w.owner)
+
+	status, body := w.stop(w.sender, others)
+	assert.Equal(t, http.StatusForbidden, status, body)
+	assert.False(t, w.told(others))
+	assert.False(t, turned())
+
+	status, body = w.stop(w.admin, others)
+	require.Equal(t, http.StatusNoContent, status, body)
+	assert.True(t, w.told(others))
+	assert.True(t, turned(), "the process hears of it on the turn")
+	status, body = w.stop(w.admin, theirChat)
+	require.Equal(t, http.StatusNoContent, status, body)
+	assert.True(t, w.told(theirChat))
+
+	// An ended run is left as it is, and one not to be seen is not found.
+	over := w.run("chat", w.bot)
+	w.asked(over, w.sender)
+	w.ended(over, "done")
+	status, body = w.stop(w.sender, over)
+	assert.Equal(t, http.StatusNoContent, status, body)
+	assert.False(t, w.told(over))
+	for who, run := range map[grn.GRN]string{w.admin: over, w.sender: uuid.NewString()} {
+		status, body = w.stop(who, run)
+		assert.Equal(t, http.StatusNotFound, status, body)
+	}
+	endedOthers := w.run("given", w.bot)
+	w.asked(endedOthers, w.owner)
+	w.ended(endedOthers, "done")
+	status, body = w.stop(w.sender, endedOthers)
+	assert.Equal(t, http.StatusNotFound, status, body)
+}
+
+func TestBotRunBoard_TheTaskOfARunIsToldToWhoMayReadIt(t *testing.T) {
+	w := newBoardWorld(t, "boardtask")
+	made, err := taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks)).Make(t.Context(), w.org,
+		task.Actor{ID: w.sender.String()}, task.Draft{ID: uuid.NewString(), Title: "Look at it", Assignee: w.sender.String()})
+	require.NoError(t, err)
+	id := made.ID
+	run := w.run("given", w.bot)
+	w.asked(run, w.sender)
+	execSQL(t, w.pool, `UPDATE bot_runs SET task_id = $2 WHERE id = $1`, run, id)
+
+	got, _ := w.listed(w.sender, "")
+	require.NotNil(t, got[run].On)
+	assert.Equal(t, grn.New(w.org.Identifier, "task", id).String(), *got[run].On)
+	got, _ = w.listed(w.admin, "")
+	assert.NotNil(t, got[run].Askers, "who configures is told who asked")
+	assert.Nil(t, got[run].On, "and not a task they are not in")
+
+	w.decisions.forbid(w.sender, org.ActionTaskRead)
+	got, _ = w.listed(w.sender, "")
+	assert.Nil(t, got[run].On)
+}
+
+// What was read for a run is told to who asked for it alone.
+func TestBotRunBoard_ContentFromIsToldToWhoAsked(t *testing.T) {
+	w := newBoardWorld(t, "boardcontent")
+	w.api.WithConnections(connection.NewService(connectionpg.New(w.pool), connection.Config{Providers: connection.Providers{
+		List: []connection.Provider{{ID: "called", Attribution: &connection.Attribution{
+			Name: "Called", URL: "https://called.example", Mark: "called"}}}}}))
+	run := w.run("given", w.bot)
+	w.asked(run, w.sender)
+	execSQL(t, w.pool, `INSERT INTO audit_connection_calls
+		(call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, provider)
+		VALUES (gen_random_uuid(), $1, $2, $3, '{}', 'called', 'search', true, 'done', 'called')`,
+		w.org.String(), w.bot.String(), run)
+
+	got, _ := w.listed(w.sender, "")
+	require.NotNil(t, got[run].ContentFrom)
+	got, _ = w.listed(w.admin, "")
+	assert.NotNil(t, got[run].Askers)
+	assert.Nil(t, got[run].ContentFrom)
+}
+
+// A bot's token is no session, and these routes take a session alone.
+func TestBotRunBoard_TakesNoBotsToken(t *testing.T) {
+	w := newBoardWorld(t, "boardperson")
+	run := w.run("given", w.bot)
+	client := w.asCardBot()
+	slug := platformsdk.Org(w.org.Identifier)
+
+	listed, err := client.ListBotRunsWithResponse(t.Context(), slug, w.bot.Identifier, &platformsdk.ListBotRunsParams{})
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, listed.StatusCode(), string(listed.Body))
+	stopped, err := client.StopBotRunWithResponse(t.Context(), slug, w.bot.Identifier, uuid.MustParse(run))
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, stopped.StatusCode(), string(stopped.Body))
+	assert.False(t, w.told(run))
+
+	w.listed(w.admin, "")
+}

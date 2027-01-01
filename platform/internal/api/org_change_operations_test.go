@@ -134,6 +134,7 @@ var unrecordedOperations = map[string]string{
 	"beginBotRun":                       "a bot's work, which its own row of bot_runs keeps",
 	"renewBotRun":                       "a bot's work, which its own row of bot_runs keeps",
 	"endBotRun":                         "a bot's work, which its own row of bot_runs keeps",
+	"stopBotRun":                        "a bot's work, which its own row of bot_runs keeps",
 	"giveWork":                          "the organization's pages and tasks, which keep their own history",
 	"changeWorkItem":                    "the organization's pages and tasks, which keep their own history",
 	"createTask":                        "the organization's pages and tasks, which keep their own history",

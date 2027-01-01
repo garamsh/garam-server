@@ -185,6 +185,42 @@ SELECT count(*) FROM bot_runs
 WHERE org_grn = @org_grn AND (sqlc.narg('bot_grn')::text IS NULL OR bot_grn = sqlc.narg('bot_grn')::text)
   AND kind NOT IN ('chat', 'owner') AND ended_at IS NULL AND stop_at IS NULL;
 
+-- name: ShownRuns :many
+-- The runs of one bot a viewer is listed, the latest first. One that did
+-- not begin has no state to show. An ended one is answered to who asked
+-- and, of a run nobody's turn began, to who may configure the bot.
+SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
+    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn) AS asked
+FROM bot_runs r
+WHERE r.org_grn = @org_grn AND r.bot_grn = @bot_grn
+    AND (r.ended_at IS NULL OR r.ended_at > now() - @kept::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
+    AND (r.ended_at IS NULL
+        OR @configures::boolean AND r.kind IN ('given', 'automation', 'wait')
+        OR EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn))
+    AND (sqlc.narg('state')::text IS NULL OR coalesce(r.ended, 'running') = sqlc.narg('state')::text)
+    AND (sqlc.narg('id')::uuid IS NULL OR r.id = sqlc.narg('id')::uuid)
+    AND (sqlc.narg('before_at')::timestamptz IS NULL
+        OR (r.begun_at, r.id) < (sqlc.narg('before_at')::timestamptz, sqlc.narg('before_id')::uuid))
+ORDER BY r.begun_at DESC, r.id DESC
+LIMIT @most;
+
+-- name: RunToStop :one
+SELECT r.kind, (r.ended_at IS NOT NULL)::boolean AS over,
+    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn) AS asked
+FROM bot_runs r
+WHERE r.id = @id AND r.org_grn = @org_grn AND r.bot_grn = @bot_grn;
+
+-- name: StopTurnOfRun :exec
+-- Writes the stop on the turn of the run, which is where the process
+-- hears of it. It goes first, so that a turn is locked before its run.
+UPDATE bot_chat_turns SET stopped_at = now()
+WHERE id = (SELECT r.turn_id FROM bot_runs r WHERE r.id = @id AND r.ended_at IS NULL)
+    AND stopped_at IS NULL AND completed_at IS NULL;
+
+-- name: TellRunToStop :exec
+UPDATE bot_runs SET stop_at = now() WHERE id = @id AND ended_at IS NULL AND stop_at IS NULL;
+
 -- name: CopyAskers :exec
 -- Who asked in one run asked in the one that goes on in its place.
 INSERT INTO bot_run_askers (run_id, who_grn)

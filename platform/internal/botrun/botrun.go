@@ -169,6 +169,7 @@ type Runs interface {
 // Holder is what a desktop does with the runs of its owner's bots, and
 // what garam tells of them.
 type Holder interface {
+	Board
 	// Begun reports whether the owner of a registered bot ever began a
 	// run of it. From then on the bot's own credential, which names
 	// none, is refused.

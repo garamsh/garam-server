@@ -624,6 +624,38 @@ func (q *Queries) RunStands(ctx context.Context, arg RunStandsParams) (bool, err
 	return column_1, err
 }
 
+const runToStop = `-- name: RunToStop :one
+SELECT r.kind, (r.ended_at IS NOT NULL)::boolean AS over,
+    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked
+FROM bot_runs r
+WHERE r.id = $2 AND r.org_grn = $3 AND r.bot_grn = $4
+`
+
+type RunToStopParams struct {
+	WhoGrn string
+	ID     pgtype.UUID
+	OrgGrn string
+	BotGrn string
+}
+
+type RunToStopRow struct {
+	Kind  string
+	Over  bool
+	Asked bool
+}
+
+func (q *Queries) RunToStop(ctx context.Context, arg RunToStopParams) (RunToStopRow, error) {
+	row := q.db.QueryRow(ctx, runToStop,
+		arg.WhoGrn,
+		arg.ID,
+		arg.OrgGrn,
+		arg.BotGrn,
+	)
+	var i RunToStopRow
+	err := row.Scan(&i.Kind, &i.Over, &i.Asked)
+	return i, err
+}
+
 const runsOnTask = `-- name: RunsOnTask :many
 SELECT id, bot_grn FROM bot_runs r
 WHERE r.org_grn = $1 AND r.task_id = $2::uuid
@@ -655,6 +687,93 @@ func (q *Queries) RunsOnTask(ctx context.Context, arg RunsOnTaskParams) ([]RunsO
 	for rows.Next() {
 		var i RunsOnTaskRow
 		if err := rows.Scan(&i.ID, &i.BotGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const shownRuns = `-- name: ShownRuns :many
+SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
+    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked
+FROM bot_runs r
+WHERE r.org_grn = $2 AND r.bot_grn = $3
+    AND (r.ended_at IS NULL OR r.ended_at > now() - $4::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
+    AND (r.ended_at IS NULL
+        OR $5::boolean AND r.kind IN ('given', 'automation', 'wait')
+        OR EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1))
+    AND ($6::text IS NULL OR coalesce(r.ended, 'running') = $6::text)
+    AND ($7::uuid IS NULL OR r.id = $7::uuid)
+    AND ($8::timestamptz IS NULL
+        OR (r.begun_at, r.id) < ($8::timestamptz, $9::uuid))
+ORDER BY r.begun_at DESC, r.id DESC
+LIMIT $10
+`
+
+type ShownRunsParams struct {
+	WhoGrn     string
+	OrgGrn     string
+	BotGrn     string
+	Kept       pgtype.Interval
+	Configures bool
+	State      pgtype.Text
+	ID         pgtype.UUID
+	BeforeAt   pgtype.Timestamptz
+	BeforeID   pgtype.UUID
+	Most       int32
+}
+
+type ShownRunsRow struct {
+	ID      pgtype.UUID
+	Kind    string
+	Outside bool
+	BegunAt pgtype.Timestamptz
+	EndedAt pgtype.Timestamptz
+	Ended   pgtype.Text
+	TaskID  pgtype.UUID
+	Askers  []string
+	Asked   bool
+}
+
+// The runs of one bot a viewer is listed, the latest first. One that did
+// not begin has no state to show. An ended one is answered to who asked
+// and, of a run nobody's turn began, to who may configure the bot.
+func (q *Queries) ShownRuns(ctx context.Context, arg ShownRunsParams) ([]ShownRunsRow, error) {
+	rows, err := q.db.Query(ctx, shownRuns,
+		arg.WhoGrn,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Kept,
+		arg.Configures,
+		arg.State,
+		arg.ID,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ShownRunsRow
+	for rows.Next() {
+		var i ShownRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Outside,
+			&i.BegunAt,
+			&i.EndedAt,
+			&i.Ended,
+			&i.TaskID,
+			&i.Askers,
+			&i.Asked,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -748,6 +867,19 @@ func (q *Queries) StopRunsByThemselves(ctx context.Context, arg StopRunsByThemse
 	return err
 }
 
+const stopTurnOfRun = `-- name: StopTurnOfRun :exec
+UPDATE bot_chat_turns SET stopped_at = now()
+WHERE id = (SELECT r.turn_id FROM bot_runs r WHERE r.id = $1 AND r.ended_at IS NULL)
+    AND stopped_at IS NULL AND completed_at IS NULL
+`
+
+// Writes the stop on the turn of the run, which is where the process
+// hears of it. It goes first, so that a turn is locked before its run.
+func (q *Queries) StopTurnOfRun(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, stopTurnOfRun, id)
+	return err
+}
+
 const stopTurnsByThemselves = `-- name: StopTurnsByThemselves :exec
 UPDATE bot_chat_turns SET stopped_at = now()
 WHERE id IN (SELECT r.turn_id FROM bot_runs r
@@ -766,5 +898,14 @@ type StopTurnsByThemselvesParams struct {
 // a turn is locked before its run, as every other stop locks them.
 func (q *Queries) StopTurnsByThemselves(ctx context.Context, arg StopTurnsByThemselvesParams) error {
 	_, err := q.db.Exec(ctx, stopTurnsByThemselves, arg.OrgGrn, arg.BotGrn)
+	return err
+}
+
+const tellRunToStop = `-- name: TellRunToStop :exec
+UPDATE bot_runs SET stop_at = now() WHERE id = $1 AND ended_at IS NULL AND stop_at IS NULL
+`
+
+func (q *Queries) TellRunToStop(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, tellRunToStop, id)
 	return err
 }
