@@ -251,6 +251,15 @@ SELECT * FROM cowork_errands WHERE org_grn = @org_grn AND node_id = @node_id ORD
 -- name: MovingErrandEvents :many
 SELECT * FROM cowork_errand_events WHERE org_grn = @org_grn AND node_id = @node_id ORDER BY id;
 
+-- name: MovingErrandQuestions :many
+-- What the owners of a task's errands were asked, with the answers.
+SELECT q.id, q.node_id, q.owner_grn, q.errand_id, q.conversation, q.at, q.said, q.key_version,
+       a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+FROM cowork_errand_questions q
+LEFT JOIN cowork_errand_answers a ON a.node_id = q.node_id AND a.question_id = q.id
+WHERE q.node_id = @node_id
+ORDER BY q.seq;
+
 -- name: MovingOrgNotices :many
 -- The notices of a mention or a reply on the pages of the organization,
 -- each under a number of the events, so that no later event is given it.

@@ -96,3 +96,9 @@ func (s *Store) TaskPagesChanged(ctx context.Context) (int64, error) {
 func (s *Store) ForgetTaskPageChanges(ctx context.Context) error {
 	return pgxerr.Classify(s.reads().ForgetTaskPageChanges(ctx), "forget the pages changed since the move", nil, nil)
 }
+
+// ForgetEvents deletes, in t, every event Cowork tells, as the move of
+// tasks is taken back.
+func (s *Store) ForgetEvents(ctx context.Context, t pgx.Tx) error {
+	return pgxerr.Classify(db.New(t).DropEvents(ctx), "forget what there was to tell", nil, nil)
+}

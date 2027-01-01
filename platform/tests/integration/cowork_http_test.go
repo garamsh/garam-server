@@ -96,7 +96,8 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		WithService(orgservice.Cowork, h.store).
 		WithSeats(seatpg.New(p, keySpace(t, p))).
 		WithTasks(taskpg.New(keySpace(t, p).Scoped(seal.Tasks)))
-	h.store.WithTaskMoves(taskpg.New(keySpace(t, p).Scoped(seal.Tasks)))
+	moves := taskpg.New(keySpace(t, p).Scoped(seal.Tasks))
+	h.store.WithNotices(moves).WithTaskMoves(moves)
 	handler := apigen.HandlerWithOptions(h.api, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations},

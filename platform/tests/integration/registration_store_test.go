@@ -55,6 +55,9 @@ func registrationWorldIn(t testing.TB, p *pgxpool.Pool, name string) registratio
 	require.NoError(t, users.Create(ctx, user.New(w.owner, "Ada")))
 	require.NoError(t, users.Create(ctx, user.New(w.sender, "Bob")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(w.org, name)))
+	// One made before tasks moved, whose pages are its tasks.
+	_, err := p.Exec(ctx, `DELETE FROM task_moving WHERE org_grn = $1`, w.org.String())
+	require.NoError(t, err)
 	require.NoError(t, orgs.AddMember(ctx, org.NewMembership(w.org, w.owner, org.RoleMember)))
 	require.NoError(t, orgs.AddMember(ctx, org.NewMembership(w.org, w.sender, org.RoleMember)))
 	return w

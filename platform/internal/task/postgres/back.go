@@ -68,8 +68,10 @@ func (s *Store) Leave(ctx context.Context, org grn.GRN, page string) (bool, erro
 // Back deletes what the move made and takes its marks away, so that the
 // old rows are written again (ADR-0467 decision 19). pages is how many
 // pages changed since. Where anything did it answers a [ChangedError] and
-// does nothing, unless lose is set. No `serve api` runs meanwhile.
-func (s *Store) Back(ctx context.Context, pages int64, lose bool) error {
+// does nothing, unless lose is set. forget deletes, in the same
+// transaction, what Cowork still had to tell. No `serve api` runs
+// meanwhile.
+func (s *Store) Back(ctx context.Context, pages int64, lose bool, forget func(context.Context, pgx.Tx) error) error {
 	return s.keys.WithPages(ctx, "take the move of tasks back", func(t pgx.Tx, _ seal.PageKeys) error {
 		q := db.New(t)
 		if err := q.ShutMovedTasks(ctx); err != nil {
@@ -84,13 +86,13 @@ func (s *Store) Back(ctx context.Context, pages int64, lose bool) error {
 		}
 		// The errands before their tasks, whose going would end them.
 		for _, drop := range []func(context.Context) error{
-			q.DropMovedInboxRows, q.DropMovedEvents, q.DropMovedErrands, q.DropMovedErrandRecords,
+			q.DropMovedInboxRows, q.DropMovedErrands, q.DropMovedErrandRecords,
 			q.DropMovedTasks, q.DropMovedGone, q.DropMovedUnopened, q.UnmarkNotices, q.UnmarkTasks,
 		} {
 			if err := drop(ctx); err != nil {
 				return pgxerr.Classify(err, "take the move back", nil, nil)
 			}
 		}
-		return nil
+		return forget(ctx, t)
 	})
 }

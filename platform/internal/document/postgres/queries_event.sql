@@ -98,6 +98,10 @@ SELECT coalesce(node_id, copy_id)::uuid AS on_id, shared_by FROM cowork_shares
 WHERE recipient_grn = @reader::text AND (node_id = ANY(@ids::uuid[]) OR copy_id = ANY(@ids::uuid[]))
 ORDER BY shared_at;
 
+-- name: DropEvents :exec
+-- Every event, for a move of tasks that is taken back.
+DELETE FROM cowork_events;
+
 -- name: EraseEventsTo :exec
 -- The events not yet swept that tell one who is erased.
 DELETE FROM cowork_events WHERE reader_grn = ANY(@readers::text[]);

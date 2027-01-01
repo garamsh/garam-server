@@ -275,7 +275,44 @@ func (q *queries) incoming(ctx context.Context, org grn.GRN, r db.MovingTasksRow
 	if in.Errands, in.Events, err = q.errandsToMove(ctx, org, r.NodeID); err != nil {
 		return task.Incoming{}, false, err
 	}
+	if in.ErrandQuestions, err = q.errandQuestionsToMove(ctx, org, r.NodeID); err != nil {
+		return task.Incoming{}, false, err
+	}
 	return in, true, nil
+}
+
+// errandQuestionsToMove answers what the owners of the errands of a
+// page's task were asked, the first first.
+func (q *queries) errandQuestionsToMove(
+	ctx context.Context, org grn.GRN, pid pgtype.UUID,
+) ([]task.IncomingErrandQuestion, error) {
+	rows, err := q.MovingErrandQuestions(ctx, pid)
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read what a task's errands asked", nil, nil)
+	}
+	out := make([]task.IncomingErrandQuestion, 0, len(rows))
+	for _, r := range rows {
+		asked, err := q.openErrandQuestion(ctx, org, db.GetErrandQuestionRow(r))
+		if err != nil {
+			return nil, err
+		}
+		in := task.IncomingErrandQuestion{Owner: r.OwnerGrn, Errand: uuidString(r.ErrandID), ErrandQuestion: task.ErrandQuestion{
+			ID: asked.ID, Kind: task.ErrandAsk(asked.Kind), Asks: rules.Question{Text: asked.Asks.Text}, Skill: asked.Skill, Length: asked.Length,
+			HandedBack: (*task.ErrandHandBack)(asked.HandedBack), Many: asked.Many,
+			Conversation: asked.Conversation, At: asked.At,
+		}}
+		for _, b := range asked.Asks.Buttons {
+			in.Asks.Buttons = append(in.Asks.Buttons, rules.Button{Label: b.Label, Kind: rules.ButtonKind(b.Kind), Note: b.Note})
+		}
+		for _, p := range asked.Pages {
+			in.Pages = append(in.Pages, task.ErrandPage(p))
+		}
+		if a := asked.Answer; a != nil {
+			in.Answer = &task.ErrandAnswer{Press: string(a.Press), Button: a.Button, Words: a.Words, At: a.At}
+		}
+		out = append(out, in)
+	}
+	return out, nil
 }
 
 // errandsToMove answers the errands the task of a page had and what

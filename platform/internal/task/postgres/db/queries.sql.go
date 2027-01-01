@@ -456,15 +456,6 @@ func (q *Queries) DropMovedErrands(ctx context.Context) error {
 	return err
 }
 
-const dropMovedEvents = `-- name: DropMovedEvents :exec
-DELETE FROM cowork_events
-`
-
-func (q *Queries) DropMovedEvents(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, dropMovedEvents)
-	return err
-}
-
 const dropMovedGone = `-- name: DropMovedGone :exec
 DELETE FROM task_gone
 `
@@ -3511,6 +3502,34 @@ func (q *Queries) TakeInErrand(ctx context.Context, arg TakeInErrandParams) erro
 	return err
 }
 
+const takeInErrandAnswer = `-- name: TakeInErrandAnswer :exec
+INSERT INTO task_errand_answers (question_id, org_grn, task_id, at, said, key_version, outside)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type TakeInErrandAnswerParams struct {
+	QuestionID pgtype.UUID
+	OrgGrn     string
+	TaskID     pgtype.UUID
+	At         pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+	Outside    pgtype.Bool
+}
+
+func (q *Queries) TakeInErrandAnswer(ctx context.Context, arg TakeInErrandAnswerParams) error {
+	_, err := q.db.Exec(ctx, takeInErrandAnswer,
+		arg.QuestionID,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.At,
+		arg.Said,
+		arg.KeyVersion,
+		arg.Outside,
+	)
+	return err
+}
+
 const takeInErrandEvent = `-- name: TakeInErrandEvent :exec
 INSERT INTO task_errand_events (org_grn, owner_grn, errand_id, task_id, bot_grn, state, why, at, run, session_id,
     let_page, let_opens, let_readers)
@@ -3549,6 +3568,38 @@ func (q *Queries) TakeInErrandEvent(ctx context.Context, arg TakeInErrandEventPa
 		arg.LetPage,
 		arg.LetOpens,
 		arg.LetReaders,
+	)
+	return err
+}
+
+const takeInErrandQuestion = `-- name: TakeInErrandQuestion :exec
+INSERT INTO task_errand_questions (id, org_grn, task_id, owner_grn, errand_id, conversation, at, said, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type TakeInErrandQuestionParams struct {
+	ID           pgtype.UUID
+	OrgGrn       string
+	TaskID       pgtype.UUID
+	OwnerGrn     string
+	ErrandID     pgtype.UUID
+	Conversation int32
+	At           pgtype.Timestamptz
+	Said         []byte
+	KeyVersion   int32
+}
+
+func (q *Queries) TakeInErrandQuestion(ctx context.Context, arg TakeInErrandQuestionParams) error {
+	_, err := q.db.Exec(ctx, takeInErrandQuestion,
+		arg.ID,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.OwnerGrn,
+		arg.ErrandID,
+		arg.Conversation,
+		arg.At,
+		arg.Said,
+		arg.KeyVersion,
 	)
 	return err
 }

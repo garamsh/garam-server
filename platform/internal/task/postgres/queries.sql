@@ -771,6 +771,14 @@ VALUES (@org_grn, @task_id, @id, @by_grn, @at, sqlc.narg('withdrawn_at'), @said,
 INSERT INTO task_answers (org_grn, task_id, question_id, by_grn, at, said, key_version, outside)
 VALUES (@org_grn, @task_id, @question_id, @by_grn, @at, @said, @key_version, sqlc.narg('outside'));
 
+-- name: TakeInErrandQuestion :exec
+INSERT INTO task_errand_questions (id, org_grn, task_id, owner_grn, errand_id, conversation, at, said, key_version)
+VALUES (@id, @org_grn, @task_id, @owner_grn, @errand_id, @conversation, @at, @said, @key_version);
+
+-- name: TakeInErrandAnswer :exec
+INSERT INTO task_errand_answers (question_id, org_grn, task_id, at, said, key_version, outside)
+VALUES (@question_id, @org_grn, @task_id, @at, @said, @key_version, sqlc.narg('outside'));
+
 -- name: TakeInInboxRow :exec
 -- As AddInboxRows, with the time it came and the marks it had.
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id, at, read_at, later)
@@ -858,9 +866,6 @@ SELECT count(*) FROM (
 -- Those of tasks and of what Cowork told. A call's and an export's rows
 -- are not the move's.
 DELETE FROM inbox_rows WHERE of_type IN ('move', 'comment', 'event');
-
--- name: DropMovedEvents :exec
-DELETE FROM cowork_events;
 
 -- name: DropMovedErrands :exec
 DELETE FROM task_errands;

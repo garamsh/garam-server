@@ -554,6 +554,62 @@ func (q *Queries) MovingErrandEvents(ctx context.Context, arg MovingErrandEvents
 	return items, nil
 }
 
+const movingErrandQuestions = `-- name: MovingErrandQuestions :many
+SELECT q.id, q.node_id, q.owner_grn, q.errand_id, q.conversation, q.at, q.said, q.key_version,
+       a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+FROM cowork_errand_questions q
+LEFT JOIN cowork_errand_answers a ON a.node_id = q.node_id AND a.question_id = q.id
+WHERE q.node_id = $1
+ORDER BY q.seq
+`
+
+type MovingErrandQuestionsRow struct {
+	ID               pgtype.UUID
+	NodeID           pgtype.UUID
+	OwnerGrn         string
+	ErrandID         pgtype.UUID
+	Conversation     int32
+	At               pgtype.Timestamptz
+	Said             []byte
+	KeyVersion       int32
+	AnswerAt         pgtype.Timestamptz
+	AnswerSaid       []byte
+	AnswerKeyVersion pgtype.Int4
+}
+
+// What the owners of a task's errands were asked, with the answers.
+func (q *Queries) MovingErrandQuestions(ctx context.Context, nodeID pgtype.UUID) ([]MovingErrandQuestionsRow, error) {
+	rows, err := q.db.Query(ctx, movingErrandQuestions, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingErrandQuestionsRow
+	for rows.Next() {
+		var i MovingErrandQuestionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NodeID,
+			&i.OwnerGrn,
+			&i.ErrandID,
+			&i.Conversation,
+			&i.At,
+			&i.Said,
+			&i.KeyVersion,
+			&i.AnswerAt,
+			&i.AnswerSaid,
+			&i.AnswerKeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const movingErrands = `-- name: MovingErrands :many
 SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over, bot_look FROM cowork_errands WHERE org_grn = $1 AND node_id = $2 ORDER BY made_at, id
 `

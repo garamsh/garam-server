@@ -168,11 +168,67 @@ func (s *Store) Import(ctx context.Context, t pgx.Tx, keys seal.PageKeys, org gr
 	if err := on.takeInErrands(ctx, in); err != nil {
 		return err
 	}
+	if err := on.takeInAsked(ctx, in); err != nil {
+		return err
+	}
 	if in.Held {
 		return pgxerr.Classify(on.q.HoldTask(ctx, db.HoldTaskParams{OrgGrn: on.org(), TaskID: on.id()}),
 			"hold a moved task", nil, nil)
 	}
 	return on.takeInPeople(ctx, in)
+}
+
+// takeInAsked keeps what the owners of a moved task's errands were
+// asked, each question under the ID it had, which the pages they let
+// are held by.
+func (t onTask) takeInAsked(ctx context.Context, in task.Incoming) error {
+	for _, q := range in.ErrandQuestions {
+		id, err := uuid.Parse(q.ID)
+		if err != nil {
+			return errorx.Wrap(err, "stored question", errorx.KindInternal)
+		}
+		errand, err := uuid.Parse(q.Errand)
+		if err != nil {
+			return errorx.Wrap(err, "stored errand", errorx.KindInternal)
+		}
+		said := errandQuestionSaid{
+			Kind: q.Kind, Text: q.Asks.Text, HandedBack: (*handedBackSaid)(q.HandedBack), Many: q.Many,
+			Skill: q.Skill, Length: q.Length,
+		}
+		for _, p := range q.Pages {
+			said.Pages = append(said.Pages, pageSaid(p))
+		}
+		for _, b := range q.Asks.Buttons {
+			said.Buttons = append(said.Buttons, buttonSaid(b))
+		}
+		version, held, err := t.key.seal(ctx, task.ColumnErrandQuestion, id, said)
+		if err != nil {
+			return err
+		}
+		// A question is the bot's words, whose mark was not kept.
+		if err := t.q.TakeInErrandQuestion(ctx, db.TakeInErrandQuestionParams{
+			ID: uid(id), OrgGrn: t.org(), TaskID: t.id(), OwnerGrn: q.Owner, ErrandID: uid(errand),
+			Conversation: int32(q.Conversation), At: tsOf(q.At), Said: held, KeyVersion: version,
+		}); err != nil {
+			return pgxerr.Classify(err, "move what an errand asked", nil, nil)
+		}
+		if q.Answer == nil {
+			continue
+		}
+		version, held, err = t.key.seal(ctx, task.ColumnErrandAnswer, id,
+			errandAnswerSaid{Press: q.Answer.Press, Button: q.Answer.Button, Words: q.Answer.Words})
+		if err != nil {
+			return err
+		}
+		// An errand's question is answered by its owner.
+		if err := t.q.TakeInErrandAnswer(ctx, db.TakeInErrandAnswerParams{
+			QuestionID: uid(id), OrgGrn: t.org(), TaskID: t.id(), At: tsOf(q.Answer.At), Said: held,
+			KeyVersion: version, Outside: ownWords(q.Owner),
+		}); err != nil {
+			return pgxerr.Classify(err, "move an errand's answer", nil, nil)
+		}
+	}
+	return nil
 }
 
 // takeInSaid keeps what was said of a moved task: its questions, then its

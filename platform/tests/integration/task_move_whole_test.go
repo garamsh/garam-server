@@ -408,7 +408,7 @@ func TestTaskMove_IsTakenBack(t *testing.T) {
 		t.Helper()
 		pages, err := h.store.TaskPagesChanged(ctx)
 		require.NoError(t, err)
-		if err := to.Back(ctx, pages, lose); err != nil {
+		if err := to.Back(ctx, pages, lose, h.store.ForgetEvents); err != nil {
 			return err
 		}
 		return h.store.ForgetTaskPageChanges(ctx)
@@ -455,4 +455,48 @@ func TestTaskMove_APageThatDidNotOpenIsListedUntilLetGo(t *testing.T) {
 	left, err = to.Leave(ctx, h.acme, page)
 	require.NoError(t, err)
 	assert.False(t, left)
+}
+
+// What the owner of an errand was asked, what they answered and what
+// they let by it are the task's once moved.
+func TestTaskMove_WhatAnErrandAskedIsMovedWithIt(t *testing.T) {
+	ctx := context.Background()
+	w := newRunWorld(t, "errand-asks-moved")
+	page, _, word := w.taken()
+	about := w.give(w.ada, w.bob, nil)
+	require.NoError(t, w.asksToRead(word, page, about))
+	read := w.asked(page).ID
+	require.NoError(t, w.answer(page, document.ErrandAnswer{Press: document.ErrandLet}))
+	_, word = w.again(page)
+	require.NoError(t, w.asks(word, page, document.ErrandQuestion{Kind: document.ErrandAsksQuestion, Asks: cowork.Question{
+		Text: "Which one?", Buttons: []cowork.Button{{Label: "This", Kind: cowork.ButtonPrimary, Note: "the first"}, {Label: "That", Kind: cowork.ButtonDefault}},
+	}}))
+	one := 1
+	require.NoError(t, w.answer(page, document.ErrandAnswer{Button: &one}))
+	before := w.asked(page)
+
+	to := taskpg.New(keySpace(t, w.w.pool).Scoped(seal.Tasks))
+	require.NoError(t, w.store.MoveTasks(ctx, w.w.org, to, mayAll()))
+
+	got, err := to.Read(ctx, w.w.org, w.bob, page)
+	require.NoError(t, err)
+	require.NotNil(t, got.Errand)
+	require.NotNil(t, got.Errand.Question)
+	after := got.Errand.Question
+	assert.Equal(t, before.ID, after.ID)
+	assert.Equal(t, "Which one?", after.Asks.Text)
+	assert.Len(t, after.Asks.Buttons, 2)
+	assert.Equal(t, "the first", after.Asks.Buttons[0].Note)
+	assert.Equal(t, before.Conversation, after.Conversation)
+	assert.WithinDuration(t, before.At, after.At, 0)
+	require.NotNil(t, after.Answer)
+	assert.Equal(t, &one, after.Answer.Button)
+	count := func(sql string, args ...any) (n int) {
+		t.Helper()
+		require.NoError(t, w.w.pool.QueryRow(ctx, sql, args...).Scan(&n))
+		return n
+	}
+	assert.Equal(t, 2, count(`SELECT count(*) FROM task_errand_questions WHERE task_id = $1`, page))
+	assert.Equal(t, 2, count(`SELECT count(*) FROM task_errand_answers WHERE task_id = $1`, page))
+	assert.Equal(t, 1, count(`SELECT count(*) FROM cowork_errand_pages WHERE question_id = $1`, read))
 }

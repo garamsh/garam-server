@@ -97,7 +97,7 @@ func tasksBack(ctx context.Context, out io.Writer, store *documentpg.Store, lose
 	if err != nil {
 		return err
 	}
-	err = taskpg.New(store.Scoped(seal.Tasks)).Back(ctx, pages, lose)
+	err = taskpg.New(store.Scoped(seal.Tasks)).Back(ctx, pages, lose, store.ForgetEvents)
 	var changed taskpg.ChangedError
 	if errors.As(err, &changed) {
 		return errorx.Wrap(err, "nothing is taken back; --lose-changes does it all the same", errorx.KindFailedPrecondition)

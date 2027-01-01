@@ -49,6 +49,7 @@ var wordTables = []string{"registered_bots", "bot_seat_terms", "bot_declarations
 var readableColumns = []string{
 	// A task's errand is kept as Cowork's is.
 	"task_errand_answers.org_grn",
+	"cowork_task_page_changes.org_grn", "task_held.org_grn", "task_move_unopened.org_grn",
 	"task_errand_events.bot_grn", "task_errand_events.let_readers", "task_errand_events.org_grn", "task_errand_events.owner_grn",
 	"task_errand_events.state", "task_errand_events.why",
 	"task_errand_questions.org_grn", "task_errand_questions.owner_grn",

@@ -49,6 +49,8 @@ func createOrgs(t *testing.T, p *pgxpool.Pool, names ...string) {
 	t.Helper()
 	for _, name := range names {
 		require.NoError(t, orgpg.New(p).CreateOrg(context.Background(), org.NewOrganization(orgRootGRN(name), name)))
+		// One made before tasks moved.
+		execSQL(t, p, `DELETE FROM task_moving WHERE org_grn = $1`, orgRootGRN(name).String())
 	}
 }
 

@@ -35,6 +35,8 @@ type Incoming struct {
 	// first first.
 	Errands []IncomingErrand
 	Events  []IncomingErrandEvent
+	// Asked is what their owners were asked, the first first.
+	ErrandQuestions []IncomingErrandQuestion
 }
 
 // IncomingErrand is an errand as it was kept. A zero time, an empty
@@ -47,6 +49,12 @@ type IncomingErrand struct {
 	Runs, Conversation                   int
 	OverWhy, StoppedWhy, Session, RunKey string
 	Fresh, StartOver                     bool
+}
+
+// IncomingErrandQuestion is a question of an errand, with its answer.
+type IncomingErrandQuestion struct {
+	Owner, Errand string
+	ErrandQuestion
 }
 
 // IncomingErrandEvent is one change of an errand, or what its owner let
