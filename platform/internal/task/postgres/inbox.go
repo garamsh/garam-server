@@ -40,7 +40,7 @@ func (s *Store) Inbox(ctx context.Context, org grn.GRN, l task.InboxListing) (ta
 		if err := read.fill(ctx, out.Groups, rows); err != nil {
 			return err
 		}
-		if out.Waiting, err = read.waiting(ctx); err != nil {
+		if out.Lines, err = read.lines(ctx); err != nil {
 			return err
 		}
 		unread, err := o.q.CountInboxUnread(ctx, db.CountInboxUnreadParams{Who: l.Who, OrgGrn: o.org.String()})
@@ -178,44 +178,6 @@ func (r taskReads) fill(ctx context.Context, groups []task.InboxGroup, rows []db
 		}
 	}
 	return nil
-}
-
-// waiting are the tasks with a row that waits for the viewer. Only the
-// rows of open tasks can, and whether one does is in its sealed words.
-func (r taskReads) waiting(ctx context.Context) ([]string, error) {
-	found, err := r.o.q.ListInboxWaiting(ctx, db.ListInboxWaitingParams{Who: r.viewer, OrgGrn: r.o.org.String()})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "count the Inbox", nil, nil)
-	}
-	rows := make([]db.ListInboxLatestRow, len(found))
-	var order []uuid.UUID
-	for i, f := range found {
-		rows[i] = db.ListInboxLatestRow(f)
-		if id := uuid.UUID(f.TaskID.Bytes); !slices.Contains(order, id) {
-			order = append(order, id)
-		}
-	}
-	if err := r.load(ctx, order); err != nil {
-		return nil, err
-	}
-	moves, err := r.o.movesOf(ctx, rows)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, id := range order {
-		t := r.tasks[id]
-		if t == nil {
-			continue
-		}
-		for _, m := range moves[id] {
-			if t.Waits(r.viewer, m) {
-				out = append(out, id.String())
-				break
-			}
-		}
-	}
-	return out, nil
 }
 
 // named answers the tasks and the IDs of what rows of the kind ofType

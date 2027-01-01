@@ -1165,6 +1165,38 @@ func (q *Queries) ListInboxOfTask(ctx context.Context, arg ListInboxOfTaskParams
 	return items, nil
 }
 
+const listInboxPutOff = `-- name: ListInboxPutOff :many
+SELECT DISTINCT task_id FROM inbox_rows
+WHERE owner_grn = $1 AND org_grn = $2 AND task_id IS NOT NULL AND done_at IS NULL
+    AND later > now()
+`
+
+type ListInboxPutOffParams struct {
+	Who    string
+	OrgGrn string
+}
+
+// The tasks with a row put off whose time has not come.
+func (q *Queries) ListInboxPutOff(ctx context.Context, arg ListInboxPutOffParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listInboxPutOff, arg.Who, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var task_id pgtype.UUID
+		if err := rows.Scan(&task_id); err != nil {
+			return nil, err
+		}
+		items = append(items, task_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInboxTasks = `-- name: ListInboxTasks :many
 SELECT task_id, max(at)::timestamptz AS last_at FROM inbox_rows
 WHERE owner_grn = $1 AND org_grn = $2 AND task_id IS NOT NULL

@@ -161,10 +161,11 @@ type InboxListing struct {
 type InboxPage struct {
 	// Groups are by the newest row first. With Task there is at most one.
 	Groups []InboxGroup
-	// Waiting are the tasks with a row that waits for the reader, neither
-	// put away nor put off, and Unread how many such rows are not read.
-	Waiting []string
-	Unread  int
+	// Lines is how many lines the reader's turn lists of tasks (garam
+	// ADR-0499), and Unread how many rows neither put away nor put off
+	// are not read.
+	Lines  int
+	Unread int
 	// Members are those the rows name as having done something who are
 	// members or active bots of the organization.
 	Members []string
