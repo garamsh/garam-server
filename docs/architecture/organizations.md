@@ -1550,7 +1550,9 @@ an order against it is an item at its first process plus a record
   once it is delivered or withdrawn. A file over 8 MiB is refused with a
   413 and one of a type the platform does not take with a 415; the
   waiting files of a person are counted under a lock, so two uploads at
-  once cannot pass the cap.
+  once cannot pass the cap. The messages of an order are kept sealed
+  ([messaging.md](./messaging.md)); its title, what it asks for and its
+  result are not.
 - A registered bot works products and orders as itself, with the bearer
   of its own credential: a system policy permits it `iam:product.read`
   and `iam:product.work` and not `iam:product.manage`, an organization

@@ -163,6 +163,7 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_TRANSIT_IDENTITY_FILE` or `GARAM_TRANSIT_TOKEN_FILE`; `GARAM_TRANSIT_AUTH_ROLE`, `GARAM_TRANSIT_AUTH_MOUNT`, `GARAM_TRANSIT_NAMESPACE`, `GARAM_TRANSIT_MOUNT` | as for `serve machine` | as for `serve machine`; the chart renders the identity file, a token of the pod's service account, unless told otherwise |
 | `GARAM_COWORK_DEV_KEY_FILE` | no | for development and tests alone, in the place of Transit: an owner-only hex key file (ADR-0379) |
 | `GARAM_COWORK_SEALING` | no | `true`; `false`, which the chart renders unless told, leaves the rows written before the sealing as they are (§Cowork root key) |
+| `GARAM_SEAL_WORDS` | no | `false`: what bots are told and the messages of an order are written in plaintext, and read whether sealed or not. The same for `serve api`, `serve machine` and `garam cowork`; the chart sets it from `api.sealWords` (§Cowork root key) |
 | `GARAM_COWORK_S3_ENDPOINT`, `GARAM_COWORK_S3_REGION`, `GARAM_COWORK_S3_BUCKET`, `GARAM_COWORK_S3_PREFIX`, `GARAM_COWORK_S3_ACCESS_KEY_FILE`, `GARAM_COWORK_S3_SECRET_KEY_FILE` | no | no Cowork file store; set all six or none, and a part of them is refused at start (`platform/internal/cli/cowork_files.go`; ADR-0385). A store that is not reached is logged and does not stop the start |
 | `GARAM_COWORK_FILE_LIMIT`, `GARAM_COWORK_FILES_LIMIT` | no | 500 MiB for one file and 10 GiB for an organization's; a positive number of bytes |
 | `GARAM_COWORK_FILE_KEEP` | no | `168h`; a positive duration |
@@ -291,6 +292,7 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_TRANSIT_ADDR` | yes, but in development | as for `serve api`: the root key what is written to a bot is sealed under; without it none of the other `GARAM_TRANSIT_*` may be set (`cowork.go`, `coworkKeys`; ADR-0379) |
 | `GARAM_TRANSIT_COWORK_KEY`, `GARAM_TRANSIT_CA_FILE` | with the address | refused at start; the first is the Transit key `serve api` names, `cowork-root` |
 | `GARAM_COWORK_DEV_KEY_FILE` | no | for development and tests alone, in the place of Transit: the file `serve api` is given |
+| `GARAM_SEAL_WORDS` | no | `false`: what bots are told and the messages of an order are written in plaintext, and read whether sealed or not. The same for `serve api`, `serve machine` and `garam cowork`; the chart sets it from `api.sealWords` (§Cowork root key) |
 | `GARAM_TRANSIT_SIGNING_KEY` | no | the message signing keys are sealed under `GARAM_CA_KEY_FILE` (`machine.go`, `transitCustodian`; ADR-0104) |
 | `GARAM_TRANSIT_TOKEN_FILE` or `GARAM_TRANSIT_IDENTITY_FILE` | one of the two with the address | refused when neither or both is set (`machine.go:441-447`) |
 | `GARAM_TRANSIT_AUTH_ROLE` | with the identity file | refused without it, and beside the token file (`machine.go:449-456`) |
@@ -1090,6 +1092,32 @@ seal` and `garam cowork check --before '<the line>'`. `garam cowork
 unseal --messages` writes back the messages alone and leaves the pages
 sealed. `make -C platform rehearse-messages BEFORE=<release>` goes that
 way and back over a made-up database.
+
+**What bots are told and orders' messages.** What a bot in a seat and a
+registered bot are told to be and do, what is declared for a cluster's
+bot and the messages of an order are under the same keys
+([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+decision 14), an order's under the key of who placed it or, where they
+are gone, of its maker. They are written sealed only while
+`GARAM_SEAL_WORDS` is `true`. In this order:
+
+1. Deploy the release that has the setting, with it off. It rolls: what
+   it writes, the release before it reads.
+2. Once no pod of the release before is left, set `api.sealWords: true`
+   and deploy again. That deploy rolls too, as both read both forms.
+
+The rows written before stay in plaintext until the release that moves
+them. To go back to a release without the setting, set it off and
+deploy, scale both processes to 0, run `garam cowork unseal --words` to
+its end, and go on from step 3 below: 000294 refuses while such a row is
+sealed. An older pod beside a sealed row reads it as missing: a bot is
+handed no instructions and an order shows an empty message.
+
+A restored backup that holds such rows needs the root key, and the space
+keys that `garam cowork status` counts among the rest. `garam
+account-deletion restore` takes the `GARAM_TRANSIT_*` settings then, and
+without them ends with an error where it has an order's message to seal
+again.
 
 **Going back a release.** No older pod starts before the last row is in
 plaintext. In this order:

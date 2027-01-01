@@ -911,6 +911,12 @@ sets it, as the last step once no such pod is left, and until then those
 rows stay in plaintext, which `garam_cowork_unsealed_rows` and
 `garam cowork status` count.
 
+`api.sealWords` is whether what bots are told and the messages of an
+order are written sealed (ADR-0479), by the api and the machine listener
+together. It is false until no pod is left of a release without the
+value: such a pod reads a sealed one as missing. Both are read either
+way, and turning it on is a rolling deploy.
+
 What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are
 `docs/architecture/deployment-needs.md` §Cowork root key.
