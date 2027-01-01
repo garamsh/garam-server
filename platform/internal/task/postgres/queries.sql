@@ -268,7 +268,8 @@ LIMIT @most;
 -- The tasks one has rows of, that of the newest row first, from after
 -- the place given.
 SELECT task_id, max(at)::timestamptz AS last_at FROM inbox_rows
-WHERE owner_grn = @who AND org_grn = @org_grn AND (done_at IS NOT NULL) = @done::boolean
+WHERE owner_grn = @who AND org_grn = @org_grn AND task_id IS NOT NULL
+    AND (done_at IS NOT NULL) = @done::boolean
     AND (NOT @unread::boolean OR read_at IS NULL)
 GROUP BY task_id
 HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_at')::timestamptz
@@ -384,3 +385,22 @@ WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uu
 -- name: InboxOrgs :many
 -- The organizations of one's own rows among ids.
 SELECT DISTINCT org_grn FROM inbox_rows WHERE owner_grn = @who AND id = ANY(@ids::uuid[]);
+
+-- name: HoldsMessageOrigin :one
+-- Whether the message or the mail a task is made from is there for who
+-- to read: a message of a chat they are in, a mail they sent, were sent
+-- or delivered. id is null where the name is no UUID.
+SELECT (
+    @kind::text = 'chat' AND EXISTS (
+        SELECT 1 FROM org_messages m WHERE m.org_grn = @org_grn AND m.id = sqlc.narg('id')::uuid AND (
+            NOT m.to_group AND @who::text IN (m.sender_grn, m.recipient_grn)
+         OR m.to_group AND EXISTS (SELECT 1 FROM group_members g WHERE g.group_grn = m.recipient_grn AND g.member_grn = @who)))
+ OR @kind = 'mail' AND EXISTS (
+        SELECT 1 FROM registered_bot_mail bm
+        WHERE bm.id = @named::text AND grn_org(bm.bot_grn) = grn_id(@org_grn)
+          AND @who IN (bm.bot_grn, bm.person_grn, bm.from_bot_grn))
+ OR @kind = 'org-mail' AND EXISTS (
+        SELECT 1 FROM org_mail k
+        WHERE k.id = sqlc.narg('id')::uuid AND k.org_grn = @org_grn AND (k.sender_grn = @who
+           OR EXISTS (SELECT 1 FROM org_mail_recipients r WHERE r.mail_id = k.id AND r.user_grn = @who)))
+)::boolean AS held;

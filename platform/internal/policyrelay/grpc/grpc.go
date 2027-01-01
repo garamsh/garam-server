@@ -347,6 +347,7 @@ func auditRecordOf(r *policyv1.AuditRecord, kind policyrelay.AuditKind) (policyr
 		Action: r.GetAction(), Resource: r.GetResource(), Outcome: r.GetOutcome(),
 		PolicyIDs: r.GetPolicyIds(), VersionFrom: r.GetVersionFrom(), VersionTo: r.GetVersionTo(),
 		NameFrom: r.GetNameFrom(), NameTo: r.GetNameTo(), Actor: r.GetActor(), Askers: r.GetAskers(),
+		Change: r.GetPartOfChange(),
 	}
 	if t := r.GetTrial(); t != nil {
 		trial := policyrelay.AuditTrial{By: t.GetBy()}

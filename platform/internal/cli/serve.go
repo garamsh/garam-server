@@ -320,6 +320,8 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	asks := appconn.NewAsks(connections, appconnpg.NewCalls(pool, documents),
+		appconn.PolicyRules{Policy: decisions})
 	publicSkills, err := skillCatalog()
 	if err != nil {
 		return err
@@ -373,6 +375,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := fence.RegisterMetrics(obs.registry); err != nil {
 		return err
 	}
+	seats := seatpg.New(pool, documents)
+	if connections != nil {
+		seats.WithSameService(connections.SameServiceAs)
+	}
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool).WithKeys(documents),
@@ -414,7 +420,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithBotUsage(bots).
 		WithTrustPolicies(bots).
 		WithRegistrations(registrationpg.New(pool, documents)).
-		WithSeats(seatpg.New(pool, documents)).
+		WithSeats(seats).
 		WithBotRecords(botrecordpg.New(pool), bots).
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
 		WithProducts(productpg.New(pool)).
@@ -440,6 +446,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
+		WithConnectionAsks(asks).
+		WithConnectionCalls(appconn.NewCalls(asks, botrunpg.New(pool))).
 		// No adapter of a mail service yet, so no domain connects.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), nil).
 		WithAccounts(accountpg.New(pool)).
@@ -472,6 +480,11 @@ func serveAPI(cmd *cobra.Command) error {
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
+	// A connection's call handed over too long is unclear, and an ask
+	// lapses (ADR-0477 decisions 7 and 11).
+	go asks.Sweep(ctx, appconn.CallSweep, func(err error) {
+		obs.logger.Warn("connection calls were not swept", slog.String("error", err.Error()))
+	})
 	// A page's updates are kept for thirty days (ADR-0380).
 	go documents.ForgetHistory(ctx, historyForgottenEvery)
 	// The output of a bot's steps is kept for seven days (ADR-0418).
@@ -493,7 +506,7 @@ func serveAPI(cmd *cobra.Command) error {
 	// The objects of replaced, removed and erased photos are deleted
 	// (ADR-0457).
 	photos := photo.NewService(photopg.New(pool, documents), files.Store)
-	exports, exportsGivenBack, err := orgExports(ctx, obs.registry, pool, documents, files)
+	exports, exportsGivenBack, err := orgExports(ctx, obs.registry, pool, documents, relay, files)
 	if err != nil {
 		return err
 	}
@@ -579,7 +592,7 @@ func serveAPI(cmd *cobra.Command) error {
 	addr := envOr(envHTTPAddr, ":8080")
 	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, mailEvents), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
-	return obs.serveHTTP(ctx, shutdownGrace, httpSrv, httpSrv.ListenAndServe)
+	return obs.serveThenDrain(ctx, httpSrv, httpSrv.ListenAndServe, asks.Drain, appconn.DrainWithin)
 }
 
 // pluginService answers the workspace plugins an organization's bot can

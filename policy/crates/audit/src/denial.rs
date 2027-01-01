@@ -210,6 +210,17 @@ impl Recorder {
         read::list(&self.store.pool, org, after, limit, policy).await
     }
 
+    /// An organization's writes and denials, lowest ID first, `limit` at
+    /// a time after the record `after` names.
+    pub async fn kept(
+        &self,
+        org: &str,
+        after: i64,
+        limit: i64,
+    ) -> Result<Vec<read::Record>, Error> {
+        read::kept(&self.store.pool, org, after, limit).await
+    }
+
     /// An organization's records as its access log asks for them.
     pub async fn access(&self, asked: &Access<'_>) -> Result<Accessed, Error> {
         access::access(&self.store.pool, asked).await

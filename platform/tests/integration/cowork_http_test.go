@@ -27,6 +27,7 @@ import (
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
@@ -91,6 +92,7 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		WithMemberships(feedpg.NewStore(p)).
 		WithCowork(h.store).
 		WithSkills(h.store).
+		WithService(orgservice.Cowork, h.store).
 		WithSeats(seatpg.New(p, keySpace(t, p))).
 		WithTasks(taskpg.New(keySpace(t, p).Scoped(seal.Tasks)))
 	handler := apigen.HandlerWithOptions(h.api, apigen.StdHTTPServerOptions{

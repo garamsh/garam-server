@@ -72,12 +72,22 @@ var botOperations = map[string]gives{
 	"PUT /v1/orgs/{org}/tasks/{task}/readers":                        givesRows,
 	"GET /v1/orgs/{org}/tasks/{task}/moves":                          givesRows,
 	"POST /v1/orgs/{org}/tasks/{task}/moves":                         givesRows,
+	"POST /v1/orgs/{org}/tasks/{task}/links":                         givesRows,
+	"DELETE /v1/orgs/{org}/tasks/{task}/links":                       givesRows,
 	"GET /v1/orgs/{org}/tasks/{task}/questions":                      givesRows,
 	"POST /v1/orgs/{org}/tasks/{task}/questions/{question}/answer":   givesRows,
 	"POST /v1/orgs/{org}/tasks/{task}/questions/{question}/withdraw": givesRows,
 	"GET /v1/orgs/{org}/tasks/{task}/comments":                       givesRows,
 	"POST /v1/orgs/{org}/tasks/{task}/comments":                      givesRows,
 	"PATCH /v1/orgs/{org}/tasks/{task}/comments/{comment}":           givesRows,
+
+	// What a connected service answers is outside words, and a run
+	// nobody wrote the turn of is given it (ADR-0477 decision 6). A
+	// tool's name, description and schema come from a provider the
+	// deployment named and mark no run.
+	"GET /v1/orgs/{org}/bots/{bot}/connection-tools":        givesNone,
+	"POST /v1/orgs/{org}/bots/{bot}/connection-calls":       givesRows,
+	"GET /v1/orgs/{org}/bots/{bot}/connection-calls/{call}": givesRows,
 
 	// Mail has the mark.
 	"GET /v1/orgs/{org}/registered-bots/{bot}/mail": givesRows,
