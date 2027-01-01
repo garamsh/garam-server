@@ -28,6 +28,7 @@ cowork_copies: owner_grn name body name_sealed body_sealed source
 cowork_draft_keys: user_grn draft_key
 cowork_errand_pages: owner_grn
 cowork_errands: bot_name bot_look
+cowork_events: reader_grn
 cowork_notices: user_grn
 cowork_room_members: member_grn
 cowork_shares: recipient_grn
@@ -273,6 +274,7 @@ cowork_comments: place
 cowork_draft_keys: org_grn
 cowork_errand_events: org_grn state why
 cowork_errands: org_grn state over_why run_key stopped_why
+cowork_events: org_grn kind link locator
 cowork_files: media_type media_type_sealed
 cowork_node_versions: kind
 cowork_nodes: org_grn kind reserved position links links_sealed

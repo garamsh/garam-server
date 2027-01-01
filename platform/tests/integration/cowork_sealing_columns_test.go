@@ -54,6 +54,8 @@ var readableColumns = []string{
 	"cowork_draft_keys.org_grn", "cowork_draft_keys.user_grn",
 	"cowork_errand_events.bot_grn", "cowork_errand_events.let_readers", "cowork_errand_events.org_grn", "cowork_errand_events.owner_grn",
 	"cowork_errand_events.state", "cowork_errand_events.why",
+	// An event holds a link and no word.
+	"cowork_events.kind", "cowork_events.link", "cowork_events.locator", "cowork_events.org_grn", "cowork_events.reader_grn",
 	"cowork_errand_pages.owner_grn", "cowork_errand_pages.readers", "cowork_errand_questions.owner_grn",
 	"cowork_errand_reads.bot_grn", "cowork_errands.bot_grn", "cowork_errands.bot_look", "cowork_errands.bot_name", "cowork_errands.org_grn", "cowork_errands.over_why",
 	"cowork_errands.owner_grn", "cowork_errands.state",

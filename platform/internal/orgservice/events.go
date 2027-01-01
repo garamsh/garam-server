@@ -42,9 +42,9 @@ type Waiting struct {
 // Comment is what a service reads of a comment an event links.
 type Comment struct {
 	// On is the ID of the page or the copy it is on.
-	On, By, Body string
-	EditedAt             *time.Time
-	Deleted, Outside     bool
+	On, By, Body     string
+	EditedAt         *time.Time
+	Deleted, Outside bool
 	// Unreadable is one whose words did not open.
 	Unreadable bool
 }

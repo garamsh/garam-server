@@ -21,9 +21,9 @@ SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE cowork_events (
     number       bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    -- NULL for an event of no organization, which is of a copy.
+    -- NULL for an event of no organization, which is of a person's copy
+    -- of a page.
     org_grn      text REFERENCES orgs (grn) ON DELETE CASCADE,
-    copy_id      uuid REFERENCES cowork_copies (id) ON DELETE CASCADE,
     kind         text NOT NULL CHECK (kind IN ('mentioned', 'replied', 'shared', 'gone')),
     reader_grn   text NOT NULL CHECK (reader_grn <> ''),
     -- The link without its locator, and the locator, empty where none.
@@ -33,8 +33,7 @@ CREATE TABLE cowork_events (
     tries        integer NOT NULL DEFAULT 0,
     next_at      timestamptz NOT NULL DEFAULT now(),
     taken_at     timestamptz,
-    set_aside_at timestamptz,
-    CHECK ((org_grn IS NULL) = (copy_id IS NOT NULL))
+    set_aside_at timestamptz
 );
 -- What waits, in the order it was written, and what holds back a link.
 CREATE INDEX cowork_events_waiting ON cowork_events (number) WHERE taken_at IS NULL;
