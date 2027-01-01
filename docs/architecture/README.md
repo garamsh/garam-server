@@ -374,7 +374,8 @@ on hosted runners.
   or the merge queue writes serves no other, and each such write took
   the others' room in the repository's 10 GB (garam-server#106).
   `cache.yml` writes the Go, Cargo and pnpm caches the jobs restore as
-  well. `release.yml`'s tag
+  well, and leaves the newest of each, the one a restore takes
+  (`tooling/ci/cache-prune.sh`). `release.yml`'s tag
   run reads no cache (#1622). The server
   image's `go mod download` is tried three times, 10 and 20 seconds
   apart, so a transient proxy error costs a retry rather than the run
