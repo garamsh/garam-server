@@ -712,12 +712,41 @@ one), a server garam calls itself, whose token no gateway is given
 (ADR-0477). One with `mcpServer` names its `issuer`, and may name in
 `accountField` the dotted path of the token endpoint's answer that says
 which account was connected. Entries of one service name each other in
-`sameServiceAs`. A provider that changes between `hosts` and
+`sameServiceAs`. `personOnly` keeps its connections to work a person
+asked for: in any other run a bot is listed none of their tools and a
+call is refused. It is taken on an entry with `mcpServer` alone, since
+garam sees no run of what a gateway sends. `everyScope` says that the
+service asks for every permission it has whatever a bot uses; garam
+answers it to the screens and does nothing else by it. A provider that
+changes between `hosts` and
 `mcpServer`, or whose service changes its address, is given a new `id`
 and connected again. Both processes refuse to start on a change of form
 while a connection of the id is there, but a change of address they do
 not see, and a replica still on the older file cannot. The tokens kept
 would go to the new address.
+One provider may be garam's own Slack app (garam-server ADR-0478), by
+`slackApp` in place of `hosts` and `mcpServer`:
+`{"id": "slack", "displayName": "Slack", "authorizationEndpoint":
+"https://slack.com/oauth/v2/authorize", "tokenEndpoint":
+"https://slack.com/api/oauth.v2.access", "revocationEndpoint":
+"https://slack.com/api/auth.revoke", "clientId": …, "clientSecretFile":
+…, "scopes": […], "slackApp": {"appId": "A…", "signingSecretFile": …}}`.
+Its `scopes` are the permissions of ADR-0478 decision 16, and the
+signing secret is one more file of the Secret, listed in
+`clientSecrets`. While Slack's new signing secret takes the old one's
+place, `nextSigningSecretFile` names the other, and both are taken.
+`redirectUrl` then ends in `/v1/connections/callback`. The app is
+registered at Slack with three addresses, where `<api>` is what comes
+before `/v1` in `redirectUrl`: `redirectUrl` itself and
+`<api>/v1/slack/link/callback` to return to, and `<api>/slack/events`
+for its events. Slack asks the last one a signed question as it is
+saved, so this release runs first. Until the answers ADR-0485 names are
+written, `slackApp` is for garam's own test organization alone.
+Take `slackApp` out of the file before going back to a release that does
+not know it: that one refuses to start on the file.
+A connection that is still there as `slackApp` is taken out is not
+revoked at Slack, so disconnect it first, or remove the app in the
+workspace.
 `api.connections.callsPerMinute` bounds one bot's calls of one such
 connection that one server process takes, 120 where empty; the bound
 over the deployment is that times its replicas.

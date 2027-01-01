@@ -587,7 +587,7 @@ func (q *Queries) DeleteSendAddresses(ctx context.Context, arg DeleteSendAddress
 }
 
 const deleteSendRows = `-- name: DeleteSendRows :exec
-DELETE FROM inbox_rows WHERE org_grn = $1 AND of_type = 'email_send' AND of_id = $2 AND kind = 'request'
+DELETE FROM inbox_rows WHERE org_grn = $1::text AND of_type = 'email_send' AND of_id = $2::uuid AND kind = 'request'
 `
 
 type DeleteSendRowsParams struct {
@@ -601,7 +601,7 @@ func (q *Queries) DeleteSendRows(ctx context.Context, arg DeleteSendRowsParams) 
 }
 
 const deleteUnreadRows = `-- name: DeleteUnreadRows :exec
-DELETE FROM inbox_rows WHERE org_grn = $1 AND of_type = 'unread' AND of_id = $2
+DELETE FROM inbox_rows WHERE org_grn = $1::text AND of_type = 'unread' AND of_id = $2::uuid
 `
 
 type DeleteUnreadRowsParams struct {
@@ -1990,7 +1990,7 @@ func (q *Queries) InsertEmail(ctx context.Context, arg InsertEmailParams) error 
 
 const insertEmailRow = `-- name: InsertEmailRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
-VALUES ($1, $2, 'mail', $3, $4, 'email', $5) ON CONFLICT DO NOTHING
+VALUES ($1, $2::text, 'mail', $3, $4, 'email', $5) ON CONFLICT DO NOTHING
 `
 
 type InsertEmailRowParams struct {
@@ -2117,7 +2117,7 @@ func (q *Queries) InsertSendAttachment(ctx context.Context, arg InsertSendAttach
 
 const insertSendRow = `-- name: InsertSendRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
-VALUES ($1, $2, $3::text, $4, $5, 'email_send', $6) ON CONFLICT DO NOTHING
+VALUES ($1, $2::text, $3::text, $4, $5, 'email_send', $6::uuid) ON CONFLICT DO NOTHING
 `
 
 type InsertSendRowParams struct {
@@ -2143,7 +2143,7 @@ func (q *Queries) InsertSendRow(ctx context.Context, arg InsertSendRowParams) er
 
 const insertStopRow = `-- name: InsertStopRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-VALUES ($1, $2, 'event', $3, 'email_stop', $4)
+VALUES ($1, $2::text, 'event', $3, 'email_stop', $4::uuid)
 `
 
 type InsertStopRowParams struct {
@@ -2187,9 +2187,9 @@ func (q *Queries) InsertThread(ctx context.Context, arg InsertThreadParams) erro
 
 const insertUnreadRow = `-- name: InsertUnreadRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-SELECT $1, $2, 'mail', $3, 'unread', $4
+SELECT $1, $2::text, 'mail', $3, 'unread', $4
 WHERE (SELECT count(*) FROM inbox_rows r
-       WHERE r.owner_grn = $1 AND r.org_grn = $2 AND r.of_type = 'unread') < $5::integer
+       WHERE r.owner_grn = $1 AND r.org_grn = $2::text AND r.of_type = 'unread') < $5::integer
 ON CONFLICT DO NOTHING
 `
 

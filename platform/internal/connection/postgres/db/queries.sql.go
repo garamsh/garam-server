@@ -67,7 +67,7 @@ func (q *Queries) AddCall(ctx context.Context, arg AddCallParams) (pgtype.Timest
 
 const addCallInboxRow = `-- name: AddCallInboxRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-VALUES ($1, $2, 'request', $3, 'call', $4)
+VALUES ($1, $2::text, 'request', $3, 'call', $4)
 `
 
 type AddCallInboxRowParams struct {
@@ -143,6 +143,43 @@ func (q *Queries) AddReadRecord(ctx context.Context, arg AddReadRecordParams) er
 		arg.RunID,
 		arg.Connection,
 		arg.Tool,
+		arg.Outcome,
+		arg.Reason,
+	)
+	return err
+}
+
+const addRefusedRecord = `-- name: AddRefusedRecord :exec
+INSERT INTO audit_connection_calls
+    (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, reason)
+VALUES ($1, $2, $3, $4,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = $4 ORDER BY a.who_grn),
+    $5, $6, $7, $8, $9)
+ON CONFLICT (call_id) DO NOTHING
+`
+
+type AddRefusedRecordParams struct {
+	CallID     pgtype.UUID
+	OrgGrn     string
+	BotGrn     string
+	RunID      pgtype.UUID
+	Connection string
+	Tool       string
+	Reads      bool
+	Outcome    string
+	Reason     pgtype.Text
+}
+
+// A refused call, which has this record alone.
+func (q *Queries) AddRefusedRecord(ctx context.Context, arg AddRefusedRecordParams) error {
+	_, err := q.db.Exec(ctx, addRefusedRecord,
+		arg.CallID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.RunID,
+		arg.Connection,
+		arg.Tool,
+		arg.Reads,
 		arg.Outcome,
 		arg.Reason,
 	)
@@ -325,11 +362,14 @@ func (q *Queries) DeleteBotsOffTheList(ctx context.Context, arg DeleteBotsOffThe
 }
 
 const deleteConnection = `-- name: DeleteConnection :one
-DELETE FROM connections
-WHERE org_grn = $1 AND name = $2
-RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
-    account, number, called
+DELETE FROM connections c
+WHERE c.org_grn = $1 AND c.name = $2
+RETURNING c.org_grn, c.name, c.provider, c.scopes, c.connected_by, c.connected_at, c.status, c.client_id,
+    c.sealed_client_secret, c.sealed_access_token, c.access_expires_at, c.sealed_refresh_token, c.allow_all_bots,
+    c.account, c.number, c.called,
+    -- The workspace's row goes in the same statement, and is read as it was.
+    COALESCE((SELECT w.team_id FROM slack_workspaces w
+              WHERE w.org_grn = c.org_grn AND w.name = c.name), '')::text AS workspace
 `
 
 type DeleteConnectionParams struct {
@@ -354,6 +394,7 @@ type DeleteConnectionRow struct {
 	Account            pgtype.Text
 	Number             int32
 	Called             bool
+	Workspace          string
 }
 
 func (q *Queries) DeleteConnection(ctx context.Context, arg DeleteConnectionParams) (DeleteConnectionRow, error) {
@@ -376,6 +417,7 @@ func (q *Queries) DeleteConnection(ctx context.Context, arg DeleteConnectionPara
 		&i.Account,
 		&i.Number,
 		&i.Called,
+		&i.Workspace,
 	)
 	return i, err
 }
@@ -614,6 +656,28 @@ func (q *Queries) GetMemberNickname(ctx context.Context, arg GetMemberNicknamePa
 	var nickname string
 	err := row.Scan(&nickname)
 	return nickname, err
+}
+
+const getRunOfCall = `-- name: GetRunOfCall :one
+SELECT kind, by_person FROM bot_runs WHERE id = $1 AND org_grn = $2 AND bot_grn = $3
+`
+
+type GetRunOfCallParams struct {
+	ID     pgtype.UUID
+	OrgGrn string
+	BotGrn string
+}
+
+type GetRunOfCallRow struct {
+	Kind     string
+	ByPerson bool
+}
+
+func (q *Queries) GetRunOfCall(ctx context.Context, arg GetRunOfCallParams) (GetRunOfCallRow, error) {
+	row := q.db.QueryRow(ctx, getRunOfCall, arg.ID, arg.OrgGrn, arg.BotGrn)
+	var i GetRunOfCallRow
+	err := row.Scan(&i.Kind, &i.ByPerson)
+	return i, err
 }
 
 const getTokenPlacement = `-- name: GetTokenPlacement :one
@@ -889,7 +953,7 @@ WITH mine AS (
             UNION ALL SELECT 1 FROM registered_bots b
                 WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
     FROM inbox_rows i
-    WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type IN ('call', 'connection_notice')
+    WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.of_type IN ('call', 'connection_notice')
         AND (i.done_at IS NOT NULL) = $3::boolean AND (NOT $4::boolean OR i.read_at IS NULL)
 ), listed AS (
     SELECT newest.bot_grn FROM (
@@ -988,7 +1052,7 @@ SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at
             UNION ALL SELECT 1 FROM registered_bots b
                 WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
 FROM inbox_rows i
-WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type IN ('call', 'connection_notice')
+WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.of_type IN ('call', 'connection_notice')
     AND i.link = $3
     AND (i.done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR i.read_at IS NULL)
     AND ($6::timestamptz IS NULL OR i.at < $6::timestamptz
@@ -1107,12 +1171,15 @@ func (q *Queries) ListConnectionAllowedBots(ctx context.Context, orgGrn string) 
 }
 
 const listConnectionForms = `-- name: ListConnectionForms :many
-SELECT DISTINCT provider, called FROM connections
+SELECT DISTINCT c.provider, c.called, (w.team_id IS NOT NULL)::boolean AS slack_app
+FROM connections c
+LEFT JOIN slack_workspaces w ON w.org_grn = c.org_grn AND w.name = c.name
 `
 
 type ListConnectionFormsRow struct {
 	Provider string
 	Called   bool
+	SlackApp bool
 }
 
 func (q *Queries) ListConnectionForms(ctx context.Context) ([]ListConnectionFormsRow, error) {
@@ -1124,7 +1191,7 @@ func (q *Queries) ListConnectionForms(ctx context.Context) ([]ListConnectionForm
 	var items []ListConnectionFormsRow
 	for rows.Next() {
 		var i ListConnectionFormsRow
-		if err := rows.Scan(&i.Provider, &i.Called); err != nil {
+		if err := rows.Scan(&i.Provider, &i.Called, &i.SlackApp); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1229,7 +1296,7 @@ func (q *Queries) ListGivenBots(ctx context.Context, orgGrn string) ([]ListGiven
 const listOpenCallRows = `-- name: ListOpenCallRows :many
 SELECT i.id, i.done_at, i.later, c.bot_grn FROM inbox_rows i
 JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
-WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type = 'call'
+WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.of_type = 'call'
     AND c.was_asked AND c.state IN ('waiting', 'failed', 'unclear') AND c.ended_at IS NULL
 `
 
@@ -1426,7 +1493,7 @@ func (q *Queries) LockOrgsWithConnections(ctx context.Context) error {
 }
 
 const lockRunOfCall = `-- name: LockRunOfCall :one
-SELECT turn_id, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
+SELECT turn_id, kind, by_person, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
 WHERE id = $1 AND org_grn = $2 AND bot_grn = $3
 FOR SHARE
 `
@@ -1438,8 +1505,10 @@ type LockRunOfCallParams struct {
 }
 
 type LockRunOfCallRow struct {
-	TurnID pgtype.UUID
-	Over   bool
+	TurnID   pgtype.UUID
+	Kind     string
+	ByPerson bool
+	Over     bool
 }
 
 // The run of a call, held so that it is not told to stop while its call
@@ -1447,7 +1516,12 @@ type LockRunOfCallRow struct {
 func (q *Queries) LockRunOfCall(ctx context.Context, arg LockRunOfCallParams) (LockRunOfCallRow, error) {
 	row := q.db.QueryRow(ctx, lockRunOfCall, arg.ID, arg.OrgGrn, arg.BotGrn)
 	var i LockRunOfCallRow
-	err := row.Scan(&i.TurnID, &i.Over)
+	err := row.Scan(
+		&i.TurnID,
+		&i.Kind,
+		&i.ByPerson,
+		&i.Over,
+	)
 	return i, err
 }
 
@@ -1830,11 +1904,14 @@ func (q *Queries) TakeConnectionFlow(ctx context.Context, arg TakeConnectionFlow
 }
 
 const takeConnectionsOf = `-- name: TakeConnectionsOf :many
-DELETE FROM connections
-WHERE connected_by = $1
-RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
-    account, number, called
+DELETE FROM connections c
+WHERE c.connected_by = $1
+RETURNING c.org_grn, c.name, c.provider, c.scopes, c.connected_by, c.connected_at, c.status, c.client_id,
+    c.sealed_client_secret, c.sealed_access_token, c.access_expires_at, c.sealed_refresh_token, c.allow_all_bots,
+    c.account, c.number, c.called,
+    -- The workspace's row goes in the same statement, and is read as it was.
+    COALESCE((SELECT w.team_id FROM slack_workspaces w
+              WHERE w.org_grn = c.org_grn AND w.name = c.name), '')::text AS workspace
 `
 
 type TakeConnectionsOfRow struct {
@@ -1854,6 +1931,7 @@ type TakeConnectionsOfRow struct {
 	Account            pgtype.Text
 	Number             int32
 	Called             bool
+	Workspace          string
 }
 
 func (q *Queries) TakeConnectionsOf(ctx context.Context, userGrn string) ([]TakeConnectionsOfRow, error) {
@@ -1882,6 +1960,7 @@ func (q *Queries) TakeConnectionsOf(ctx context.Context, userGrn string) ([]Take
 			&i.Account,
 			&i.Number,
 			&i.Called,
+			&i.Workspace,
 		); err != nil {
 			return nil, err
 		}

@@ -276,9 +276,10 @@ api:
   # Secret holding the providers file under providers, the hex-encoded
   # 32-byte key their tokens are sealed under under key (never the
   # machine listener's key-encryption key nor the registry credentials'),
-  # and each provider's client secret file under the names
-  # clientSecrets lists, which the providers file names under
-  # /run/garam/connections, in the api's pod and the machine listener's.
+  # and each provider's client secret file, and the signing secret files
+  # of garam's Slack app (ADR-0478), under the names clientSecrets lists,
+  # which the providers file names under /run/garam/connections, in the
+  # api's pod and the machine listener's.
   # Empty offers no app connection.
   connections:
     secretName: ""

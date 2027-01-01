@@ -147,7 +147,8 @@ type Issuer struct {
 	// accepted, nil where the issuer is given none (ADR-0374).
 	instances Instances
 	// errands reads the run a token is asked for of an errand.
-	errands Errands
+	errands     Errands
+	taskErrands TaskErrands
 	// runs reads the runs of the bots of organizations, nil where the
 	// issuer is given none.
 	runs botrun.Runs

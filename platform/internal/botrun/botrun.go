@@ -6,8 +6,10 @@ package botrun
 
 import (
 	"context"
+	"slices"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -33,6 +35,22 @@ const (
 // ByItself reports whether nobody wrote the turn that began the run. A
 // kind this package does not know is read as one.
 func (k Kind) ByItself() bool { return k != KindChat && k != KindOwner }
+
+// ForPerson reports whether a person asked for the run: a turn a
+// person wrote, work a person gave, or the owner's own turn where the
+// desktop said so. byPerson is read of an owner's run alone, and askers
+// are who the run is for. A kind this package does not know is not.
+func (k Kind) ForPerson(byPerson bool, askers []grn.GRN) bool {
+	switch k {
+	case KindChat, KindGiven:
+		return len(askers) > 0 && !slices.ContainsFunc(askers, func(a grn.GRN) bool { return a.ServiceType != user.ServiceType })
+	case KindOwner:
+		return byPerson
+	case KindAutomation, KindWait:
+		return false
+	}
+	return false
+}
 
 // Ending is how a run ended.
 type Ending string

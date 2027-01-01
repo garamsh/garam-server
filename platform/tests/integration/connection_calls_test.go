@@ -20,6 +20,7 @@ import (
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -31,6 +32,8 @@ type testRules struct {
 	mu      sync.Mutex
 	blocked []string
 	asked   [][]string
+	// probed says of each question of Each whether it was only to show.
+	probed []bool
 }
 
 func (r *testRules) Allowed(_ context.Context, _, _ grn.GRN, targets []string) (bool, error) {
@@ -40,9 +43,10 @@ func (r *testRules) Allowed(_ context.Context, _, _ grn.GRN, targets []string) (
 	return !slices.ContainsFunc(targets, func(t string) bool { return slices.Contains(r.blocked, t) }), nil
 }
 
-func (r *testRules) Each(_ context.Context, _, _ grn.GRN, targets []string) ([]bool, error) {
+func (r *testRules) Each(ctx context.Context, _, _ grn.GRN, targets []string) ([]bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.probed = append(r.probed, policydecision.IsProbe(ctx))
 	r.asked = append(r.asked, targets)
 	out := make([]bool, len(targets))
 	for i, t := range targets {

@@ -35,7 +35,7 @@ func (p PolicyRules) Each(ctx context.Context, bot, owner grn.GRN, targets []str
 	questions := make([]policydecision.Question, len(targets))
 	for i, target := range targets {
 		q := policydecision.Question{Subject: bot, Action: actionToolCall, Resource: bot,
-			Context: map[string]string{"tool": target}}
+			Context: map[string]string{"tool": target}, Probe: policydecision.IsProbe(ctx)}
 		if !owner.IsZero() {
 			q.Subject, q.Actor = owner, bot
 		}

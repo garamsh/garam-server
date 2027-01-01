@@ -394,18 +394,18 @@ VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: InsertEmailRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
-VALUES ($1, $2, 'mail', $3, $4, 'email', $5) ON CONFLICT DO NOTHING;
+VALUES (@owner_grn, @org_grn::text, 'mail', @link, @thread_id, 'email', @of_id) ON CONFLICT DO NOTHING;
 
 -- An owner has at most @most rows of email that could not be read.
 -- name: InsertUnreadRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-SELECT @owner_grn, @org_grn, 'mail', @link, 'unread', @of_id
+SELECT @owner_grn, @org_grn::text, 'mail', @link, 'unread', @of_id
 WHERE (SELECT count(*) FROM inbox_rows r
-       WHERE r.owner_grn = @owner_grn AND r.org_grn = @org_grn AND r.of_type = 'unread') < @most::integer
+       WHERE r.owner_grn = @owner_grn AND r.org_grn = @org_grn::text AND r.of_type = 'unread') < @most::integer
 ON CONFLICT DO NOTHING;
 
 -- name: DeleteUnreadRows :exec
-DELETE FROM inbox_rows WHERE org_grn = $1 AND of_type = 'unread' AND of_id = $2;
+DELETE FROM inbox_rows WHERE org_grn = @org_grn::text AND of_type = 'unread' AND of_id = @of_id::uuid;
 
 -- ListForDeletion names objects to delete from a time on.
 -- name: ListForDeletion :exec
@@ -478,7 +478,7 @@ VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: InsertSendRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
-VALUES (@owner_grn, @org_grn, @kind::text, @link, @thread_id, 'email_send', @of_id) ON CONFLICT DO NOTHING;
+VALUES (@owner_grn, @org_grn::text, @kind::text, @link, @thread_id, 'email_send', @of_id::uuid) ON CONFLICT DO NOTHING;
 
 -- name: SettleSend :one
 UPDATE email_sends SET state = @state, state_at = now(), service_id = sqlc.narg('service_id')
@@ -545,7 +545,7 @@ WHERE org_grn = @org_grn AND key = @key;
 DELETE FROM email_send_addresses WHERE org_grn = @org_grn AND send_key = @send_key;
 
 -- name: DeleteSendRows :exec
-DELETE FROM inbox_rows WHERE org_grn = @org_grn AND of_type = 'email_send' AND of_id = @of_id AND kind = 'request';
+DELETE FROM inbox_rows WHERE org_grn = @org_grn::text AND of_type = 'email_send' AND of_id = @of_id::uuid AND kind = 'request';
 
 -- A return names its send by a tag or by the service's ID.
 -- name: SendOfReturn :one
@@ -743,7 +743,7 @@ WHERE name = @name AND NOT org_gone AND state IN ('connected', 'doubted', 'stopp
 -- A stop has a row of its own, which names the organization.
 -- name: InsertStopRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-VALUES (@owner_grn, @org_grn, 'event', @link, 'email_stop', @of_id);
+VALUES (@owner_grn, @org_grn::text, 'event', @link, 'email_stop', @of_id::uuid);
 
 -- CloseSendsOfDomain refuses what has not gone from the addresses of a
 -- domain that ends.

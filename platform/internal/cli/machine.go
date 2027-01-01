@@ -177,12 +177,17 @@ func serveMachine(cmd *cobra.Command) error {
 	// A chat turn stopped, watched or deleted by any process wakes the
 	// request this one holds on it (ADR-0418).
 	turnWakes := chat.NewTurnWakes()
+	// A message or a chat turn written by any process wakes the polls its
+	// bot holds here (ADR-0491).
+	messageWakes, turnArrivals := bot.NewWakes(), bot.NewWakes()
 	// All are heard over one connection outside the pool.
 	go func() {
 		err := pglisten.Listen(ctx, pool,
 			botpg.DeclarationsListening(wakes),
 			botpg.AvailabilityListening(availabilityWakes),
-			chatpg.TurnsListening(turnWakes))
+			chatpg.TurnsListening(turnWakes),
+			messagepg.Listening(messageWakes),
+			chatpg.ArrivalsListening(turnArrivals))
 		if err != nil && !errors.Is(err, context.Canceled) {
 			obs.logger.Error("listener stopped", slog.String("error", err.Error()))
 		}
@@ -241,11 +246,12 @@ func serveMachine(cmd *cobra.Command) error {
 		// The delivery parameters default narrow (ADR-0018), and the
 		// defaults are what this process runs on until something asks
 		// for another value.
-		Delivery:                  message.Config{},
+		Delivery:                  message.Config{Wakes: messageWakes},
 		BotAccessTokenLifetime:    tokenLifetime,
 		InstanceRegistrationLimit: registrationLimit,
 		DeclarationWakes:          wakes,
 		TurnWakes:                 turnWakes,
+		TurnArrivals:              turnArrivals,
 		TokenURL:                  tokenURL,
 		Identity:                  idIssuer,
 		Deployments:               deployments,
@@ -339,6 +345,9 @@ type MachineConfig struct {
 	// TurnWakes is where a request held on a chat turn waits for the turn
 	// to be written. Nil holds each until its wait ends.
 	TurnWakes *chat.TurnWakes
+	// TurnArrivals is where a bot's held chat poll waits for a turn. Nil
+	// leaves it to its interval.
+	TurnArrivals *bot.Wakes
 	// DeclarationWakes is where a held declarations poll waits for a
 	// write to its record. Nil holds each poll until its recheck.
 	DeclarationWakes *bot.Wakes
@@ -513,7 +522,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithSendPolicy(cfg.Decisions, recordStore, registrationpg.New(pool, nil)).
 		WithBotAvailability(cfg.Availability).
 		WithBotRuns(botrunpg.New(pool)).
-		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys)).
+		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys).WithArrivals(cfg.TurnArrivals)).
 		WithChatCards(chatpg.NewCards(cfg.SpaceKeys)).
 		WithSuggestions(cfg.Suggestions).
 		WithChatWorks(chatpg.NewWorks(cfg.SpaceKeys.Scoped(seal.Conversations), obs.logger), cfg.TurnWakes).

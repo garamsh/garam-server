@@ -187,8 +187,8 @@ func truncate(t testing.TB, p *pgxpool.Pool) {
 // them, empty or not, and a suite resets thousands of times. The replica
 // role holds back the foreign keys and triggers, as TRUNCATE passes them.
 //
-// email_domains, email_connects, email_object_deletions and
-// cowork_errands keep no key to orgs, so they are named too.
+// email_domains, email_connects, email_object_deletions, cowork_errands
+// and slack_events keep no key to orgs, so they are named too.
 // bot_declaration_ids outlives every organization by design (ADR-0187),
 // so no cascade from orgs empties it. The platform's apps, whose rows
 // have no organization, stay as migration 000088 seeded them.
@@ -207,7 +207,7 @@ BEGIN
 				'messages', 'message_signing_keys', 'bot_watches',
 				'audit_send_events', 'policy_outbox', 'org_fences', 'org_marks', 'org_policy_writes',
 				'bot_declaration_ids', 'bot_identifiers', 'operator_identifiers', 'app_slugs', 'cowork_object_deletions', 'org_export_object_deletions',
-				'email_domains', 'email_connects', 'email_object_deletions', 'cowork_errands']::regclass[])::oid
+				'email_domains', 'email_connects', 'email_object_deletions', 'cowork_errands', 'slack_events']::regclass[])::oid
 			UNION
 			SELECT c.conrelid FROM pg_constraint c JOIN reset r ON c.confrelid = r.id WHERE c.contype = 'f'
 		)
@@ -219,6 +219,8 @@ BEGIN
 			EXECUTE format('DELETE FROM %s', t);
 		END IF;
 	END LOOP;
+	-- Its one row is the migration's, so it is put back rather than emptied.
+	UPDATE notice_moving SET moved_at = NULL;
 END $$`
 
 // countRows answers a count query against the test database. A store

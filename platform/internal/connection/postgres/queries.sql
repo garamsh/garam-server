@@ -84,18 +84,24 @@ SET status = 'reconnect_needed', updated_at = now()
 WHERE org_grn = @org_grn AND name = @name;
 
 -- name: DeleteConnection :one
-DELETE FROM connections
-WHERE org_grn = @org_grn AND name = @name
-RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
-    account, number, called;
+DELETE FROM connections c
+WHERE c.org_grn = @org_grn AND c.name = @name
+RETURNING c.org_grn, c.name, c.provider, c.scopes, c.connected_by, c.connected_at, c.status, c.client_id,
+    c.sealed_client_secret, c.sealed_access_token, c.access_expires_at, c.sealed_refresh_token, c.allow_all_bots,
+    c.account, c.number, c.called,
+    -- The workspace's row goes in the same statement, and is read as it was.
+    COALESCE((SELECT w.team_id FROM slack_workspaces w
+              WHERE w.org_grn = c.org_grn AND w.name = c.name), '')::text AS workspace;
 
 -- name: TakeConnectionsOf :many
-DELETE FROM connections
-WHERE connected_by = @user_grn
-RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
-    account, number, called;
+DELETE FROM connections c
+WHERE c.connected_by = @user_grn
+RETURNING c.org_grn, c.name, c.provider, c.scopes, c.connected_by, c.connected_at, c.status, c.client_id,
+    c.sealed_client_secret, c.sealed_access_token, c.access_expires_at, c.sealed_refresh_token, c.allow_all_bots,
+    c.account, c.number, c.called,
+    -- The workspace's row goes in the same statement, and is read as it was.
+    COALESCE((SELECT w.team_id FROM slack_workspaces w
+              WHERE w.org_grn = c.org_grn AND w.name = c.name), '')::text AS workspace;
 
 -- name: LockOrgsWithConnections :exec
 -- LockPages in internal/org for every organization that has a
@@ -166,7 +172,9 @@ VALUES (@org_grn, sqlc.narg('instance_grn'), @bot_grn, sqlc.narg('sandbox_namesp
     sqlc.narg('sandbox_uid'), @connection, @outcome);
 
 -- name: ListConnectionForms :many
-SELECT DISTINCT provider, called FROM connections;
+SELECT DISTINCT c.provider, c.called, (w.team_id IS NOT NULL)::boolean AS slack_app
+FROM connections c
+LEFT JOIN slack_workspaces w ON w.org_grn = c.org_grn AND w.name = c.name;
 
 -- name: GetConnectionTools :one
 SELECT tools, read_at FROM connection_tools
@@ -276,9 +284,12 @@ SELECT count(*) FROM connection_calls WHERE org_grn = @org_grn AND bot_grn = @bo
 -- The run of a call, held so that it is not told to stop while its call
 -- is written.
 -- name: LockRunOfCall :one
-SELECT turn_id, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
+SELECT turn_id, kind, by_person, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
 WHERE id = @id AND org_grn = @org_grn AND bot_grn = @bot_grn
 FOR SHARE;
+
+-- name: GetRunOfCall :one
+SELECT kind, by_person FROM bot_runs WHERE id = @id AND org_grn = @org_grn AND bot_grn = @bot_grn;
 
 -- name: ListRunAskers :many
 SELECT who_grn FROM bot_run_askers WHERE run_id = @run_id ORDER BY who_grn;
@@ -293,7 +304,7 @@ RETURNING asked_at;
 
 -- name: AddCallInboxRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-VALUES (@owner_grn, @org_grn, 'request', @link, 'call', @of_id);
+VALUES (@owner_grn, @org_grn::text, 'request', @link, 'call', @of_id);
 
 -- name: GetCall :one
 SELECT * FROM connection_calls WHERE org_grn = @org_grn AND id = @id;
@@ -370,6 +381,15 @@ VALUES (@call_id, @org_grn, @bot_grn, @run_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = @run_id ORDER BY a.who_grn),
     @connection, @tool, true, @outcome, @reason);
 
+-- A refused call, which has this record alone.
+-- name: AddRefusedRecord :exec
+INSERT INTO audit_connection_calls
+    (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, reason)
+VALUES (@call_id, @org_grn, @bot_grn, @run_id,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = @run_id ORDER BY a.who_grn),
+    @connection, @tool, @reads, @outcome, @reason)
+ON CONFLICT (call_id) DO NOTHING;
+
 -- The bot's gift, held so that it is not taken while a call is written.
 -- name: LockGift :one
 SELECT value FROM connection_bots WHERE org_grn = @org_grn AND name = @name AND bot_grn = @bot_grn
@@ -386,7 +406,7 @@ SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at
             UNION ALL SELECT 1 FROM registered_bots b
                 WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
 FROM inbox_rows i
-WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type IN ('call', 'connection_notice')
+WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.of_type IN ('call', 'connection_notice')
     AND i.link = @bot_grn
     AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
     AND (sqlc.narg('after_at')::timestamptz IS NULL OR i.at < sqlc.narg('after_at')::timestamptz
@@ -406,7 +426,7 @@ WITH mine AS (
             UNION ALL SELECT 1 FROM registered_bots b
                 WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
     FROM inbox_rows i
-    WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type IN ('call', 'connection_notice')
+    WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.of_type IN ('call', 'connection_notice')
         AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
 ), listed AS (
     SELECT newest.bot_grn FROM (
@@ -431,7 +451,7 @@ ORDER BY ranked.at DESC, ranked.id;
 -- One's rows of the calls that offer a press.
 SELECT i.id, i.done_at, i.later, c.bot_grn FROM inbox_rows i
 JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
-WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'call'
+WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.of_type = 'call'
     AND c.was_asked AND c.state IN ('waiting', 'failed', 'unclear') AND c.ended_at IS NULL;
 
 -- name: ListCallCards :many

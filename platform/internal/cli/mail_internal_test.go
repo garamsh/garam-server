@@ -13,6 +13,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/mail"
+	"github.com/garamsh/garam-server/platform/internal/mail/sns"
 )
 
 // Internal: mailSetup and apiHandler are the composition root's, and no
@@ -132,7 +133,7 @@ func TestAPIHandler_ServesMailEventsOnlyWhereGiven(t *testing.T) {
 	}
 
 	var out lines
-	assert.Equal(t, http.StatusNoContent, post(recordingObservability(&out).apiHandler(srv, events)))
+	assert.Equal(t, http.StatusNoContent, post(recordingObservability(&out).apiHandler(srv, map[string]http.Handler{sns.Route: events})))
 	assert.Equal(t, http.StatusNotFound, post(recordingObservability(&out).apiHandler(srv, nil)),
 		"without events the path is not served")
 }

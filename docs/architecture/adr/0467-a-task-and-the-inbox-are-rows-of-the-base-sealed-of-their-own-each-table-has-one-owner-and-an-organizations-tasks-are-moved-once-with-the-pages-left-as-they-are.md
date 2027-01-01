@@ -12,7 +12,10 @@
 > [ADR-0476](./0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md);
 > decision 1 amended by
 > [ADR-0479](./0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
-> (the list says what a company's data has of each table)
+> (the list says what a company's data has of each table);
+> decision 16 is amended by
+> [ADR-0492](./0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)
+> (the migration in which two foreign keys go)
 > Date: 2026-12-28
 
 garam's ADR-0475 says what a task, a question, the Inbox and a service
