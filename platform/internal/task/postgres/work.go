@@ -57,7 +57,7 @@ func (s *Store) Work(ctx context.Context, org grn.GRN, l task.WorkListing) (task
 			return err
 		}
 		if l.After != "" {
-			after, err := o.workPlace(ctx, l.After)
+			after, err := o.workPlace(ctx, l)
 			if err != nil {
 				return err
 			}
@@ -65,7 +65,7 @@ func (s *Store) Work(ctx context.Context, org grn.GRN, l task.WorkListing) (task
 		}
 		page := all[:min(len(all), l.Max)]
 		if len(page) < len(all) {
-			if out.Next, err = o.workToken(ctx, page[len(page)-1]); err != nil {
+			if out.Next, err = o.workToken(ctx, l, page[len(page)-1]); err != nil {
 				return err
 			}
 		}
@@ -103,14 +103,18 @@ func (o ofOrg) named(ctx context.Context, who []string, page []worked) (map[stri
 	return out, err
 }
 
-// workToken is the token of the page after the one that ends at w. It is
-// sealed, since w may be a task its reader is told nothing of.
-func (o ofOrg) workToken(ctx context.Context, w worked) (string, error) {
-	return o.on(uuid.Nil).key.sealToken(ctx, task.ColumnWorkPage, w.version, []byte(w.At.UTC().Format(time.RFC3339Nano)+" "+w.ID))
+// workToken is the token of the page of l after the one that ends at w. It
+// is sealed, since w may be a task its reader is told nothing of, and
+// opens for the same list alone.
+func (o ofOrg) workToken(ctx context.Context, l task.WorkListing, w worked) (string, error) {
+	return o.on(uuid.Nil).key.sealToken(ctx, workPageOf(l), w.version, []byte(w.At.UTC().Format(time.RFC3339Nano)+" "+w.ID))
 }
 
-func (o ofOrg) workPlace(ctx context.Context, token string) (task.Place, error) {
-	held, err := o.on(uuid.Nil).key.openToken(ctx, task.ColumnWorkPage, token)
+// workPageOf is the column a token of l is sealed as.
+func workPageOf(l task.WorkListing) string { return task.ColumnWorkPage + " " + l.Of() }
+
+func (o ofOrg) workPlace(ctx context.Context, l task.WorkListing) (task.Place, error) {
+	held, err := o.on(uuid.Nil).key.openToken(ctx, workPageOf(l), l.After)
 	if err != nil {
 		return task.Place{}, err
 	}

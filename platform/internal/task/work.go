@@ -1,6 +1,7 @@
 package task
 
 import (
+	"strings"
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -26,10 +27,19 @@ type WorkListing struct {
 	Max   int
 }
 
+// Of names which list it is. The token of a page is of one list, and of no
+// bot's but this one's where it is a bot's.
+func (l WorkListing) Of() string {
+	if l.DoneSince.IsZero() {
+		return "waiting"
+	}
+	return "done by " + strings.Join(l.Bots, " ")
+}
+
 // Worked is one piece of a bot's work.
 type Worked struct {
 	Bot string
-	// At is when it began to wait, or was done.
+	// At is when it was moved last, or was done.
 	At time.Time
 	// Task is the task, nil where one of [WorkListing.Named] is not in it.
 	Task *State
@@ -50,13 +60,16 @@ func (h Head) WaitsForPerson() bool {
 }
 
 // Said is what the task waits with or was finished with, as its writer
-// said it: the question that is open, the one asked last where there are
-// several, and else the note of the last move. outside is whether words
-// from outside the organization are in it.
+// said it. One that waits says the question its assignee asked and that
+// is open, the one asked last where there are several. What somebody else
+// asked is not what it waits with. Any other says the note of its last
+// move. outside is whether words from outside the organization are in it.
 func (s State) Said() (words string, outside bool) {
-	for i := len(s.Questions) - 1; i >= 0; i-- {
-		if q := s.Questions[i]; q.Open() {
-			return q.Question.Text, q.Outside
+	if s.Head.Status == rules.StatusReview {
+		for i := len(s.Questions) - 1; i >= 0; i-- {
+			if q := s.Questions[i]; q.Open() && q.By == s.Head.Assignee {
+				return q.Question.Text, q.Outside
+			}
 		}
 	}
 	return s.Last.Note, s.Outside

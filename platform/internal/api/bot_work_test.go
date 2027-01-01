@@ -46,7 +46,8 @@ func TestRun_WorkLeavesOutWhatBearsTheMark(t *testing.T) {
 	ours, theirs, asked := taskOf(4, false), taskOf(4, true), taskOf(4, false)
 	ours.Head.Title, ours.Last.Note = "Our title", "Counted"
 	asked.Head.Title = "Asked"
-	asked.Questions = []task.Asked{{Question: rules.Question{Text: "Their question"}, Outside: true}}
+	asked.Head.Status, asked.Head.Assignee = rules.StatusReview, userGRNOf(workBot).String()
+	asked.Questions = []task.Asked{{By: asked.Head.Assignee, Question: rules.Question{Text: "Their question"}, Outside: true}}
 	for _, one := range []*task.State{&ours, &theirs, &asked, nil} {
 		tasks.work = append(tasks.work, task.Worked{Bot: userGRNOf(workBot).String(), At: time.Now(), Task: one})
 	}
@@ -89,6 +90,9 @@ func TestWork_ABotIsToldOfATaskEveryoneWhoAskedItIsIn(t *testing.T) {
 	require.Equal(t, http.StatusOK, d.as(t, byPerson, http.MethodGet, "/work/waiting", "").Code)
 	assert.ElementsMatch(t, []string{ada, bob, owner, itself}, tasks.asked.Named, "in a run, everyone who asked in it")
 	assert.Equal(t, itself, tasks.asked.Who)
+	d.held.askers = nil
+	require.Equal(t, http.StatusOK, d.as(t, byPerson, http.MethodGet, "/work/waiting", "").Code)
+	assert.Empty(t, tasks.asked.Named, "a run nobody is known to have asked")
 
 	for _, c := range []struct{ askers, want []string }{
 		{nil, []string{owner, itself}},

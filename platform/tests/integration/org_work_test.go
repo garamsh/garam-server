@@ -231,6 +231,83 @@ func TestOrgWork_ATaskWaitsForAPerson(t *testing.T) {
 	assert.Equal(t, "One?", rows[1].Said)
 }
 
+// TestOrgWork_SaysTheBotsOwnWords: a question of who gave the task that is
+// still open is neither what the task waits with nor what it ended with.
+func TestOrgWork_SaysTheBotsOwnWords(t *testing.T) {
+	w := newBotWork(t, "botsaid")
+	askedBy := func(title string) task.State {
+		return w.moved(w.giver, w.made(w.giver, title, w.giver.ID),
+			task.Step{Move: rules.MoveAssign, To: w.by.ID, Ask: &rules.Question{Text: "Done by noon?"}})
+	}
+	w.moved(w.by, askedBy("Returned"), task.Step{Move: rules.MoveReturn, Note: "Look at it"})
+	w.moved(w.by, askedBy("Finished"), task.Step{Move: rules.MoveFinish, Note: "Counted"})
+
+	_, body, rows := w.read(w.sender, "/work/waiting")
+	require.Len(t, rows, 1, body)
+	assert.Equal(t, "Look at it", rows[0].Said)
+	_, body, rows = w.read(w.sender, "/bots/"+w.bot.Identifier+"/finished-tasks")
+	require.Len(t, rows, 1, body)
+	assert.Equal(t, "Counted", rows[0].Said)
+}
+
+// TestOrgWork_IsReadByWhoIsInTheOrganizationNow: not by a member of
+// another, nor by one who is suspended, and of no organization whose tasks
+// were not moved yet.
+func TestOrgWork_IsReadByWhoIsInTheOrganizationNow(t *testing.T) {
+	ctx := context.Background()
+	w := newBotWork(t, "botworkwho")
+	w.waiting("Count the parcels", "Which?")
+	paths := []string{"/work/bots", "/work/waiting", "/bots/" + w.bot.Identifier + "/finished-tasks"}
+	all := func(who grn.GRN, want int) {
+		t.Helper()
+		for _, path := range paths {
+			status, body, _ := w.read(who, path)
+			assert.Equal(t, want, status, "%s: %s", path, body)
+			if want != http.StatusOK {
+				assert.NotContains(t, body, w.by.ID, path)
+			}
+		}
+	}
+	stranger, theirs := w.owner, grnOf("org", "botworkwho-other")
+	all(stranger, http.StatusOK)
+	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(theirs, "other")))
+	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(theirs, stranger, org.RoleOwner)))
+	require.NoError(t, w.orgs.RemoveMember(ctx, w.org, stranger, ""))
+	all(stranger, http.StatusForbidden)
+
+	_, err := w.orgs.SuspendMember(ctx, w.org, w.sender, "")
+	require.NoError(t, err)
+	for _, path := range paths[1:] {
+		status, body, rows := w.read(w.sender, path)
+		require.Equal(t, http.StatusOK, status, body)
+		assert.Empty(t, rows, "%s, where the decision is of before the suspension", path)
+	}
+	w.decisions.forbid(w.sender, org.ActionBotRead)
+	all(w.sender, http.StatusForbidden)
+
+	all(w.admin, http.StatusOK)
+	execSQL(t, w.pool, `DELETE FROM task_moving WHERE org_grn = $1`, w.org.String())
+	all(w.admin, http.StatusNotFound)
+}
+
+// TestOrgWork_ABotThatIsGoneIsInNone: neither its work nor its count.
+func TestOrgWork_ABotThatIsGoneIsInNone(t *testing.T) {
+	w := newBotWork(t, "botgone")
+	w.waiting("Count the parcels", "Which?")
+	w.moved(w.by, w.made(w.giver, "Sweep the yard", w.by.ID), task.Step{Move: rules.MoveFinish})
+	finished := "/bots/" + w.bot.Identifier + "/finished-tasks"
+	_, body, rows := w.read(w.sender, finished)
+	require.Len(t, rows, 1, body)
+
+	execSQL(t, w.pool, `DELETE FROM bot_declarations WHERE id = $1`, w.bot.Identifier)
+	_, body, rows = w.read(w.sender, "/work/waiting")
+	assert.Empty(t, rows, body)
+	_, body, _ = w.read(w.sender, "/work/bots")
+	assert.NotContains(t, body, w.by.ID)
+	status, body, _ := w.read(w.sender, finished)
+	assert.Equal(t, http.StatusNotFound, status, body)
+}
+
 // TestOrgWork_ABotIsToldWhatWhoAskedItIsIn holds garam ADR-0490 decision
 // 5 for a bot of the organization's.
 func TestOrgWork_ABotIsToldWhatWhoAskedItIsIn(t *testing.T) {
@@ -338,4 +415,32 @@ func TestOrgWork_AListOfFiftyIsAFixedNumberOfStatements(t *testing.T) {
 		_, err = store.Work(ctx, w.org, l)
 		assert.ErrorIs(t, err, listfilter.ErrToken, bad)
 	}
+
+	// A token is of its own list: not of what was done, of another bot's,
+	// or of another organization's.
+	l.After = page.Next
+	done := l
+	done.DoneSince = time.Now().AddDate(0, 0, -30)
+	_, err = store.Work(ctx, w.org, done)
+	require.ErrorIs(t, err, listfilter.ErrToken, "of what was done")
+	done.After = ""
+	for i := range 2 {
+		w.moved(w.by, w.made(w.giver, fmt.Sprint("Done ", i), w.by.ID), task.Step{Move: rules.MoveFinish})
+	}
+	done.Max = 1
+	first, err := store.Work(ctx, w.org, done)
+	require.NoError(t, err)
+	require.NotEmpty(t, first.Next)
+	done.After = first.Next
+	second, err := store.Work(ctx, w.org, done)
+	require.NoError(t, err)
+	assert.Len(t, second.Work, 1)
+	done.Bots = []string{w.run("botworkmany-two").String()}
+	_, err = store.Work(ctx, w.org, done)
+	require.ErrorIs(t, err, listfilter.ErrToken, "of another bot's")
+	other := grnOf("org", "botworkmany-other")
+	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(other, "other")))
+	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(other, w.sender, org.RoleOwner)))
+	_, err = store.Work(ctx, other, l)
+	require.ErrorIs(t, err, listfilter.ErrToken, "of another organization's")
 }

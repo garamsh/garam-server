@@ -199,7 +199,7 @@ func workIsMarked(w task.Worked) bool {
 // workNamed are those who must all be in a task for c to be told what it
 // is: a person themselves, and for a bot the bot, its owner and who asked
 // it (garam ADR-0490 decision 5). There are none where c may read no task,
-// or where nobody is known to have asked a bot of the organization's.
+// or where who asked a run or a bot of the organization's is not known.
 func (s *Server) workNamed(r *http.Request, c *caller, by task.Actor) ([]string, error) {
 	if requireScope(c.user, org.ActionTaskRead) != nil {
 		return nil, nil
@@ -213,7 +213,9 @@ func (s *Server) workNamed(r *http.Request, c *caller, by task.Actor) ([]string,
 	}
 	var asked []string
 	if at := forRun(r); at != nil {
-		asked, err = s.runs.Askers(r.Context(), at.run.ID)
+		if asked, err = s.runs.Askers(r.Context(), at.run.ID); len(asked) == 0 {
+			return nil, err
+		}
 	} else if s.cards != nil {
 		// Of more than one it says no more than two.
 		if asked, err = s.cards.Askers(r.Context(), c.org, c.user.GRN); len(asked) > 1 {
