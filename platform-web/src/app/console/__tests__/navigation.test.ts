@@ -192,6 +192,15 @@ describe("an operator's setup page", () => {
   });
 });
 
+describe("a mail domain's page", () => {
+  it("reads as a page below Connectors, and nothing below it does", () => {
+    const page = "/console/orgs/acme/connectors/mail-domains/d-1";
+
+    expect(parseConsolePath(page)).toMatchObject({ kind: "org", item: "d-1" });
+    expect(parseConsolePath(`${page}/deeper`)).toEqual({ kind: "unknown" });
+  });
+});
+
 describe("an installed app's instance page", () => {
   it("reads as an instance of the installation, not as a page of it", () => {
     const location = parseConsolePath(

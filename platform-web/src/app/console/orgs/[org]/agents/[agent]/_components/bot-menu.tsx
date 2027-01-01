@@ -18,6 +18,10 @@ import { AGENT_NAME_MAX_LENGTH } from "@/lib/agent-name";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
+import {
+  RunBotsDialog,
+  type Run,
+} from "../../../../../_components/run-bots-dialog";
 
 /** A menu item that stays, inactive, with its reason (ADR-0113). */
 function Item({
@@ -81,30 +85,35 @@ function NameField({ name }: { name: string | null }) {
 }
 
 /**
- * The bot's actions. Renaming sets the organization's word for it and
- * moves nothing else (ADR-0119). An item the server denies stays with
- * its reason.
+ * The bot's actions: a cluster's bot is stopped or, once it is stopped,
+ * started again (garam#4104), and a bot with a record is renamed, which
+ * sets the organization's word for it and moves nothing else
+ * (ADR-0119). An item the server denies stays with its reason.
  */
 export function BotMenu({
   org,
   agent,
   botName,
-  name,
-  renameDenied,
+  run,
+  rename,
 }: {
   org: string;
   agent: string;
   botName: string;
-  /** What the organization calls it; null where it calls it nothing. */
-  name: string | null;
-  renameDenied: string | null;
+  /** What its place may be asked now; left out for a bot on no cluster. */
+  run?: { act: Run["act"]; denied: string | null };
+  /** Left out for a bot with no record to rename. */
+  rename?: {
+    /** What the organization calls it; null where it calls it nothing. */
+    name: string | null;
+    denied: string | null;
+  };
 }) {
   const t = useTranslator();
   const hydrated = useHydrated();
   const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState<"rename" | null>(null);
-  const toggle = (which: "rename") => (next: boolean) =>
-    setOpen(next ? which : null);
+  const [renaming, setRenaming] = useState(false);
+  const [running, setRunning] = useState<Run | null>(null);
   return (
     <>
       <DropdownMenu modal={false}>
@@ -121,14 +130,29 @@ export function BotMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto max-w-xs">
-          <Item reason={renameDenied} onChoose={() => setOpen("rename")}>
-            {t("agentPage.menu.rename")}
-          </Item>
+          {run && (
+            <Item
+              reason={run.denied}
+              onChoose={() =>
+                setRunning({
+                  act: run.act,
+                  bots: [{ id: agent, name: botName }],
+                })
+              }
+            >
+              {t(`agentPage.run.${run.act}Item`)}
+            </Item>
+          )}
+          {rename && (
+            <Item reason={rename.denied} onChoose={() => setRenaming(true)}>
+              {t("agentPage.menu.rename")}
+            </Item>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <ActionDialog<RenameAgentState>
-        open={open === "rename"}
-        onOpenChange={toggle("rename")}
+        open={renaming}
+        onOpenChange={setRenaming}
         returnFocus={trigger}
         title={t("agentPage.menu.renameTitle", { name: botName })}
         action={renameAgent}
@@ -145,8 +169,14 @@ export function BotMenu({
               : t("agentPage.menu.renamed", { name: state.name })
         }
       >
-        {() => <NameField name={name} />}
+        {() => <NameField name={rename?.name ?? null} />}
       </ActionDialog>
+      <RunBotsDialog
+        org={org}
+        run={running}
+        onChange={setRunning}
+        returnFocus={trigger}
+      />
     </>
   );
 }

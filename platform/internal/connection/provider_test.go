@@ -118,6 +118,7 @@ func TestLoadProviders_ReadsGaramsSlackApp(t *testing.T) {
 	assert.True(t, got.List[0].Called(), "its token is handed to no gateway")
 
 	assert.Equal(t, "https://garam.example/api/v1/slack/link/callback", got.SlackLinkURL())
+	assert.Equal(t, "https://garam.example/api/slack/pictures/0f", got.SlackPictureURL("0f"))
 
 	one := `{"appId":"A1","signingSecretFile":"` + old + `"}`
 	for name, c := range map[string][2]string{
@@ -137,4 +138,35 @@ func TestLoadProviders_ReadsGaramsSlackApp(t *testing.T) {
 	redirect = "https://garam.example/cb"
 	_, err = load("slack", one, "")
 	assert.Error(t, err, "garam cannot tell its other address")
+}
+
+// A provider that asks to be named says by what name, at which address and
+// with which mark, and is one a bot calls.
+func TestLoadProviders_ReadsWhatAProviderAsksToBeShown(t *testing.T) {
+	load := func(entry string) (connection.Providers, error) {
+		path := filepath.Join(t.TempDir(), "providers.json")
+		require.NoError(t, os.WriteFile(path, []byte(`{"redirectUrl":"https://garam.example/cb","providers":[{
+			"id":"t","authorizationEndpoint":"https://t.example/a","tokenEndpoint":"https://t.example/t","clientId":"c",`+
+			entry+`}]}`), 0o600))
+		return connection.LoadProviders(path)
+	}
+	const called = `"issuer":"https://t.example","mcpServer":{"url":"https://mcp.t.example/mcp"},`
+
+	got, err := load(called + `"attribution":{"name":"Notes","url":"https://notes.example","mark":"notes"}`)
+	require.NoError(t, err)
+	assert.Equal(t, &connection.Attribution{Name: "Notes", URL: "https://notes.example", Mark: "notes"},
+		got.List[0].Attribution)
+
+	for name, entry := range map[string]string{
+		"no name":             called + `"attribution":{"url":"https://notes.example","mark":"notes"}`,
+		"no mark":             called + `"attribution":{"name":"Notes","url":"https://notes.example"}`,
+		"no url":              called + `"attribution":{"name":"Notes","mark":"notes"}`,
+		"over http":           called + `"attribution":{"name":"Notes","url":"http://notes.example","mark":"notes"}`,
+		"a name of two lines": called + `"attribution":{"name":"Notes\nmore","url":"https://notes.example","mark":"notes"}`,
+		"a url of two lines":  called + `"attribution":{"name":"Notes","url":"https://notes.example\nmore","mark":"notes"}`,
+		"not called":          `"hosts":["t.example"],"attribution":{"name":"Notes","url":"https://notes.example","mark":"notes"}`,
+	} {
+		_, err := load(entry)
+		assert.ErrorContains(t, err, "has an attribution", name)
+	}
 }

@@ -6,8 +6,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
@@ -21,13 +23,33 @@ import (
 // reads cannot move under it (ADR-0241 item 4). A missing org is
 // ErrMemberNotFound, as it is for the pair the caller named. The marks
 // the member triggers raise are recorded before the commit.
+//
+// A suspension or a removal stops runs, whose turns a bot's answer and a
+// person's stop lock the other way round. Where Postgres ends this
+// transaction for that, fn runs again from the start.
 func (s *Store) changeMembers(ctx context.Context, op string, orgGRN grn.GRN, fn func(tx pgx.Tx) error) error {
+	held := orgfencepg.Holding(orgGRN)
+	var err error
+	for range changeTries {
+		if err = s.tryChangeMembers(ctx, op, orgGRN, held, fn); !pgxerr.IsDeadlock(err) {
+			break
+		}
+	}
+	return err
+}
+
+// changeTries is how often a change of members that deadlocked is run.
+const changeTries = 3
+
+func (s *Store) tryChangeMembers(ctx context.Context, op string, orgGRN grn.GRN,
+	held func(context.Context, pgx.Tx) error, fn func(tx pgx.Tx) error,
+) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return pgxerr.Classify(err, op, org.ErrMemberNotFound, nil)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if err := hold(ctx, tx, orgGRN); err != nil {
+	if err := held(ctx, tx); err != nil {
 		return err
 	}
 	var locked string
@@ -137,6 +159,9 @@ func (s *Store) SuspendMember(ctx context.Context, orgGRN, userGRN grn.GRN, auth
 		if err != nil {
 			return pgxerr.Classify(err, op, org.ErrMemberNotFound, nil)
 		}
+		if err := botrunpg.StopAskedBy(ctx, tx, orgGRN, userGRN); err != nil {
+			return err
+		}
 		out, err = rowToMembership(row)
 		return err
 	})
@@ -209,6 +234,9 @@ func (s *Store) RemoveMember(ctx context.Context, orgGRN, userGRN grn.GRN, autho
 			OrgGrn: orgGRN.String(), UserGrn: userGRN.String(),
 		})
 		if err := classifyRows(n, err, op, org.ErrMemberNotFound); err != nil {
+			return err
+		}
+		if err := botrunpg.StopAskedBy(ctx, tx, orgGRN, userGRN); err != nil {
 			return err
 		}
 		if err := q.RemoveGroupMembershipsInOrg(ctx, db.RemoveGroupMembershipsInOrgParams{

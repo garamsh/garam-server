@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
-import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import {
+  getRedirectUrl,
   getRewrittenUrl,
+  unstable_doesMiddlewareMatch,
   unstable_getResponseFromNextConfig,
 } from "next/experimental/testing/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -186,7 +187,6 @@ describe("proxy /api/*", () => {
 describe("the addresses of the menu's upper group", () => {
   it.each([
     ["/console/orgs/acme/chat?with=b", "/console/chat?with=b&org=acme"],
-    ["/console/orgs/acme/mail?page=2", "/console/inbox?page=2&org=acme"],
     ["/console/shared", "/console/documents"],
     ["/console/shared/s-1?comment=c", "/console/documents/s-1?comment=c"],
   ])("leads %s on to %s", (from, to) => {
@@ -208,7 +208,6 @@ describe("the addresses of the menu's upper group", () => {
 
   it.each([
     "/console/chat?org=acme&with=b",
-    "/console/inbox?org=acme",
     "/console/documents",
     "/console/documents/s-1",
   ])("lets %s through for the server's rewrites", (from) => {
@@ -234,18 +233,34 @@ describe("the addresses of the menu's upper group", () => {
   });
 
   // Next's test helper drops what a `has` condition captures, so what
-  // these two draw is read off the config; e2e follows them for real.
-  it.each([
-    ["/console/chat", "/console/orgs/:org/chat"],
-    ["/console/inbox", "/console/orgs/:org/mail"],
-  ])("draws %s naming an organization with %s", async (source, destination) => {
-    const rewrites = await nextConfig.rewrites?.();
+  // this one draws is read off the config; e2e follows them for real.
+  it.each([["/console/chat", "/console/orgs/:org/chat"]])(
+    "draws %s naming an organization with %s",
+    async (source, destination) => {
+      const rewrites = await nextConfig.rewrites?.();
 
-    expect(rewrites).toMatchObject({
-      beforeFiles: expect.arrayContaining([
-        expect.objectContaining({ source, destination }),
-      ]),
+      expect(rewrites).toMatchObject({
+        beforeFiles: expect.arrayContaining([
+          expect.objectContaining({ source, destination }),
+        ]),
+      });
+    },
+  );
+
+  // garam ADR-0475 decision 23, answered as ADR-0476 decision 4 says.
+  it.each([
+    "/console/inbox",
+    "/console/inbox?org=acme&open=acme%2Fp1",
+    "/console/orgs/acme/mail",
+    "/console/orgs/acme/mail?page=2",
+  ])("sends %s, a removed screen's, to the in-app page", async (from) => {
+    const response = await unstable_getResponseFromNextConfig({
+      url: `http://localhost:3000${from}`,
+      nextConfig,
     });
+
+    expect(response.status).toBe(307);
+    expect(new URL(getRedirectUrl(response)!).pathname).toBe("/console/in-app");
   });
 
   it.each(["/console/chat", "/console/chat?org=..%2Fx"])(

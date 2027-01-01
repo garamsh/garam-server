@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -155,6 +155,26 @@ describe("one registration", () => {
     expect(
       screen.queryByRole("button", { name: "End registration" }),
     ).toBeNull();
+  });
+
+  it("draws the bot's mail while the registration is active", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/rex`, () =>
+        HttpResponse.json(ACTIVE),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/ivy`, () =>
+        HttpResponse.json(REQUESTED),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/bots/:bot/email`, () =>
+        HttpResponse.json({ on: true }),
+      ),
+    );
+    await renderOne("rex");
+    expect(screen.getByRole("region", { name: "Mail" })).toBeVisible();
+    cleanup();
+
+    await renderOne("ivy");
+    expect(screen.queryByRole("region", { name: "Mail" })).toBeNull();
   });
 
   it("says an ended registration is not there", async () => {

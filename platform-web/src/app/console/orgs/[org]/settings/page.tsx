@@ -4,6 +4,7 @@ import {
   getOrgDeletionPreview,
   lookupBots,
   lookupOrgExports,
+  lookupStaffGrants,
 } from "@/features/orgs";
 import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
@@ -25,8 +26,9 @@ type Params = { params: Promise<{ org: string }> };
 
 /**
  * The organization's General: its name and address, whether members may
- * hand tasks to their bots, where those bots may go, the way to its data
- * for an owner (garam ADR-0484), and deleting it (ADR-0405). The page asks the
+ * hand tasks to their bots, where those bots may go, the ways to its data
+ * and to what garam's staff may read for an owner (garam ADR-0484), and
+ * deleting it (ADR-0405). The page asks the
  * server once whether the caller may rename and delete, and leaves a
  * control out only on an explicit deny; an unanswered check renders it
  * and the API refuses (ADR-0103).
@@ -36,7 +38,7 @@ type Params = { params: Promise<{ org: string }> };
  */
 export default async function OrgSettingsPage({ params }: Params) {
   const { org } = await params;
-  const [organization, permissions, preview, exports, locale] =
+  const [organization, permissions, preview, exports, staff, locale] =
     await Promise.all([
       getOrg(org),
       checkPermissions(org, {
@@ -45,6 +47,7 @@ export default async function OrgSettingsPage({ params }: Params) {
       }),
       getOrgDeletionPreview(org),
       lookupOrgExports(org),
+      lookupStaffGrants(org),
       readLocale(),
     ]);
   const t = translator(locale);
@@ -85,6 +88,10 @@ export default async function OrgSettingsPage({ params }: Params) {
         // Garam's own answer says who has the page, and a read it did not
         // answer hides none: the page says so itself.
         data={exports.status === "ok" || exports.status === "unreachable"}
+        // So it does of garam's staff, and one that offers them no access
+        // has no such page. A read it did not answer shows nothing: no
+        // sentence about garam's staff is said where it may not be true.
+        staff={staff.status === "ok"}
         deletion={
           permissions.get("delete") !== "denied" && (
             <DeleteOrgDialog org={org} name={name} read={read} />

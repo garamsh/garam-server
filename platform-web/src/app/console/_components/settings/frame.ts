@@ -13,5 +13,6 @@ export {
   SettingsPage,
   SettingsRow,
   SettingsSection,
+  SettingsSwitch,
   SettingsTile,
 } from "@garam/design/settings/frame.tsx";

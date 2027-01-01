@@ -93,6 +93,7 @@ SELECT $1::text, $2::text, 'event', $3::text, 'connection_notice', gen_random_uu
     $4::text, $5::text
 WHERE EXISTS (SELECT 1 FROM cowork_parties p
     WHERE p.org_grn = $2::text AND p.grn = $1::text AND p.active)
+ON CONFLICT (owner_grn, link) WHERE notice = 'nobody_answers' DO NOTHING
 `
 
 type AddConnectionNoticeParams struct {
@@ -103,8 +104,8 @@ type AddConnectionNoticeParams struct {
 	Subject  string
 }
 
-// A notice that a connection was made again, for one who is in the
-// organization.
+// A notice of a connection, for one who is in the organization. That
+// nobody answers for a bot is told once.
 func (q *Queries) AddConnectionNotice(ctx context.Context, arg AddConnectionNoticeParams) error {
 	_, err := q.db.Exec(ctx, addConnectionNotice,
 		arg.OwnerGrn,
@@ -118,10 +119,10 @@ func (q *Queries) AddConnectionNotice(ctx context.Context, arg AddConnectionNoti
 
 const addReadRecord = `-- name: AddReadRecord :exec
 INSERT INTO audit_connection_calls
-    (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, reason)
+    (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, reason, provider, turn_id)
 VALUES ($1, $2, $3, $4,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = $4 ORDER BY a.who_grn),
-    $5, $6, true, $7, $8)
+    $5, $6, true, $7, $8, $9::text, $10::uuid)
 `
 
 type AddReadRecordParams struct {
@@ -133,6 +134,8 @@ type AddReadRecordParams struct {
 	Tool       string
 	Outcome    string
 	Reason     pgtype.Text
+	Provider   pgtype.Text
+	TurnID     pgtype.UUID
 }
 
 func (q *Queries) AddReadRecord(ctx context.Context, arg AddReadRecordParams) error {
@@ -145,6 +148,8 @@ func (q *Queries) AddReadRecord(ctx context.Context, arg AddReadRecordParams) er
 		arg.Tool,
 		arg.Outcome,
 		arg.Reason,
+		arg.Provider,
+		arg.TurnID,
 	)
 	return err
 }
@@ -184,6 +189,19 @@ func (q *Queries) AddRefusedRecord(ctx context.Context, arg AddRefusedRecordPara
 		arg.Reason,
 	)
 	return err
+}
+
+const answerBytes = `-- name: AnswerBytes :one
+SELECT coalesce(sum(octet_length(answered)), 0)::bigint FROM connection_calls WHERE org_grn = $1
+`
+
+// What an organization's kept answers take of its storage: the sealed
+// bytes, until SweepContents empties them.
+func (q *Queries) AnswerBytes(ctx context.Context, orgGrn string) (int64, error) {
+	row := q.db.QueryRow(ctx, answerBytes, orgGrn)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const botValue = `-- name: BotValue :one
@@ -254,6 +272,18 @@ func (q *Queries) CallOfRequest(ctx context.Context, arg CallOfRequestParams) (C
 		&i.EndedAt,
 	)
 	return i, err
+}
+
+const cancelCallsOfRunAskerGone = `-- name: CancelCallsOfRunAskerGone :exec
+UPDATE connection_calls SET revision = revision + 1, ended_at = now(), state = 'canceled', reason = 'asker_gone'
+WHERE run_id = $1 AND state = 'waiting' AND ended_at IS NULL
+`
+
+// What waits in a run that is stopped for who asked in it ends saying
+// so, and not as a stop a person pressed.
+func (q *Queries) CancelCallsOfRunAskerGone(ctx context.Context, runID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, cancelCallsOfRunAskerGone, runID)
+	return err
 }
 
 const claimConnectionTools = `-- name: ClaimConnectionTools :execrows
@@ -1253,6 +1283,82 @@ func (q *Queries) ListConnections(ctx context.Context, orgGrn string) ([]ListCon
 	return items, nil
 }
 
+const listContentRead = `-- name: ListContentRead :many
+WITH RECURSIVE keys AS (
+    SELECT unnest($1::uuid[]) AS key
+), seed AS (
+    SELECT keys.key, keys.key AS run_id, NULL::uuid AS turn_id FROM keys
+    UNION ALL
+    SELECT k.key, a.run_id, a.turn_id FROM keys k
+    JOIN audit_connection_calls a ON a.org_grn = $2 AND a.call_id = k.key
+), chain AS (
+    SELECT s.key, s.run_id, r.after_id, coalesce(s.turn_id, r.turn_id) AS turn_id FROM seed s
+    LEFT JOIN bot_runs r ON r.org_grn = $2 AND r.id = s.run_id
+    UNION
+    SELECT c.key, r.id, r.after_id, r.turn_id FROM chain c
+    JOIN bot_runs r ON r.org_grn = $2 AND r.id = c.after_id
+), named AS (
+    SELECT k.key, t.bot_grn, t.message_id, t.message_seq FROM keys k
+    JOIN bot_chat_turns t ON t.org_grn = $2 AND (t.id = k.key OR t.reply_id = k.key OR t.message_id = k.key)
+    UNION
+    SELECT c.key, t.bot_grn, t.message_id, t.message_seq FROM chain c
+    JOIN bot_chat_turns t ON t.org_grn = $2 AND t.id = c.turn_id
+), talk AS (
+    SELECT n.key, e.id AS turn_id FROM named n
+    JOIN org_messages asked ON asked.id = n.message_id
+    JOIN bot_chat_turns e ON e.org_grn = $2 AND e.bot_grn = n.bot_grn AND e.message_seq <= n.message_seq
+    JOIN org_messages before ON before.id = e.message_id AND before.sender_grn = asked.sender_grn
+), read AS (
+    SELECT t.key, a.connection, a.provider FROM talk t
+    JOIN audit_connection_calls a ON a.turn_id = t.turn_id AND a.outcome = 'done'
+    WHERE a.org_grn = $2
+    UNION
+    SELECT c.key, a.connection, a.provider FROM chain c
+    JOIN audit_connection_calls a ON a.run_id = c.run_id AND a.outcome = 'done'
+    WHERE a.org_grn = $2
+)
+SELECT key::uuid AS key, connection, provider::text AS provider FROM read
+WHERE provider = ANY($3::text[])
+ORDER BY key, connection, provider
+`
+
+type ListContentReadParams struct {
+	Ids       []pgtype.UUID
+	OrgGrn    string
+	Providers []string
+}
+
+type ListContentReadRow struct {
+	Key        pgtype.UUID
+	Connection string
+	Provider   string
+}
+
+// What each of ids read that answered: a call, a run, a chat turn, or a
+// message of a chat that a turn answered or was answered by. Each reads
+// with the runs it went on in place of and the earlier turns of its
+// conversation. A chat that is deleted takes its turns, and with them
+// what they read.
+func (q *Queries) ListContentRead(ctx context.Context, arg ListContentReadParams) ([]ListContentReadRow, error) {
+	rows, err := q.db.Query(ctx, listContentRead, arg.Ids, arg.OrgGrn, arg.Providers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListContentReadRow
+	for rows.Next() {
+		var i ListContentReadRow
+		if err := rows.Scan(&i.Key, &i.Connection, &i.Provider); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGivenBots = `-- name: ListGivenBots :many
 SELECT g.name, g.bot_grn, g.value
 FROM connection_bots g
@@ -1539,6 +1645,25 @@ type MarkConnectionReconnectNeededParams struct {
 func (q *Queries) MarkConnectionReconnectNeeded(ctx context.Context, arg MarkConnectionReconnectNeededParams) error {
 	_, err := q.db.Exec(ctx, markConnectionReconnectNeeded, arg.OrgGrn, arg.Name)
 	return err
+}
+
+const nobodyAnswersTold = `-- name: NobodyAnswersTold :one
+SELECT EXISTS (SELECT 1 FROM inbox_rows
+    WHERE org_grn = $1::text AND link = $2::text AND notice = 'nobody_answers')
+`
+
+type NobodyAnswersToldParams struct {
+	OrgGrn string
+	Link   string
+}
+
+// Whether anyone was told that nobody answers for the bot, and nobody
+// answers for it since.
+func (q *Queries) NobodyAnswersTold(ctx context.Context, arg NobodyAnswersToldParams) (bool, error) {
+	row := q.db.QueryRow(ctx, nobodyAnswersTold, arg.OrgGrn, arg.Link)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const orgHoldsBot = `-- name: OrgHoldsBot :one

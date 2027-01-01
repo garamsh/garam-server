@@ -5,6 +5,7 @@ import { parseGrn } from "@/lib/grn";
 import type { Locale } from "@/lib/locale";
 import { readLocale } from "@/lib/locale-server";
 import { translator, type Translate } from "@/lib/messages";
+import { staffReadItem } from "@/lib/staff-read-item";
 import { readTimeZone } from "@/lib/time-zone-server";
 
 import { eventWords, worded } from "./words";
@@ -110,6 +111,7 @@ function itemName(
   organization: string,
 ): string {
   const { item } = line;
+  if (line.kind === "staff") return staffReadItem(t, item, organization);
   if (item && parseGrn(item.grn)?.serviceType === "org") {
     return t("accessLog.allOf", { org: organization });
   }

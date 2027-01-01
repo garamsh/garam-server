@@ -6,9 +6,11 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/outside"
@@ -48,6 +50,37 @@ func (s *Server) ownsMemory(r *http.Request, c *caller, bot grn.GRN) (bool, erro
 	return owner.String() == c.user.GRN.String(), nil
 }
 
+// remembering has a run of the bot reach its own memory without the
+// policy questions of who asked in it: the route's on the organization,
+// and those of the pages that are in that memory.
+func (s *Server) remembering(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) {
+	if s.cowork == nil {
+		return
+	}
+	of := orgGRN(orgSlug)
+	held := map[grn.GRN]bool{}
+	var mu sync.Mutex
+	asking.Remembering(r.Context(), asking.Memory{
+		Bot: registration.NewBotGRN(of, slug), Org: of, Action: action,
+		Holds: func(ctx context.Context, page grn.GRN) (bool, error) {
+			if page != docOf(of, page.Identifier) {
+				return false, nil
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if in, read := held[page]; read {
+				return in, nil
+			}
+			bot, _, err := s.cowork.MemoryOf(ctx, of, page.Identifier)
+			if err != nil && !errorx.IsKind(err, errorx.KindNotFound) {
+				return false, err
+			}
+			held[page] = err == nil && bot == slug
+			return held[page], nil
+		},
+	})
+}
+
 // memoryCall is what a memory route reads before it acts: the bot whose
 // memory it is, which is the caller, or for a read the bot's owner.
 // Either holds the document permission the route names.
@@ -56,6 +89,7 @@ func (s *Server) memoryCall(r *http.Request, orgSlug apigen.Org, slug apigen.Reg
 	if write {
 		action = org.ActionDocumentWrite
 	}
+	s.remembering(r, orgSlug, slug, action)
 	c, err := s.coworkBotCall(r, orgSlug, action)
 	if err != nil {
 		return nil, grn.GRN{}, err
@@ -129,6 +163,9 @@ func (s *Server) RememberCoworkPage(w http.ResponseWriter, r *http.Request, orgS
 // remember makes a page of bot's memory. What was made is answered as a
 // read of it, so it waits until the policy service knows the page.
 func (s *Server) remember(r *http.Request, c *caller, bot grn.GRN, d document.NodeDraft) (document.Node, error) {
+	if err := s.namedDraft(r, c.org, &d); err != nil {
+		return document.Node{}, err
+	}
 	ctx, raised := s.recording(r.Context())
 	n, err := s.cowork.Remember(ctx, c.org, bot, d)
 	if err != nil {
@@ -167,12 +204,17 @@ func (s *Server) ChangeCoworkMemoryPage(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
+	sent := said{title: body.Title, body: body.Body}
+	if body.Body, err = s.namedText(r, c.org, body.Body); err != nil {
+		writeError(w, err)
+		return
+	}
 	n, err := s.cowork.ChangeMemory(r.Context(), c.org, bot, id, pageChangeFromAPI(body))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusOK, n, said{title: body.Title, body: body.Body})
+	s.writePage(w, r, c, http.StatusOK, n, sent)
 }
 
 // ForgetCoworkMemory deletes a node of a bot's own memory for good.

@@ -234,6 +234,10 @@ func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
+	if err := func() (err error) { edit.Named, err = s.namedLines(r, c.org); return }(); err != nil {
+		writeError(w, err)
+		return
+	}
 	var before document.Node
 	if in.home != "" {
 		before, err = s.cowork.MemoryNode(r.Context(), c.org, in.bot, id)

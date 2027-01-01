@@ -55,7 +55,7 @@ func (s *Server) tasksMoved(ctx context.Context, org grn.GRN) (bool, error) {
 	switch {
 	case err == nil:
 		return true, nil
-	case errors.Is(err, task.ErrMoving), errors.Is(err, task.ErrNotFound):
+	case errors.Is(err, task.ErrNotFound):
 		return false, nil
 	}
 	return false, err

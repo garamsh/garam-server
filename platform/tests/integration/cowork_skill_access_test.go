@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seat"
@@ -71,7 +70,7 @@ func TestDocumentAccess_OrgSkillsReachASeatsBotUntilItsOwnerIsSuspended(t *testi
 	require.Equal(t, http.StatusOK, status, out)
 	assert.Equal(t, "Ask first.\n", out["body"])
 
-	_, err := orgpg.New(w.pool).SuspendMember(ctx, w.acme, w.user("bob"), "")
+	_, err := orgsOn(w.pool).SuspendMember(ctx, w.acme, w.user("bob"), "")
 	require.NoError(t, err)
 	w.rp.deliver(t)
 	at = w.write(id, "Ask twice.\n")
@@ -91,7 +90,7 @@ func TestDocumentAccess_OrgSkillsReachASeatsBotUntilItsOwnerIsSuspended(t *testi
 	assert.NotEqual(t, http.StatusNoContent, status, "%v", out)
 	assert.Equal(t, 1, rows())
 
-	_, err = orgpg.New(w.pool).ResumeMember(ctx, w.acme, w.user("bob"), "")
+	_, err = orgsOn(w.pool).ResumeMember(ctx, w.acme, w.user("bob"), "")
 	require.NoError(t, err)
 	w.rp.deliver(t)
 	status, out = w.as("bot", http.MethodGet, list+"/"+id, nil)

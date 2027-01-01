@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/asking"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam/lib/errorx"
@@ -20,10 +22,12 @@ type steps struct {
 	said  []string
 	needs map[grn.GRN]int64
 	named []int64
+	began []grn.GRN
 }
 
 func (s *steps) Begin(_ context.Context, org grn.GRN, who ...grn.GRN) (needs int64, done func(), err error) {
 	s.said = append(s.said, "begin "+org.Identifier)
+	s.began = append(s.began, who...)
 	for _, w := range who {
 		needs = max(needs, s.needs[w])
 	}
@@ -189,4 +193,28 @@ type purged struct {
 func (p purged) Purge(_ context.Context, asked policyrelay.Purge) ([]string, error) {
 	*p.asked = asked
 	return nil, nil
+}
+
+type oneAsker struct{ who grn.GRN }
+
+func (o oneAsker) Asked(context.Context, string, grn.GRN, grn.GRN) ([]botrun.Asker, error) {
+	return []botrun.Asker{{Who: o.who.String(), Subject: o.who.String()}}, nil
+}
+
+// A write and a purge made in a bot's run count the changes of who asked
+// in it as they count the writer's.
+func TestCounted_NamesWhoAskedInTheRun(t *testing.T) {
+	acme, asker := grn.Org("acme"), grn.New(grn.RootOwner, "user", "bob")
+	theBot := grn.New("acme", "bot", "parcels")
+	ctx := asking.With(context.Background())
+	require.NoError(t, asking.Resolver{Runs: oneAsker{asker}}.
+		Enter(ctx, theBot, botrun.Standing{ID: "r", Kind: botrun.KindGiven}))
+	s := &steps{needs: map[grn.GRN]int64{asker: 9}}
+	relay := orgfence.Counted(written{steps: s}, s)
+
+	_ = relay.Activate(ctx, policyrelay.Write{Org: acme, Writer: theBot})
+	_, err := relay.Purge(ctx, policyrelay.Purge{Org: acme, Actor: theBot})
+	require.ErrorIs(t, err, errRefused)
+
+	assert.Equal(t, []grn.GRN{asker, theBot, asker, theBot}, s.began)
 }

@@ -431,6 +431,39 @@ func TestSendBotEmail_ATokenSendsAsItsOwnBotWithTheActionAlone(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, send(d.f.path("/bots/theirs/email/sends"), "iam:email.send"), "another bot's")
 }
 
+// TestRegisteredBotRoutes_ATokenWithoutARunOpensWhatTheHubAsks holds
+// ADR-0475 decision 3 for a desktop that names its runs: its hub reads,
+// takes and answers the bot's mail, reports its presence and records who
+// opened its mailbox with no run in hand. Every other route takes the
+// token of a run alone.
+func TestRegisteredBotRoutes_ATokenWithoutARunOpensWhatTheHubAsks(t *testing.T) {
+	d := newDelegatedRead(t, deskSession{})
+	const noRun = "bot.no_run"
+	base := "/registered-bots/" + d.slug
+	d.runs.standing["at-work"] = botrun.Standing{ID: "at-work", Kind: botrun.KindOwner}
+	hub := d.issueFor(t, d.bot, "iam:message.send")
+	earlier := d.issueFor(t, d.bot, "iam:bot.secret-use")
+	d.runs.names = true
+
+	for _, call := range [][3]string{
+		{http.MethodGet, "/mail", ""},
+		{http.MethodPost, "/mail/m1/taking", ""},
+		{http.MethodPost, "/mail/m1/reply", `{"body":"ok"}`},
+		{http.MethodPut, "/presence", `{}`},
+		{http.MethodPost, "/access", `{}`},
+	} {
+		rec := d.send(t, call[0], d.f.path(base+call[1]), call[2], hub, d.proving)
+		assert.NotContains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, rec.Code, "%v: %s", call, rec.Body.String())
+	}
+
+	token := d.f.path(base + "/connections/token")
+	rec := d.send(t, http.MethodPost, token, `{"connection":"github"}`, earlier, d.proving)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "one given out before the first run: %s", rec.Body.String())
+	assert.Contains(t, rec.Body.String(), noRun)
+	rec = d.send(t, http.MethodPost, token, `{"connection":"github"}`, d.issueRun(t, "at-work", "iam:bot.secret-use"), d.proving)
+	assert.NotContains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, rec.Code, "the run that uses it: %s", rec.Body.String())
+}
+
 // TestRegisteredBotConnectionToken_ADelegatedTokenIsAnsweredWithItsKindAndComment
 // holds the delegated token at the connection token route (ADR-0374
 // decisions 1, 2 and 5): the allow list decides for the bot the token

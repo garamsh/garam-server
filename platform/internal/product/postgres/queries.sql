@@ -85,32 +85,33 @@ SELECT (EXISTS (SELECT 1 FROM product_items i WHERE i.process_id = @id)
      OR EXISTS (SELECT 1 FROM product_process_next n WHERE n.next_id = @id))::boolean AS in_use;
 
 -- name: ProductItems :many
-SELECT id, product_id, process_id, parent_id, title, content, state, changed_at
+SELECT id, product_id, process_id, parent_id, title, content, state, changed_at, content_sealed, key_version
 FROM product_items WHERE product_id = @product_id ORDER BY seq LIMIT @max;
 
 -- name: InsertItem :one
-INSERT INTO product_items (product_id, process_id, title, content, state)
-VALUES (@product_id, @process_id, @title, @content, 'open') RETURNING id, changed_at;
+INSERT INTO product_items (id, product_id, process_id, title, content, content_sealed, key_version, state)
+VALUES (@id, @product_id, @process_id, @title, @content, sqlc.narg('content_sealed'), @key_version, 'open') RETURNING changed_at;
 
 -- name: GetItem :one
-SELECT i.id, i.product_id, i.process_id, i.parent_id, i.title, i.content, i.state, i.changed_at
+SELECT i.id, i.product_id, i.process_id, i.parent_id, i.title, i.content, i.state, i.changed_at, i.content_sealed, i.key_version
 FROM product_items i JOIN products p ON p.id = i.product_id
 WHERE p.org_grn = @org_grn AND i.id = @id;
 
 -- name: LockItem :one
-SELECT i.id, i.product_id, i.process_id, i.parent_id, i.title, i.content, i.state, i.changed_at
+SELECT i.id, i.product_id, i.process_id, i.parent_id, i.title, i.content, i.state, i.changed_at, i.content_sealed, i.key_version
 FROM product_items i WHERE i.id = @id FOR UPDATE;
 
 -- name: LockSiblings :many
-SELECT id, product_id, process_id, parent_id, title, content, state, changed_at
+SELECT id, product_id, process_id, parent_id, title, content, state, changed_at, content_sealed, key_version
 FROM product_items WHERE parent_id = @parent_id ORDER BY seq FOR UPDATE;
 
 -- name: UpdateItemText :exec
-UPDATE product_items SET title = @title, content = @content, changed_at = now() WHERE id = @id;
+UPDATE product_items SET title = @title, content = @content, content_sealed = sqlc.narg('content_sealed'), key_version = @key_version, changed_at = now()
+WHERE id = @id;
 
 -- name: UpsertItem :exec
-INSERT INTO product_items (id, product_id, process_id, parent_id, title, content, state, changed_at)
-VALUES (@id, @product_id, @process_id, sqlc.narg('parent_id'), @title, @content, @state, @changed_at)
+INSERT INTO product_items (id, product_id, process_id, parent_id, title, content, content_sealed, key_version, state, changed_at)
+VALUES (@id, @product_id, @process_id, sqlc.narg('parent_id'), @title, @content, sqlc.narg('content_sealed'), @key_version, @state, @changed_at)
 ON CONFLICT (id) DO UPDATE SET process_id = EXCLUDED.process_id, state = EXCLUDED.state, changed_at = EXCLUDED.changed_at;
 
 -- name: InsertMove :exec
@@ -162,12 +163,24 @@ SELECT image_type, image FROM products WHERE published AND id = @id AND image IS
 -- name: OwnsBot :one
 SELECT EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = @bot AND b.owner_grn = @owner AND b.state = 'active')::boolean AS owns;
 
+-- name: HoldOrderer :execrows
+-- Whose key an order's words are written under, held until the order is
+-- in. The deleting of them holds the row before it looks for their
+-- orders, so an order that is in by then is found, and a later one finds
+-- nobody here.
+SELECT 1 FROM users WHERE grn = @owner FOR KEY SHARE;
+
+-- name: HoldOrderingOrg :execrows
+-- As HoldOrderer, of the organization whose bot orders.
+SELECT 1 FROM orgs WHERE grn = @owner FOR KEY SHARE;
+
 -- name: LockPublished :one
 SELECT id, org_grn, name FROM products WHERE published AND id = @id FOR SHARE;
 
 -- name: InsertOrder :one
-INSERT INTO store_orders (product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request)
-VALUES (@product_id, @item_id, @maker_org_grn, @product_name, @placed_by_grn, @for_kind, @for_grn, @title, @request)
+INSERT INTO store_orders (id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, request_sealed, result_sealed, key_version)
+VALUES (@id, @product_id, @item_id, @maker_org_grn, @product_name, @placed_by_grn, @for_kind, @for_grn, @title, @request,
+        sqlc.narg('request_sealed'), sqlc.narg('result_sealed'), @key_version)
 RETURNING id, placed_at;
 
 -- name: LockOrderPlacing :exec
@@ -220,21 +233,21 @@ WHERE o.maker_org_grn = @org_grn::text AND NOT order_is_makers_own(@org_grn::tex
 SELECT count(*)::int FROM store_orders WHERE placed_by_grn = @placed_by AND maker_org_grn = @maker_org::text AND placed_at >= @since;
 
 -- name: PlacedOrders :many
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker, request_sealed, result_sealed, key_version, with_maker
 FROM store_orders WHERE placed_by_grn = @placed_by ORDER BY placed_at DESC, id LIMIT @max;
 
 -- name: ReceivedOrders :many
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker, request_sealed, result_sealed, key_version, with_maker
 FROM store_orders
 WHERE maker_org_grn = @org_grn::text AND (sqlc.narg('product_id')::uuid IS NULL OR product_id = sqlc.narg('product_id')::uuid)
 ORDER BY placed_at DESC, id LIMIT @max;
 
 -- name: GetOrder :one
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker, request_sealed, result_sealed, key_version, with_maker
 FROM store_orders WHERE id = @id;
 
 -- name: LockOrder :one
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker, request_sealed, result_sealed, key_version, with_maker
 FROM store_orders WHERE id = @id FOR UPDATE;
 
 -- name: OrderSteps :many
@@ -245,15 +258,56 @@ FROM store_orders o JOIN product_moves m ON m.item_id = o.item_id
 WHERE o.id = @id ORDER BY m.moved_at, m.id;
 
 -- name: InsertOrderMessage :one
-INSERT INTO store_order_messages (order_id, author_grn, side, kind, body)
-VALUES (@order_id, @author_grn, @side, @kind, @body) RETURNING id, at;
+INSERT INTO store_order_messages (id, order_id, author_grn, side, kind, body, body_sealed, key_version)
+VALUES (@id, @order_id, @author_grn, @side, @kind, @body, sqlc.narg('body_sealed'), @key_version) RETURNING at;
 
 -- name: OrderMessages :many
-SELECT id, author_grn, side, kind, body, at FROM store_order_messages WHERE order_id = @order_id ORDER BY at, id LIMIT @max;
+SELECT m.id, m.author_grn, m.side, m.kind, m.body, m.body_sealed, m.key_version, m.at, o.placed_by_grn, o.maker_org_grn, o.with_maker
+FROM store_order_messages m JOIN store_orders o ON o.id = m.order_id
+WHERE m.order_id = @order_id ORDER BY m.at, m.id LIMIT @max;
 
--- name: DeliverOrderOfItem :exec
-UPDATE store_orders SET state = 'delivered', result = @result, delivered_at = now()
-WHERE item_id = @item_id AND state = 'open';
+-- name: LeaveToMakerWhereGone :execrows
+-- An order whose orderer is gone, and was nobody's yet to seal for.
+UPDATE store_orders SET with_maker = true
+WHERE id = @id AND NOT with_maker AND key_version = 0 AND maker_org_grn IS NOT NULL AND orderer_is_gone(placed_by_grn);
+
+-- name: HoldOrdersOf :many
+-- Every order the deleting of owner touches, held in one order: those
+-- whose words are under its key, and those it is the maker of, which its
+-- row's trigger holds again. Held apart, two that ordered of each other
+-- would each wait for the other. sealed is that a word of it is.
+SELECT id, maker_org_grn, with_maker,
+    (key_version > 0 OR EXISTS (SELECT 1 FROM store_order_messages m WHERE m.order_id = store_orders.id AND m.key_version > 0))::boolean AS sealed
+FROM store_orders
+WHERE order_key_owner(placed_by_grn, maker_org_grn, with_maker) = @owner::text OR maker_org_grn = @owner::text
+ORDER BY id FOR UPDATE;
+
+-- name: DeleteOrders :exec
+DELETE FROM store_orders WHERE id = ANY(@ids::uuid[]);
+
+-- name: LeaveOrder :exec
+UPDATE store_orders SET request = @request, request_sealed = sqlc.narg('request_sealed'), result = @result, result_sealed = sqlc.narg('result_sealed'),
+    key_version = @key_version, with_maker = true
+WHERE id = @id;
+
+-- name: MessagesToLeave :many
+SELECT id, body, body_sealed, key_version FROM store_order_messages
+WHERE order_id = @order_id AND id > @after ORDER BY id LIMIT @max;
+
+-- name: LeaveMessage :exec
+UPDATE store_order_messages SET body = @body, body_sealed = sqlc.narg('body_sealed'), key_version = @key_version WHERE id = @id;
+
+-- name: DeleteOrderMessage :exec
+DELETE FROM store_order_messages WHERE id = @id;
+
+-- name: LockOpenOrderOfItem :one
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker, request_sealed, result_sealed, key_version, with_maker
+FROM store_orders WHERE item_id = @item_id AND state = 'open' FOR UPDATE;
+
+-- name: DeliverOrder :exec
+UPDATE store_orders SET state = 'delivered', request = @request, request_sealed = sqlc.narg('request_sealed'),
+    result = @result, result_sealed = sqlc.narg('result_sealed'), key_version = @key_version, delivered_at = now()
+WHERE id = @id;
 
 -- name: ReopenOrder :exec
 UPDATE store_orders SET state = 'open', delivered_at = NULL WHERE id = @id;

@@ -414,6 +414,81 @@ func (q *Queries) ListOpenings(ctx context.Context, arg ListOpeningsParams) ([]L
 	return items, nil
 }
 
+const listStaffReads = `-- name: ListStaffReads :many
+SELECT t.id, t.at, t.staff_name, t.item_grn, t.listed
+FROM staff_reads t
+WHERE t.org_grn = $1
+  AND ($2::timestamptz IS NULL OR t.at >= $2)
+  AND t.at < $3
+  AND (NOT $4::boolean OR t.item_grn = ANY($5::text[])
+       OR strpos(lower(t.staff_name), lower($6::text)) > 0)
+  -- The first of the two is where the index is entered.
+  AND t.at <= $7
+  AND (t.at < $7 OR $8::boolean OR t.id < $9::bigint)
+ORDER BY t.at DESC, t.id DESC
+LIMIT $10
+`
+
+type ListStaffReadsParams struct {
+	OrgGrn     string
+	FromAt     pgtype.Timestamptz
+	ToAt       pgtype.Timestamptz
+	Searched   bool
+	Found      []string
+	SearchText string
+	BeforeAt   pgtype.Timestamptz
+	BeforeAll  bool
+	BeforeID   int64
+	MaxRows    int32
+}
+
+type ListStaffReadsRow struct {
+	ID        int64
+	At        pgtype.Timestamptz
+	StaffName string
+	ItemGrn   string
+	Listed    pgtype.Int4
+}
+
+// What garam's staff were answered under an organization's grants,
+// before a position, newest first (ADR-0479 decision 12).
+func (q *Queries) ListStaffReads(ctx context.Context, arg ListStaffReadsParams) ([]ListStaffReadsRow, error) {
+	rows, err := q.db.Query(ctx, listStaffReads,
+		arg.OrgGrn,
+		arg.FromAt,
+		arg.ToAt,
+		arg.Searched,
+		arg.Found,
+		arg.SearchText,
+		arg.BeforeAt,
+		arg.BeforeAll,
+		arg.BeforeID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStaffReadsRow
+	for rows.Next() {
+		var i ListStaffReadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.At,
+			&i.StaffName,
+			&i.ItemGrn,
+			&i.Listed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openingsFull = `-- name: OpeningsFull :one
 SELECT EXISTS (
     SELECT 1 FROM registered_bots b

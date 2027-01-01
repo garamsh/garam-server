@@ -25,8 +25,11 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/staffaccess"
+	staffaccesspg "github.com/garamsh/garam-server/platform/internal/staffaccess/postgres"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
+	"github.com/garamsh/garam/lib/grn"
 	rules "github.com/garamsh/garam/lib/task"
 )
 
@@ -55,6 +58,7 @@ var companyRows = map[string]map[string]string{
 	"bot_seat_terms":          {"seat_grn": "grn:NAME/iam/seat/WORD", "instructions_sealed": "", "sealed_for": "", "key_version": "0"},
 	"bot_seats":               {"grn": "grn:NAME/iam/seat/WORD", "state": "filled", "provisional": "false"},
 	"bot_switch_offs":         {"bot_grn": "grn:NAME/iam/bot/WORD-off"},
+	"bot_work_settings":       {"bot_grn": "grn:NAME/iam/bot/WORD-switch"},
 	"bots":                    {"grn": "grn:NAME/iam/bot/WORD", "provisioning_state": "ready", "runtime_state": "connected"},
 	"connection_allowed_bots": {"name": "WORD", "bot_grn": "grn:NAME/iam/bot/WORD-let"},
 	"connection_bots":         {"name": "WORD", "bot_grn": "grn:NAME/iam/bot/WORD-given", "value": "ask"},
@@ -182,6 +186,8 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 	execSQL(t, w.pool, `UPDATE users SET preferences = jsonb_build_object('said', $2::text) WHERE grn = $1`, by, word+"-users-preferences")
 	execSQL(t, w.pool, `UPDATE orgs SET orders_per_month = 710001, orders_per_person_day = 710002, bot_hours_per_month = 710003,
 		bot_hosts = ARRAY[$2] WHERE grn = $1`, name, word+"-host")
+	execSQL(t, w.pool, `UPDATE orgs SET bot_work_stopped = true, bot_work_changed_at = now() - interval '9 hours',
+		bot_work_changed_by = $2 WHERE grn = $1`, name, by)
 	execSQL(t, w.pool, `UPDATE org_skill_versions SET source_skill = $2 || '-source', source_version = 710004, source_sha256 = $2 || '-org-skill-versions-source-sha256',
 		source_author = $2 || '-author', source_repository = $2 || '-repository', source_commit = $2 || '-commit', source_license = $2 || '-license',
 		source_license_text = $2 || '-license-text' WHERE org_grn = $1`, name, word)
@@ -191,6 +197,17 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 	execSQL(t, w.pool, `INSERT INTO audit_connection_events (org_grn, connection, event, actor) VALUES ($1, $2, 'connected', $3)`, name, word+"-connected", by)
 	execSQL(t, w.pool, `INSERT INTO audit_bot_reach_changes (org_grn, actor_grn, bot_internet, bot_hosts) VALUES ($1, $2, 'listed', ARRAY[$3])`,
 		name, by, word+"-reached")
+
+	// Garam's staff may read the task, and read it, until it is ended.
+	execSQL(t, w.pool, `UPDATE org_members SET role = 'owner' WHERE org_grn = $1 AND user_grn = $2`, name, by)
+	grants := staffaccesspg.New(w.store.Scoped(seal.StaffGrants))
+	grant, err := grants.Allow(ctx, w.org, w.owner, staffaccess.Request{
+		Reason: word + " is slow", Days: 3, Scopes: []staffaccess.Scope{{Thing: grn.New(w.org.Identifier, "task", made.ID), Opens: staffaccess.Task}},
+	})
+	require.NoError(t, err)
+	require.NoError(t, grants.End(ctx, w.org, w.owner, grant.ID))
+	execSQL(t, w.pool, `INSERT INTO staff_reads (org_grn, grant_id, staff_grn, staff_name, item_grn, kind, listed)
+		SELECT $1, $2, 'grn:root/iam/user/' || $3 || '-staff', $3 || '-helper', 'grn:' || $3 || '/iam/task/read', $3 || '-kind', 710005`, name, grant.ID, word)
 
 	for n, kind := range companyKinds() {
 		writeCompanyRows(t, w, kind, n, 1)
@@ -208,6 +225,7 @@ var companyUnsaid = map[string]string{
 	"audit_change_events.id":                "org_changes has the row",
 	"audit_change_events.org_change_id":     "org_changes has the row",
 	"audit_connection_calls.run_id":         "names nothing a person sees",
+	"audit_connection_calls.turn_id":        "names nothing a person sees",
 	"audit_connection_events.id":            "org_changes has the row",
 	"audit_connection_events.org_change_id": "org_changes has the row",
 	"audit_skill_events.id":                 "org_changes has the row",
@@ -265,6 +283,7 @@ var companyUnsaid = map[string]string{
 	"cowork_runs.note":                      emptied,
 	"cowork_shares.copy_id":                 "of a person's own copy",
 	"cowork_task_moves.errand_id":           "of an errand, which is out",
+	"task_comments.asked_for":               "of the run that wrote it, which is out",
 	"task_comments.errand_id":               "of an errand, which is out",
 	"task_moves.errand_id":                  "of an errand, which is out",
 	"cowork_nodes.file_id":                  "names the file in the store",
@@ -319,6 +338,7 @@ var companySealed = map[string][]string{
 	"org_skill_versions.body":            {" how"},
 	"org_skill_versions.name":            {" skill"},
 	"org_skill_versions.summary":         {" how"},
+	"staff_grants.reason":                {" is slow"},
 	"task_answers.said":                  {" that"},
 	"task_comments.said":                 {" remark"},
 	"task_moves.said":                    {" step"},

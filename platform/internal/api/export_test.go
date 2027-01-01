@@ -106,6 +106,22 @@ func BotOperations() []string {
 	return out
 }
 
+// HeldOperations says of each operation whether it is kept from a run
+// others asked in as the bot's own, and whether the policy service keeps it.
+func HeldOperations() (all, own, policy []string) {
+	for route, by := range heldOperations {
+		all = append(all, route)
+		switch by {
+		case heldByOwner:
+			own = append(own, route)
+		case heldByPolicy:
+			policy = append(policy, route)
+		case heldByTask, heldByNothing:
+		}
+	}
+	return all, own, policy
+}
+
 // RowOperations names those of the table that say themselves which of what
 // they answer is marked.
 func RowOperations() []string {
@@ -116,4 +132,17 @@ func RowOperations() []string {
 		}
 	}
 	return out
+}
+
+// IsOldTaskPath reports whether every operation of path is one of before
+// the move of tasks.
+func IsOldTaskPath(path string) bool { return oldTaskPaths[path] }
+
+// HeldPerThing are the actions a permit cannot be told to give on
+// everything inside an entity.
+var HeldPerThing = heldPerThing
+
+// AuthorizePlace is what giving a place in a team or project asks of u.
+func (s *Server) AuthorizePlace(r *http.Request, orgGRN grn.GRN, u *user.User, place grn.GRN) error {
+	return s.authorizePlace(r, orgGRN, u, place)
 }

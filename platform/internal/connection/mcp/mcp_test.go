@@ -101,7 +101,7 @@ func caller(s *service, opts ...mcp.Option) *mcp.Caller {
 }
 
 func (s *service) search(c *mcp.Caller) connection.Answer {
-	return c.Call(context.Background(), s.endpoint(), "search", json.RawMessage(`{"q":"open"}`))
+	return c.Call(context.Background(), s.endpoint(), connection.Work{}, "search", json.RawMessage(`{"q":"open"}`))
 }
 
 // rpc answers a call with a JSON-RPC response holding member.
@@ -310,7 +310,7 @@ func TestCall_IsSentOnceWhateverTheSDKWouldRetry(t *testing.T) {
 		mismatch(w, r, id)
 	}
 
-	got := caller(s).Call(context.Background(), s.endpoint(), "headed", json.RawMessage(`{"q":"open"}`))
+	got := caller(s).Call(context.Background(), s.endpoint(), connection.Work{}, "headed", json.RawMessage(`{"q":"open"}`))
 
 	assert.Equal(t, connection.CallNotKnown, got.Outcome)
 	assert.Equal(t, 1, s.calls)
@@ -343,7 +343,7 @@ func TestCall_IsNeverHandedOverWhereTheCallCannotBeDialed(t *testing.T) {
 func TestCall_SendsTheHeadersAToolAsksFor(t *testing.T) {
 	s := newService(t)
 
-	got := caller(s).Call(context.Background(), s.endpoint(), "headed", json.RawMessage(`{"q":"open"}`))
+	got := caller(s).Call(context.Background(), s.endpoint(), connection.Work{}, "headed", json.RawMessage(`{"q":"open"}`))
 
 	assert.Equal(t, connection.CallDone, got.Outcome, got.Words)
 	assert.Equal(t, 1, s.calls)

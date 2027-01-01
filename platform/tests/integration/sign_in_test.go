@@ -20,7 +20,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -141,7 +140,7 @@ func (googleStub) Exchange(_ context.Context, code, _ string) (*authn.Identity, 
 func TestOauthCallback_AgainstPostgres(t *testing.T) {
 	const subject = "117421510527410544321"
 	p := pool(t)
-	handler := apigen.Handler(api.NewServer(userpg.New(p), orgpg.New(p), nil, nil, nil,
+	handler := apigen.Handler(api.NewServer(userpg.New(p), orgsOn(p), nil, nil, nil,
 		authnpg.NewSessionStore(p), authnpg.NewOAuthStateStore(p), authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p), []authn.Provider{googleStub{}}, nil, nil, api.Config{SessionTTL: time.Hour}).
 		WithSignIns(authnpg.NewSignInStore(p)).

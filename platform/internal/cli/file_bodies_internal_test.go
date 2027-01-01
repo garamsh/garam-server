@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -42,6 +43,8 @@ func (s fileSessions) Get(context.Context, string) (*authn.Session, error) {
 }
 
 type fileOrgs struct{ org.Store }
+
+func (fileOrgs) Erasing(context.Context, grn.GRN) (bool, error) { return false, nil }
 
 func (fileOrgs) GetMember(_ context.Context, _, member grn.GRN) (*org.Membership, error) {
 	return &org.Membership{User: member, Role: org.RoleMember}, nil
@@ -190,4 +193,30 @@ func TestAPIHandler_TakesAFileOfUpTo8MiB(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, status, "the control: a body at the bound is read, and refused for its missing version")
 		assert.NotEqual(t, tooLarge, detail)
 	})
+}
+
+// erasingOrgs says every organization is being erased.
+type erasingOrgs struct{ fileOrgs }
+
+func (erasingOrgs) Erasing(context.Context, grn.GRN) (bool, error) { return true, nil }
+
+// TestAPIHandler_RefusesTheRoutesOfAnOrganizationBeingErased holds that
+// the handler `serve api` answers with closes an organization as its
+// erasing begins (ADR-0467 decision 15).
+func TestAPIHandler_RefusesTheRoutesOfAnOrganizationBeingErased(t *testing.T) {
+	srv := api.NewServer(fileUsers{}, erasingOrgs{}, nil, nil, nil,
+		fileSessions{writer: grn.New("root", user.ServiceType, "writer")},
+		nil, nil, nil, nil, allowAll{}, nil, api.Config{})
+	var out lines
+	server := httptest.NewServer(recordingObservability(&out).apiHandler(srv, nil))
+	defer server.Close()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/v1/orgs/acme/members", nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer session")
+	resp, err := server.Client().Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), "org.deleting")
 }

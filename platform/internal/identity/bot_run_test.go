@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -47,6 +48,11 @@ var (
 	onCluster = botrun.Place{Instance: instance}
 	onDesktop = botrun.Place{Session: "sid-cli"}
 )
+
+// Asked names one person.
+func (r *runs) Asked(context.Context, string, grn.GRN, grn.GRN) ([]botrun.Asker, error) {
+	return []botrun.Asker{{Who: "grn:root/iam/user/ada", Subject: "grn:root/iam/user/ada"}}, nil
+}
 
 func someRuns() *runs {
 	return &runs{names: map[botrun.Place]bool{}, standing: map[string]run{
@@ -109,7 +115,7 @@ func TestIssueDelegation_IsHeldToTheRunItNames(t *testing.T) {
 
 // TestIssueDelegation_APlaceThatNamesItsRunsNamesEachOne: before its
 // first run a place is given a token without one, and after it none but
-// the token its bot's process polls with.
+// the token what runs the bot asks with while it has no run.
 func TestIssueDelegation_APlaceThatNamesItsRunsNamesEachOne(t *testing.T) {
 	a, r := newAcceptor(t), someRuns()
 	issuer := a.issuer(t, liveSessions(), devices{instance: true}, withRuns(r))
@@ -121,19 +127,27 @@ func TestIssueDelegation_APlaceThatNamesItsRunsNamesEachOne(t *testing.T) {
 	r.names[onCluster], r.names[onDesktop] = true, true
 	elsewhere := ofCluster("", "iam:message.send")
 	elsewhere.Audience = identity.AudienceCodehub
-	desktops := desktopDelegation(ada, regBot)
-	desktops.Audience, desktops.Scope = issuerName, []string{"iam:message.send"}
+	ofDesktop := func(audience string, scope ...string) identity.Delegation {
+		d := desktopDelegation(ada, regBot)
+		d.Audience, d.Scope = audience, scope
+		return d
+	}
 	for name, d := range map[string]identity.Delegation{
-		"another action":         ofCluster("", "iam:document.read"),
-		"another action beside":  ofCluster("", "iam:message.send", "iam:document.read"),
-		"another audience":       elsewhere,
-		"a desktop has no such ": desktops,
+		"another action":                  ofCluster("", "iam:document.read"),
+		"another action beside":           ofCluster("", "iam:message.send", "iam:document.read"),
+		"another audience":                elsewhere,
+		"a desktop's other action":        ofDesktop(issuerName, "iam:document.read"),
+		"a desktop's other action beside": ofDesktop(issuerName, "iam:message.send", "iam:document.read"),
+		"a desktop's connection token":    ofDesktop(issuerName, "iam:bot.secret-use"),
+		"a desktop's token elsewhere":     ofDesktop(identity.AudienceCodehub, "iam:message.send"),
 	} {
 		_, err := issuer.IssueDelegation(t.Context(), d)
 		assert.ErrorIs(t, err, botrun.ErrNone, name)
 	}
 	_, err = issuer.IssueDelegation(t.Context(), ofCluster("", "iam:message.send"))
 	assert.NoError(t, err, "the process polls before it has a run")
+	_, err = issuer.IssueDelegation(t.Context(), ofDesktop(issuerName, "iam:message.send"))
+	assert.NoError(t, err, "the hub reads the bot's mail before it has a run")
 	_, err = issuer.IssueDelegation(t.Context(), desktopDelegation(ada, personsBot))
 	assert.NoError(t, err, "a person's own bot has no runs")
 }
@@ -161,34 +175,35 @@ func TestIssueDelegation_WorkNobodyWroteTheTurnOfGoesToGaramAlone(t *testing.T) 
 // run is over, at garam's routes, in a stream held open and at a service
 // that introspects it.
 func TestAccept_ReadsTheRunAtEveryRequest(t *testing.T) {
+	ctx := asking.With(t.Context())
 	a, r := newAcceptor(t), someRuns()
 	issuer := a.issuer(t, liveSessions(), devices{instance: true}, withRuns(r))
 	d := ofCluster("chat", "iam:document.read")
 	d.KeyThumbprint = a.proof.Thumbprint(t)
-	issued, err := issuer.IssueDelegation(t.Context(), d)
+	issued, err := issuer.IssueDelegation(ctx, d)
 	require.NoError(t, err)
 	atCodehub := d
 	atCodehub.Audience = identity.AudienceCodehub
-	shown, err := issuer.IssueDelegation(t.Context(), atCodehub)
+	shown, err := issuer.IssueDelegation(ctx, atCodehub)
 	require.NoError(t, err)
 
-	accepted, err := issuer.AcceptDelegation(t.Context(), presenting(t, issued.Token, a.proof), botRoute, issued.Token)
+	accepted, err := issuer.AcceptDelegation(ctx, presenting(t, issued.Token, a.proof), botRoute, issued.Token)
 	require.NoError(t, err)
 	assert.Equal(t, botrun.Standing{ID: "chat", Kind: botrun.KindChat}, accepted.Standing)
-	require.NoError(t, issuer.StillAccepted(t.Context(), accepted))
-	claims, active, err := issuer.Introspect(t.Context(), identity.AudienceCodehub, shown.Token, d.KeyThumbprint)
+	require.NoError(t, issuer.StillAccepted(ctx, accepted))
+	claims, active, err := issuer.Introspect(ctx, identity.AudienceCodehub, shown.Token, d.KeyThumbprint)
 	require.NoError(t, err)
 	assert.True(t, active)
 	assert.Equal(t, "chat", claims.BotRun)
 
 	delete(r.standing, "chat")
-	refused, err := issuer.AcceptDelegation(t.Context(), presenting(t, issued.Token, a.proof), botRoute, issued.Token)
+	refused, err := issuer.AcceptDelegation(ctx, presenting(t, issued.Token, a.proof), botRoute, issued.Token)
 	assert.ErrorIs(t, err, botrun.ErrOver)
 	assert.Equal(t, orgBot, refused.Bot, "the refusal is recorded under the bot")
-	_, err = issuer.AcceptBotProcess(t.Context(), presenting(t, issued.Token, a.proof), botRoute, issued.Token)
+	_, err = issuer.AcceptBotProcess(ctx, presenting(t, issued.Token, a.proof), botRoute, issued.Token)
 	assert.ErrorIs(t, err, botrun.ErrOver, "the process's routes take no run that is over")
-	assert.ErrorIs(t, issuer.StillAccepted(t.Context(), accepted), botrun.ErrOver)
-	_, active, err = issuer.Introspect(t.Context(), identity.AudienceCodehub, shown.Token, d.KeyThumbprint)
+	assert.ErrorIs(t, issuer.StillAccepted(ctx, accepted), botrun.ErrOver)
+	_, active, err = issuer.Introspect(ctx, identity.AudienceCodehub, shown.Token, d.KeyThumbprint)
 	require.NoError(t, err)
 	assert.False(t, active)
 }

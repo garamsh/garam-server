@@ -1,0 +1,5 @@
+# A list of staff that holds what is no account.
+# expects: api.staffReaders lists accounts by their
+api:
+  sealWords: true
+  staffReaders: [usr-0]

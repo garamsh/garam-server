@@ -115,8 +115,9 @@ func (e Export) GoesAt() (time.Time, bool) {
 }
 
 // The kinds of the things that could not be put in, as the API names them
-// (garam's OrgExportPassed), and those of a skill, a bot, a seat and what
-// is declared on a cluster, which it has none for.
+// (garam's OrgExportPassed), and those of a skill, a bot, a seat, what is
+// declared on a cluster and a grant to garam's staff, which it has none
+// for.
 const (
 	KindDocument    = "document"
 	KindComment     = "comment"
@@ -127,6 +128,7 @@ const (
 	KindSeat        = "seat"
 	KindDeclaration = "declaration"
 	KindEmail       = "email"
+	KindStaffGrant  = "staff-grant"
 )
 
 // Act is what everybody who runs an organization is told was done with

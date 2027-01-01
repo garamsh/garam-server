@@ -23,7 +23,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 )
@@ -49,7 +48,7 @@ func asked(t *testing.T, client *http.Client, method, base, origin, path, body, 
 
 // TestServeAPI_HoldsAPlaceToTheRunsItNames holds ADR-0475 decision 3 over
 // the server `serve api` builds: what names no run opens a route until its
-// place began one, and not after.
+// place began one, and after it those the bot's hub asks with no run alone.
 func TestServeAPI_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 	w := newBotRunWorld(t, "serveruns")
 	keys := newServeKeys(t)
@@ -59,12 +58,12 @@ func TestServeAPI_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, regs.IssueCredential(t.Context(), w.bot, credential.Hash))
 	issuer, err := identity.NewIssuer(issuerURL, keys.signing, authnpg.NewSessionStore(w.pool), nil,
-		identity.WithBotOwners(regs, orgpg.New(w.pool), botrecordpg.New(w.pool)), identity.WithRuns(w.runs))
+		identity.WithBotOwners(regs, orgsOn(w.pool), botrecordpg.New(w.pool)), identity.WithRuns(w.runs))
 	require.NoError(t, err)
 	key := dpoptest.NewKey(t)
 	token := func(run string) string {
 		issued, err := issuer.IssueDelegation(t.Context(), identity.Delegation{
-			Owner: w.owner, Bot: w.bot, Audience: issuerURL, Scope: []string{"iam:message.send"},
+			Owner: w.owner, Bot: w.bot, Audience: issuerURL, Scope: []string{"iam:message.send", "iam:bot.secret-use"},
 			ClientID: "desktop", SessionID: w.session, KeyThumbprint: key.Thumbprint(t), Lifetime: time.Minute, BotRun: run,
 		})
 		require.NoError(t, err)
@@ -80,9 +79,19 @@ func TestServeAPI_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 	}
 	status, body = reply()
 	require.Equal(t, http.StatusNotFound, status, "it holds no such mail: %s", body)
+	// An app connection is used by a bot at work.
+	connection := func(authorization string) (int, string) {
+		return asked(t, http.DefaultClient, http.MethodPost, "http://"+addr, issuerURL, mailbox+"/connections/token",
+			`{"connection":"none"}`, authorization, key)
+	}
+	status, unheld := connection(unnamed)
+	require.NotEqual(t, http.StatusUnauthorized, status, unheld)
+	require.NotContains(t, unheld, "bot.no_run")
 
 	run := w.begin(w.beginning())
 	status, body = asked(t, http.DefaultClient, http.MethodGet, "http://"+addr, issuerURL, mailbox+"/mail", "", unnamed, key)
+	assert.Equal(t, http.StatusOK, status, "its hub reads the mail with no run in hand: %s", body)
+	status, body = connection(unnamed)
 	assert.Equal(t, http.StatusForbidden, status, body)
 	assert.Contains(t, body, "bot.no_run")
 	status, body = reply()
@@ -91,6 +100,8 @@ func TestServeAPI_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 
 	status, body = asked(t, http.DefaultClient, http.MethodGet, "http://"+addr, issuerURL, mailbox+"/mail", "", token(run.ID), key)
 	assert.Equal(t, http.StatusOK, status, body)
+	_, body = connection(token(run.ID))
+	assert.Equal(t, unheld, body, "the run opens what its absence closes")
 
 	status, body = asked(t, http.DefaultClient, http.MethodDelete, "http://"+addr, "", mailbox+"/bot-runs", "", "Bearer serveruns", nil)
 	require.Equal(t, http.StatusNoContent, status, body)
@@ -128,7 +139,7 @@ func TestServeMachine_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 	require.NoError(t, err)
 	placed, key := bot.BotGRN(w.org.Identifier, id), dpoptest.NewKey(t)
 	issuer, err := identity.NewIssuer(issuerURL, keys.signing, authnpg.NewSessionStore(w.pool), nil,
-		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgpg.New(w.pool), botrecordpg.New(w.pool)),
+		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgsOn(w.pool), botrecordpg.New(w.pool)),
 		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool, keySpace(t, w.pool))), identity.WithRuns(botrunpg.New(w.pool)))
 	require.NoError(t, err)
 	issued, err := issuer.IssueDelegation(t.Context(), identity.Delegation{

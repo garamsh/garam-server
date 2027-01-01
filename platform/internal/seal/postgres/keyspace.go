@@ -120,11 +120,23 @@ func (k *ScopedKeys) WithPages(ctx context.Context, what string, fn func(t pgx.T
 	return k.space.Transact(ctx, what, func(t pgx.Tx, keys *Keys) error { return fn(t, pageKeys{keys, k.scope}) })
 }
 
+// WithAllKeys is [ScopedKeys.WithPages] for a store that also asks in
+// its transaction what opens another's words under the space keys.
+func (k *ScopedKeys) WithAllKeys(
+	ctx context.Context, what string, fn func(t pgx.Tx, pages seal.PageKeys, keys seal.Keys) error,
+) error {
+	return k.space.Transact(ctx, what, func(t pgx.Tx, keys *Keys) error { return fn(t, pageKeys{keys, k.scope}, keys) })
+}
+
 // SnapshotPages is [ScopedKeys.WithPages] in a transaction that only
 // reads, as [KeySpace.Snapshot] has it.
 func (k *ScopedKeys) SnapshotPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error {
 	return k.space.Snapshot(ctx, what, func(t pgx.Tx, keys *Keys) error { return fn(t, pageKeys{keys, k.scope}) })
 }
+
+// Pages answers the keys of scope of a transaction that has these, for
+// what one of a service writes of the base's in its own.
+func (k *Keys) Pages(scope seal.Scope) seal.PageKeys { return pageKeys{k, scope} }
 
 // pageKeys are a transaction's keys of one scope.
 type pageKeys struct {

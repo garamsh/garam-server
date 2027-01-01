@@ -39,6 +39,23 @@ type heldRuns struct {
 	forgot [][]grn.GRN
 }
 
+// The board of runs is the integration suite's to hold.
+func (h *heldRuns) Shown(context.Context, botrun.ShownQuery) ([]botrun.Shown, error) {
+	return nil, h.fault
+}
+
+func (h *heldRuns) One(context.Context, grn.GRN, grn.GRN, string, botrun.Viewer) (botrun.Shown, error) {
+	return botrun.Shown{}, botrun.ErrNotFound
+}
+
+func (h *heldRuns) ForStop(context.Context, grn.GRN, grn.GRN, string, grn.GRN) (botrun.ToStop, error) {
+	return botrun.ToStop{}, h.fault
+}
+
+func (h *heldRuns) Stop(context.Context, string) error { return h.fault }
+
+func (h *heldRuns) Restart(context.Context, string) error { return h.fault }
+
 func (r *heldRuns) Askers(context.Context, string) ([]string, error) { return r.askers, r.err }
 
 func (r *heldRuns) ForgetInstance(_ context.Context, org, instance grn.GRN) error {
@@ -81,9 +98,22 @@ func (r *heldRuns) End(_ context.Context, _ string, _ grn.GRN, session string, h
 
 // standingRuns is the runs the issuer reads, by their IDs.
 type standingRuns struct {
+	askers []string
 	botrun.Runs
 	mu       sync.Mutex
 	standing map[string]botrun.Standing
+	// names has every place be one that names its runs.
+	names bool
+}
+
+// Asked names whom the test says asked.
+func (r *standingRuns) Asked(context.Context, string, grn.GRN, grn.GRN) ([]botrun.Asker, error) {
+	var asked []botrun.Asker
+	for _, who := range r.askers {
+		// The bot of the tests is member-sub's.
+		asked = append(asked, botrun.Asker{Who: who, Subject: who, Owns: who == userGRNOf("member-sub").String()})
+	}
+	return asked, nil
 }
 
 func (r *standingRuns) Standing(_ context.Context, id string, _ grn.GRN, _ botrun.Place) (botrun.Standing, error) {
@@ -103,7 +133,7 @@ func (r *standingRuns) end(id string) {
 	delete(r.standing, id)
 }
 
-func (r *standingRuns) Names(context.Context, botrun.Place) (bool, error) { return false, nil }
+func (r *standingRuns) Names(context.Context, botrun.Place) (bool, error) { return r.names, nil }
 func (r *standingRuns) Named(context.Context, botrun.Place) error         { return nil }
 
 // runFixture is a registered bot whose owner is the member, and the

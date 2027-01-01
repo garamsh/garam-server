@@ -15,11 +15,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	decisiongrpc "github.com/garamsh/garam-server/platform/internal/policydecision/grpc"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
@@ -175,6 +176,10 @@ func (r *realPolicy) removePolicies(t *testing.T) {
 		remove := func(policies []*policyv1.PolicySummary, who *policyv1.Subject) {
 			for _, summary := range policies {
 				_, err := r.client.DeletePolicy(ctx, &policyv1.DeletePolicyRequest{Writer: who, Org: o.org, Policy: summary.GetPolicy()})
+				// One that went since it was listed is removed already.
+				if status.Code(err) == codes.NotFound {
+					continue
+				}
 				assert.NoError(t, err, "removing %s of %s", summary.GetPolicy(), o.org)
 			}
 		}
@@ -317,7 +322,7 @@ func TestDelegatedAuthorityPolicy_TheOperatorHalfIsTheServicesDecision(t *testin
 	s := newProofStackDeciding(t, p, rp.asked)
 	owner := grn.New(grn.RootOwner, user.ServiceType, "ada")
 	require.NoError(t, userpg.New(p).Create(ctx, user.New(owner, "ada")))
-	require.NoError(t, orgpg.New(p).AddMember(ctx, org.NewMembership(s.acme, owner, org.RoleOwner)))
+	require.NoError(t, orgsOn(p).AddMember(ctx, org.NewMembership(s.acme, owner, org.RoleOwner)))
 	rp.deliver(t)
 	writer := &policyv1.Subject{Type: "Iam::User", Id: owner.String()}
 	policy := "grn:" + s.acme.Identifier + "/iam/policy/no-activation"

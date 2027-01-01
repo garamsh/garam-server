@@ -17,7 +17,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
 // detailsPatch builds a patch the domain accepts, for a test that is
@@ -39,7 +38,7 @@ func detailsPatch(t *testing.T, name, description string) operator.DetailsPatch 
 func TestOperatorUpdateDetails_MovesNothingTheOperatorAuthenticatesBy(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	_, sealer := keyEncryptionKey(t)
 	url := machineListener(t, p, sealer)
 	store := operatorpg.New(p)
@@ -72,7 +71,7 @@ func TestOperatorUpdateDetails_MovesNothingTheOperatorAuthenticatesBy(t *testing
 func TestOperatorUpdateDetails_ReachesOneOrganizationsRecord(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("globex"), "globex")))
 	store := operatorpg.New(p)
@@ -117,7 +116,7 @@ func TestOperatorUpdateDetails_ReachesOneOrganizationsRecord(t *testing.T) {
 func TestOperatorDetails_TheSchemaRefusesWhatTheDomainRefuses(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	g := register(t, operatorpg.New(p), "one")
 
 	for name, update := range map[string]string{

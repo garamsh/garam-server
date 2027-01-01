@@ -30,7 +30,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -426,9 +425,9 @@ func TestConnection_OneThatIsRefusedIsGivenBack(t *testing.T) {
 	state, code := s.provider.consent(t, started)
 	flow, err := s.service.Take(ctx, s.ada, state)
 	require.NoError(t, err)
-	reach, err := orgpg.New(s.pool).DeletionReach(ctx, s.acme)
+	reach, err := orgsOn(s.pool).DeletionReach(ctx, s.acme)
 	require.NoError(t, err)
-	require.NoError(t, orgpg.New(s.pool).BeginDeletion(ctx, s.acme, org.Confirm(reach, nil)))
+	require.NoError(t, orgsOn(s.pool).BeginDeletion(ctx, s.acme, org.Confirm(reach, nil)))
 
 	_, err = s.finish(ctx, flow, state, code)
 

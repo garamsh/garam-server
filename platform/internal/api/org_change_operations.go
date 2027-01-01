@@ -4,11 +4,16 @@ package api
 // (ADR-0473 decision 9), with the kind of line they are and the tables
 // whose rows it changes. An operation naming no table writes its rows
 // otherwise: a membership through the triggers of ADR-0201, a skill, a
-// connection or a download of the company's data through its store, and bot hosting, which is a rule of the
+// connection, a download of the company's data and somebody else's
+// automation through its store, and bot hosting, which is a rule of the
 // policy service, through [Server.recordChange].
 var recordedOperations = map[string]recordedOperation{
 	"POST /v1/orgs":                                                                                      {id: "createOrg", kind: "organization"},
 	"PUT /v1/orgs/{org}/services":                                                                        {id: "setOrgService", kind: "organization", tables: []string{"org_services"}},
+	"PUT /v1/orgs/{org}/bot-work":                                                                        {id: "updateOrgBotWork", kind: "organization", tables: []string{"orgs"}},
+	"PATCH /v1/orgs/{org}/bots/{bot}/automations/{automation}":                                           {id: "updateBotAutomation", kind: "bots"},
+	"DELETE /v1/orgs/{org}/bots/{bot}/automations/{automation}":                                          {id: "deleteBotAutomation", kind: "bots"},
+	"PATCH /v1/orgs/{org}/bots/{bot}/work":                                                               {id: "updateBotWork", kind: "bots", tables: []string{"bot_work_settings"}},
 	"PATCH /v1/orgs/{org}":                                                                               {id: "updateOrg", kind: "organization", tables: []string{"orgs"}},
 	"PATCH /v1/orgs/{org}/members/{member}":                                                              {id: "updateOrgMember", kind: "members"},
 	"DELETE /v1/orgs/{org}/members/{member}":                                                             {id: "removeOrgMember", kind: "members"},
@@ -24,6 +29,9 @@ var recordedOperations = map[string]recordedOperation{
 	"DELETE /v1/orgs/{org}/exports/{export}":                                                             {id: "deleteOrgExport", kind: "organization", tables: []string{"org_exports"}},
 	"POST /v1/orgs/{org}/exports/{export}/cancellation":                                                  {id: "cancelOrgExport", kind: "organization", tables: []string{"org_exports"}},
 	"GET /v1/orgs/{org}/exports/{export}/file":                                                           {id: "downloadOrgExport", kind: "organization"},
+	"POST /v1/orgs/{org}/staff-grants":                                                                   {id: "allowStaffAccess", kind: "organization", tables: []string{"staff_grants"}},
+	"PUT /v1/orgs/{org}/staff-grants/{grant}":                                                            {id: "changeStaffAccess", kind: "organization", tables: []string{"staff_grants"}},
+	"DELETE /v1/orgs/{org}/staff-grants/{grant}":                                                         {id: "endStaffAccess", kind: "organization", tables: []string{"staff_grants"}},
 	"POST /v1/orgs/{org}/groups":                                                                         {id: "createGroup", kind: "teams", tables: []string{"groups"}},
 	"PATCH /v1/orgs/{org}/groups/{group}":                                                                {id: "updateGroup", kind: "teams", tables: []string{"groups"}},
 	"DELETE /v1/orgs/{org}/groups/{group}":                                                               {id: "deleteGroup", kind: "teams", tables: []string{"groups"}},
@@ -69,6 +77,7 @@ var recordedOperations = map[string]recordedOperation{
 	"PUT /v1/orgs/{org}/bots/{bot}/contact":                                                              {id: "setBotContact", kind: "bots", tables: []string{"bots"}},
 	"PUT /v1/orgs/{org}/bots/{bot}/look":                                                                 {id: "setDeclaredBotLook", kind: "bots", tables: []string{"bot_looks"}},
 	"POST /v1/orgs/{org}/bots/{bot}/start":                                                               {id: "startBotWorkspace", kind: "bots", tables: []string{"bot_declarations"}},
+	"POST /v1/orgs/{org}/bots/{bot}/stop":                                                                {id: "stopBotWorkspace", kind: "bots", tables: []string{"bot_declarations"}},
 	"PUT /v1/orgs/{org}/bots/{bot}/plugins":                                                              {id: "putBotPlugins", kind: "bots", tables: []string{"bot_declarations"}},
 	"POST /v1/orgs/{org}/bots/{bot}/restart":                                                             {id: "restartBotWorkspaces", kind: "bots", tables: []string{"bot_declarations"}},
 	"PUT /v1/orgs/{org}/installations/{installation}/bot-hosting":                                        {id: "grantInstallationBotHosting", kind: "apps"},

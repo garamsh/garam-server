@@ -344,7 +344,7 @@ WHERE m.seat_grn = (SELECT d.seat_grn FROM bot_seat_task_moves d WHERE d.due_at 
 RETURNING *;
 
 -- name: TasksAgain :many
-SELECT l.page, coalesce(l.giver_grn, '')::text AS giver_grn FROM bot_seat_task_left l WHERE l.seat_grn = @seat_grn AND l.again ORDER BY l.page;
+SELECT l.page FROM bot_seat_task_left l WHERE l.seat_grn = @seat_grn AND l.again ORDER BY l.page;
 
 -- name: TaskPast :one
 UPDATE bot_seat_task_moves SET after_page = CASE WHEN walked THEN after_page ELSE @page END, due_at = now() + @hold::interval, passed_at = now()
@@ -363,14 +363,16 @@ DELETE FROM bot_seat_task_left WHERE seat_grn = @seat_grn AND page = @page;
 SELECT seat_grn FROM bot_seat_task_moves WHERE id = @id FOR UPDATE;
 
 -- name: TasksToTell :many
--- Whom to tell which pages: each member who gave them, and for a
--- member's bot its owner, while they are not suspended. No bot has mail
--- from a seat's address (bot_seat_mail_undelivered).
+-- Whom to tell which pages: each member named, for a member's bot its
+-- owner, and the administrators where the organization is named, each
+-- while they are not suspended. No bot has mail from a seat's address
+-- (bot_seat_mail_undelivered).
 SELECT m.user_grn, array_agg(l.page::text ORDER BY l.page)::text[] AS pages
 FROM bot_seat_task_left l
     LEFT JOIN registered_bots b ON b.grn = l.giver_grn AND b.org_grn = @org_grn
-    JOIN org_members m ON m.org_grn = @org_grn AND m.user_grn = coalesce(b.owner_grn, l.giver_grn)
-        AND (b.grn IS NULL OR m.suspended_at IS NULL)
+    JOIN org_members m ON m.org_grn = @org_grn AND m.suspended_at IS NULL
+        AND (m.user_grn = coalesce(b.owner_grn, l.giver_grn)
+            OR l.giver_grn = @org_grn AND m.role IN ('owner', 'admin'))
 WHERE l.seat_grn = @seat_grn AND NOT l.again
 GROUP BY m.user_grn
 ORDER BY m.user_grn;

@@ -79,6 +79,7 @@ api:
   accountDeletion: true
   orgExports: true
   sealWords: true
+  staffReaders: [grn:root/iam/user/0190f3a1-0000-7000-8000-000000000001]
   remoteDevices: true
   photoUploads: true
   defaultBotEngine: codex
@@ -301,6 +302,7 @@ site:
       example.com/workload-identity: ci/garam-ci-site
   apiUrl: https://garam.example/api
   consoleUrl: https://console.garam.example
+  helpPage: true
 migrate:
   serviceAccount:
     name: garam-migrate
