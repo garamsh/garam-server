@@ -10,7 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/account"
+	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	orgservicepg "github.com/garamsh/garam-server/platform/internal/orgservice/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -202,4 +205,36 @@ func TestInbox_ARowGoesAYearAfterItCameUnlessItsTaskStillAsks(t *testing.T) {
 	left, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)
 	assert.Equal(t, []string{"asking", "young"}, left)
+}
+
+// TestErasing_WhatServicesErasedOfTheNameBeforeIsForgotten holds that an
+// erasing begins anew: a service that said done of an earlier organization
+// of the name is asked again.
+func TestErasing_WhatServicesErasedOfTheNameBeforeIsForgotten(t *testing.T) {
+	ctx := t.Context()
+	w := newErasingWorld(t)
+	execSQL(t, w.p, `INSERT INTO service_erasures (subject_grn, service, done_at) VALUES ($1, 'cowork', now())`, w.acme.String())
+	store := orgsOn(w.p)
+	reach, err := store.DeletionReach(ctx, w.acme)
+	require.NoError(t, err)
+	require.NoError(t, store.BeginDeletion(ctx, w.acme, org.Confirm(reach, nil)))
+
+	require.NoError(t, store.BeginErasing(ctx, w.acme, w.ina))
+
+	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM service_erasures WHERE subject_grn = $1`, w.acme.String()))
+}
+
+// TestErasing_AnAccountWaitsForAServiceUntilTheHalfHour holds that an
+// account whose service has not said done is left for the next pass.
+func TestErasing_AnAccountWaitsForAServiceUntilTheHalfHour(t *testing.T) {
+	w := newErasingWorld(t)
+	w.ask(t, w.ada)
+	var declared int
+	erasures := orgservicepg.NewErasures(w.p, map[string]orgservice.Erasure{orgservice.Cowork: brokenService{&declared}},
+		func(string, grn.GRN, error) {})
+
+	err := accountpg.New(w.p).WithServices(erasures).Erase(t.Context(), w.ada)
+
+	assert.ErrorIs(t, err, account.ErrServicesBusy)
+	assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM users WHERE grn = $1`, w.ada.String()))
 }

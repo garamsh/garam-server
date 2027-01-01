@@ -173,12 +173,6 @@ func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 		return err
 	}
 	del := func(q *db.Queries) (int64, error) {
-		// Cowork has erased every page by now, so no page's lock holds
-		// back a write still on its way: one that makes a page waits
-		// here, holding nothing.
-		if err := q.LockPages(ctx, g.String()); err != nil {
-			return 0, err
-		}
 		if err := q.LockPageRows(ctx, g.String()); err != nil {
 			return 0, err
 		}
