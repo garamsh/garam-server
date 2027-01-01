@@ -38,6 +38,8 @@ type chatTurns struct {
 	claimed map[string]chat.Turn
 	calls   []string
 	replies map[string]string
+	// failures is what each answered turn failed for, where the bot said.
+	failures map[string]chat.Failure
 	// forgets are the names yet to be forgotten, and next the token a
 	// page of them answers.
 	forgets []string
@@ -59,6 +61,8 @@ func (a *toldSuggestions) Announce(_ context.Context, s chat.Suggestion) error {
 	a.said = append(a.said, s)
 	return nil
 }
+
+func (c *chatTurns) Arrivals(grn.GRN) (<-chan struct{}, func()) { return nil, func() {} }
 
 func (c *chatTurns) Forgets(_ context.Context, b grn.GRN, _ listfilter.Page) ([]string, *string, error) {
 	c.record("forgets " + b.String())
@@ -124,7 +128,7 @@ func (c *chatTurns) UnclaimTurn(_ context.Context, b grn.GRN, cursor string) err
 	return nil
 }
 
-func (c *chatTurns) ReplyTurn(_ context.Context, b grn.GRN, turn, _, body string) (chat.Reply, bool, error) {
+func (c *chatTurns) ReplyTurn(_ context.Context, b grn.GRN, turn, _ string, answer chat.Answer) (chat.Reply, bool, error) {
 	c.record("reply " + b.String() + " " + turn)
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -133,7 +137,10 @@ func (c *chatTurns) ReplyTurn(_ context.Context, b grn.GRN, turn, _, body string
 	}
 	_, before := c.replies[turn]
 	if !before {
-		c.replies[turn] = body
+		c.replies[turn] = answer.Body
+		if answer.Failure != nil {
+			c.failures[turn] = *answer.Failure
+		}
 	}
 	reply := chat.Reply{ID: "reply-of-" + turn, SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)}
 	if !before {
@@ -159,7 +166,7 @@ func serveChat(t *testing.T, g grn.GRN, decisions *decider) chatServed {
 	bots := &connectionClusters{held: map[string]bot.HeldBotToken{
 		botValue: {Bot: g, Place: connectedGRN, KeyThumbprint: key.Thumbprint(t), ExpiresAt: time.Now().Add(time.Hour)},
 	}}
-	turns := &chatTurns{handed: map[string]bool{}, claimed: map[string]chat.Turn{}, replies: map[string]string{}}
+	turns := &chatTurns{handed: map[string]bool{}, claimed: map[string]chat.Turn{}, replies: map[string]string{}, failures: map[string]chat.Failure{}}
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	told := &toldSuggestions{}
 	base, client := serveTLS(t, machineapi.NewServer(&botService{}, nil, &messageService{}, unwatched(t),
@@ -356,6 +363,30 @@ func TestReplyBotChat_PassesOnAShowableSuggestionOfAnAnswerWhosePersonSeesThem(t
 	turn("turn-3", &mine, `{"body":"pong","suggestion":"two\nlines"}`)
 
 	assert.Equal(t, []chat.Suggestion{{Dialogue: mine, After: "reply-of-turn-1", Text: "and the logs?"}}, c.told.said)
+}
+
+func TestReplyBotChat_KeepsWhatTheTaskFailedForAndRefusesNoAnswerForIt(t *testing.T) {
+	g := bot.BotGRN("acme", "decl-a")
+	ada := grn.New("acme", "user", "ada")
+	c := serveChat(t, g, allowing([2]grn.GRN{ada, g}))
+	for id, body := range map[string]string{
+		"turn-1": `{"body":"I could not do this.","failure":{"reason":"balanceEmpty","alone":true}}`,
+		"turn-2": `{"body":"I looked.","failure":{"reason":"laterReason","alone":false}}`,
+		"turn-3": `{"body":"I looked.","failure":{"reason":"Credit balance is too low","alone":true}}`,
+		"turn-4": `{"body":"done"}`,
+	} {
+		c.turns.ready = []chat.Turn{{ID: id, Cursor: "cursor-" + id, Attempt: 1, Sender: ada.String()}}
+		status, _ := c.call(t, chatOf(g, ""), "", "")
+		require.Equal(t, http.StatusOK, status)
+		status, answer := c.call(t, chatOf(g, "/turns/"+id+"/reply"), "", body)
+		require.Equal(t, http.StatusCreated, status, string(answer))
+	}
+
+	assert.Equal(t, map[string]chat.Failure{
+		"turn-1": {Reason: "balanceEmpty", Alone: true},
+		"turn-2": {Reason: "laterReason"},
+	}, c.turns.failures, "a reason that is no name is kept nowhere")
+	assert.Len(t, c.turns.replies, 4)
 }
 
 // TestBotChatForgets_NamesTheTokensBotsOwnAndTakesAnAcknowledgedOneOff

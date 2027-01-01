@@ -18,7 +18,7 @@ import (
 
 // PutGroupGrant gives a team a role on its organization or a project of
 // it, or replaces the role it holds there (ADR-0363). Requires
-// iam:policy.attach on the organization, the action that activates a
+// iam:group.grant on the organization, the action that activates a
 // role link.
 func (s *Server) PutGroupGrant(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
 	u, err := s.manager(r, groupGRN(orgSlug, groupSlug))
@@ -26,7 +26,7 @@ func (s *Server) PutGroupGrant(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	c, err := s.authorizedCaller(r, orgGRN(orgSlug), orgGRN(orgSlug), u, org.ActionPolicyAttach)
+	c, err := s.authorizedCaller(r, orgGRN(orgSlug), orgGRN(orgSlug), u, org.ActionGroupGrant)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -38,6 +38,10 @@ func (s *Server) PutGroupGrant(w http.ResponseWriter, r *http.Request, orgSlug a
 	}
 	role, err := org.ParseGrantRole(string(body.Role))
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorizeRoles(r, orgGRN(orgSlug), u, string(role)); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -77,14 +81,14 @@ func (s *Server) PutGroupGrant(w http.ResponseWriter, r *http.Request, orgSlug a
 }
 
 // DeleteGroupGrant takes a team's role on a resource away. Requires
-// iam:policy.attach on the organization.
+// iam:group.grant on the organization.
 func (s *Server) DeleteGroupGrant(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug, resourceGRN apigen.GrantResourceGrn) {
 	u, err := s.manager(r, groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.authorize(r, orgGRN(orgSlug), u, org.ActionPolicyAttach); err != nil {
+	if err := s.authorize(r, orgGRN(orgSlug), u, org.ActionGroupGrant); err != nil {
 		writeError(w, err)
 		return
 	}

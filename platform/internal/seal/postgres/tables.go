@@ -118,6 +118,8 @@ func baseTables() []Table {
 		ofTask("task_questions", "id", task.ColumnQuestion),
 		ofTask("task_answers", "question_id", task.ColumnAnswer),
 		ofTask("task_comments", "id", task.ColumnComment),
+		ofTask("task_errand_questions", "id", task.ColumnErrandQuestion),
+		ofTask("task_errand_answers", "question_id", task.ColumnErrandAnswer),
 		// The addresses of bots' email and the value an organization's
 		// digests are keyed by, which were never in plaintext.
 		{

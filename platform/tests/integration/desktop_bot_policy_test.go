@@ -459,7 +459,9 @@ func TestDesktopBot_GaramAcceptsEachCallTheAppMakesInARunOfAnErrand(t *testing.T
 		require.Equal(t, 2, status/100, "%d for %s: %v", status, scope, out)
 		return out
 	}
-	runs(t, readScope, func(ctx context.Context, api *sdk) (*http.Response, error) { return api.KeepMyErrandRun(ctx, errand) })
+	runs(t, readScope, func(ctx context.Context, api *sdk) (*http.Response, error) {
+		return api.KeepMyErrandRun(ctx, errand, platformsdk.ErrandKeep{})
+	})
 	lines := runs(t, readScope, func(ctx context.Context, api *sdk) (*http.Response, error) {
 		return api.ListCoworkPageBlocks(ctx, "acme", page)
 	})

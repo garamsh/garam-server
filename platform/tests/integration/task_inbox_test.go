@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	rules "github.com/garamsh/garam/lib/task"
 )
@@ -191,7 +190,7 @@ func TestTaskInbox_AnErasedAccountLeavesNoRow(t *testing.T) {
 	w := newRowWorld(t, "taskinboxerased")
 	w.given(t, w.bob.ID)
 	w.given(t, w.cara.ID)
-	accounts := accountpg.New(w.pool, keySpace(t, w.pool))
+	accounts := accountsOn(t, w.pool)
 	_, _, err := accounts.Request(ctx, w.sender)
 	require.NoError(t, err)
 	execSQL(t, w.pool, `UPDATE users SET deletion_requested_at = deletion_requested_at - interval '7 days',

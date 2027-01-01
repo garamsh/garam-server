@@ -48,6 +48,18 @@ WHERE org_grn = sqlc.arg('org_grn') AND grn > sqlc.arg('after_grn')
 ORDER BY grn
 LIMIT sqlc.narg('row_limit');
 
+-- name: ListOwnBots :many
+-- The bots an operator runs for the organization and those declared on
+-- its clusters, which report no such states. With only, that one alone.
+SELECT b.grn, b.provisioning_state, b.runtime_state FROM bots b
+WHERE b.org_grn = @org_grn AND bot_is(b.grn, 'recorded') AND b.grn > @after_grn
+  AND b.grn = coalesce(sqlc.narg('only')::text, b.grn)
+UNION ALL
+SELECT p.grn, '', '' FROM placed_bots p
+WHERE p.org_grn = @org_grn AND p.grn > @after_grn AND p.grn = coalesce(sqlc.narg('only')::text, p.grn)
+ORDER BY 1
+LIMIT sqlc.narg('row_limit');
+
 -- AssignBot writes onto the assignment the bot already has, so a
 -- reassignment moves the assignee and raises the epoch that fenced the
 -- one it replaces.

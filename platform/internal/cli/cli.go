@@ -369,6 +369,12 @@ const (
 	envMailReplyTo               envName = "GARAM_MAIL_REPLY_TO"
 	envMailConsoleURL            envName = "GARAM_MAIL_CONSOLE_URL"
 	envMailEventTopics           envName = "GARAM_MAIL_EVENT_TOPICS"
+	// The mail service that is told of organizations' domains
+	// (ADR-0476 decision 3).
+	envEmailDomainsRegion        envName = "GARAM_EMAIL_DOMAINS_REGION"
+	envEmailDomainsAccessKeyFile envName = "GARAM_EMAIL_DOMAINS_ACCESS_KEY_FILE"
+	envEmailDomainsSecretKeyFile envName = "GARAM_EMAIL_DOMAINS_SECRET_KEY_FILE"
+	envEmailDomainsMaxPending    envName = "GARAM_EMAIL_DOMAINS_MAX_PENDING"
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
 	envOrgExports                envName = "GARAM_ORG_EXPORTS"

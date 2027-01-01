@@ -14,6 +14,7 @@ import (
 	garamapi "github.com/garamsh/garam/api"
 
 	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/mail/sns"
 )
 
 // sentElsewhere are the writes another site's sender posts, which the
@@ -22,6 +23,7 @@ var sentElsewhere = []string{
 	"POST /v1/auth/login/{provider}",
 	"POST /v1/auth/callback/{provider}",
 	"POST /mail/sns",
+	"POST /slack/events",
 	"POST /v1/webhooks/{webhook}",
 	"POST /oauth/token",
 }
@@ -29,14 +31,14 @@ var sentElsewhere = []string{
 var pathParameter = regexp.MustCompile(`\{[^}]+\}`)
 
 // unsafeRoutes is every operation of the specification that is not a
-// safe method, and the mail service's events, which it does not list.
+// safe method, and what another service sends, which it does not list.
 func unsafeRoutes(t *testing.T) []string {
 	t.Helper()
 	var spec struct {
 		Paths map[string]map[string]yaml.Node `yaml:"paths"`
 	}
 	require.NoError(t, yaml.Unmarshal(garamapi.OpenAPI, &spec))
-	routes := []string{"POST /mail/sns"}
+	routes := []string{"POST /mail/sns", "POST /slack/events"}
 	for path, operations := range spec.Paths {
 		for method := range operations {
 			switch method {
@@ -56,8 +58,10 @@ func TestAPIHandler_TakesACookiesWriteFromItsOwnOriginAlone(t *testing.T) {
 	// Internal: the wrapping is the composition root's.
 	var out lines
 	srv := api.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, api.Config{})
-	handler := recordingObservability(&out).apiHandler(srv,
-		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	handler := recordingObservability(&out).apiHandler(srv, map[string]http.Handler{
+		sns.Route:            http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }),
+		api.SlackEventsRoute: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }),
+	})
 
 	for _, route := range unsafeRoutes(t) {
 		method, path, _ := strings.Cut(route, " ")

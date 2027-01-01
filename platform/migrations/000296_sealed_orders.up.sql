@@ -1,5 +1,5 @@
 -- The words of an order are kept sealed, as what bots are told is since
--- migration 000294 (ADR-0479 decision 14, ADR-0480): its messages, what
+-- migration 000279 (ADR-0479 decision 14, ADR-0480): its messages, what
 -- it asks for, its result, and the text of the item that carries it on
 -- the maker's board. A row holds the plaintext or the sealed value, and
 -- its key version says which: 0 is plaintext.
@@ -79,7 +79,7 @@ BEGIN
 END;
 $$;
 
--- As in migration 000294, with the orders and the items.
+-- As in migration 000279, with the orders and the items.
 CREATE OR REPLACE FUNCTION space_key_kept_for_words() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE

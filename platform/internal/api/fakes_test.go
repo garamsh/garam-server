@@ -416,15 +416,17 @@ type fakeOrgStore struct {
 	org.Store
 	mu sync.Mutex
 	// installed is what a deletion reaches in other organizations.
-	installed      []org.InstalledApp
-	orgs           map[string]*org.Organization
-	groups         map[string]*org.Group
-	groupMembers   map[string][]grn.GRN
-	projects       map[string]*org.Project
-	projectMembers map[string][]grn.GRN
-	members        map[string]*org.Membership
-	invitations    map[string]*org.Invitation
-	grants         []*org.GroupGrant
+	installed []org.InstalledApp
+	// installations and instances are what CountOrgContents answers of them.
+	installations, instances int
+	orgs                     map[string]*org.Organization
+	groups                   map[string]*org.Group
+	groupMembers             map[string][]grn.GRN
+	projects                 map[string]*org.Project
+	projectMembers           map[string][]grn.GRN
+	members                  map[string]*org.Membership
+	invitations              map[string]*org.Invitation
+	grants                   []*org.GroupGrant
 	// faces is what GroupFaces answers, and groupPatches what
 	// UpdateGroup was given.
 	faces        map[grn.GRN]org.GroupFace
@@ -1261,6 +1263,18 @@ func (s *fakeBotStore) Create(_ context.Context, a *bot.Bot) error {
 	defer s.mu.Unlock()
 	s.bots[a.GRN.String()] = a
 	return nil
+}
+
+// ListOwn answers the bots a test created, as an operator's.
+func (s *fakeBotStore) ListOwn(ctx context.Context, orgGRN grn.GRN, only string, f listfilter.Filter) ([]bot.Own, error) {
+	all, err := s.ListByOrg(ctx, orgGRN, f)
+	var out []bot.Own
+	for _, b := range all {
+		if only == "" || only == b.GRN.String() {
+			out = append(out, bot.Own{GRN: b.GRN, ProvisioningState: b.ProvisioningState, RuntimeState: b.RuntimeState})
+		}
+	}
+	return out, err
 }
 
 func (s *fakeBotStore) Get(_ context.Context, g grn.GRN) (*bot.Bot, error) {
@@ -2264,6 +2278,7 @@ func (s *fakeOrgStore) CountOrgContents(_ context.Context, orgGRN grn.GRN) (org.
 			c.Invitations++
 		}
 	}
+	c.Installations, c.Instances = s.installations, s.instances
 	return c, nil
 }
 
@@ -2487,6 +2502,8 @@ func newFakeReports(records *fakeAppStore) *fakeReports {
 type fakePolicies struct {
 	policyrelay.Service
 	mu sync.Mutex
+	// naming is what Naming answers, whoever is asked about.
+	naming []policyrelay.Named
 	// created holds each policy's write and body; active the
 	// identifiers activated.
 	created map[string]policyrelay.Body
@@ -2593,6 +2610,12 @@ func (p *fakePolicies) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Po
 
 // isActive reports whether the policy id names stands and was
 // activated.
+func (p *fakePolicies) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.naming, nil
+}
+
 func (p *fakePolicies) isActive(id string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()

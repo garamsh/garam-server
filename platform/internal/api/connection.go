@@ -1,9 +1,9 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
-	"slices"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -33,7 +33,7 @@ func (s *Server) connectionManager(r *http.Request, orgSlug apigen.Org) (grn.GRN
 	if err != nil {
 		return grn.GRN{}, err
 	}
-	return u.GRN, s.authorize(r, orgGRN(orgSlug), u, org.ActionOrgUpdate)
+	return u.GRN, s.authorize(r, orgGRN(orgSlug), u, org.ActionConnectionManage)
 }
 
 // ListConnectionProviders answers the apps the deployment offers: none
@@ -51,7 +51,8 @@ func (s *Server) ListConnectionProviders(w http.ResponseWriter, r *http.Request,
 	if s.connections != nil {
 		for _, p := range s.connections.Providers() {
 			out.Providers = append(out.Providers, apigen.ConnectionProvider{Id: p.ID, DisplayName: p.DisplayName,
-				Scopes: nonNil(p.Scopes), Hosts: nonNil(p.Hosts)})
+				Scopes: nonNil(p.Scopes), Hosts: nonNil(p.Hosts), SlackApp: isTrue(p.SlackApp != nil),
+				PersonOnly: isTrue(p.PersonOnly), EveryScope: isTrue(p.EveryScope)})
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -93,7 +94,7 @@ func (s *Server) ListConnections(w http.ResponseWriter, r *http.Request, orgSlug
 	}
 	out := apigen.ConnectionList{Connections: make([]apigen.Connection, 0, len(records))}
 	for _, rec := range records {
-		c := connectionToAPI(rec)
+		c := s.connectionToAPI(rec)
 		if detail {
 			c.Account = optional(rec.Account)
 			c.GivenBots = givenToAPI(rec, given[rec.Name])
@@ -112,7 +113,7 @@ func (s *Server) StartConnection(w http.ResponseWriter, r *http.Request, orgSlug
 	}
 	u, err := s.currentUser(r)
 	if err == nil {
-		err = s.authorize(r, orgGRN(orgSlug), u, org.ActionOrgUpdate)
+		err = s.authorize(r, orgGRN(orgSlug), u, org.ActionConnectionManage)
 	}
 	if err != nil {
 		writeError(w, err)
@@ -155,14 +156,14 @@ func (s *Server) CompleteConnection(w http.ResponseWriter, r *http.Request, para
 		writeError(w, err)
 		return
 	}
-	result := "connected"
+	result, reason := "connected", ""
 	switch {
 	case params.Error != nil:
 		result = "denied"
 	case params.Code == nil || *params.Code == "":
 		result = "failed"
 	default:
-		if err := s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionOrgUpdate); err != nil {
+		if err := s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionConnectionManage); err != nil {
 			result = "failed"
 		} else if err := s.finishConnection(r, flow, params.State, *params.Code); err != nil {
 			// A provider's refusal or absence, or a refusal of the
@@ -172,11 +173,26 @@ func (s *Server) CompleteConnection(w http.ResponseWriter, r *http.Request, para
 				writeError(w, err)
 				return
 			}
-			result = "failed"
+			result, reason = "failed", slackReason(err)
 		}
 	}
 	q := url.Values{"connection": {flow.Name}, "result": {result}}
+	if reason != "" {
+		q.Set("reason", reason)
+	}
 	http.Redirect(w, r, "/console/orgs/"+url.PathEscape(flow.Org.Identifier)+"/connections?"+q.Encode(), http.StatusFound)
+}
+
+// slackReason is why garam did not take what Slack installed, as the
+// console is told, and empty of any other refusal.
+func slackReason(err error) string {
+	for _, why := range []error{connection.ErrWorkspaceTaken, connection.ErrEnterprise, connection.ErrOtherWorkspace} {
+		if errors.Is(err, why) {
+			reason, _ := errorx.ReasonOf(why)
+			return reason.Code
+		}
+	}
+	return ""
 }
 
 // finishConnection exchanges the code and keeps what it gave. A provider
@@ -199,7 +215,7 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 	err = s.heldTo(r, flow.Org, func(r *http.Request) error {
 		u, err := s.manager(r)
 		if err == nil {
-			err = s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionOrgUpdate)
+			err = s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionConnectionManage)
 		}
 		if err == nil {
 			kept, err = s.connections.Keep(r.Context(), exchanged, told...)
@@ -208,6 +224,9 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 	})
 	if err != nil {
 		s.connections.Discard(r.Context(), exchanged, err)
+		return err
+	}
+	if err := s.connections.Stands(r.Context(), exchanged, kept); err != nil {
 		return err
 	}
 	s.connections.ReadAsConnected(r.Context(), kept)
@@ -289,10 +308,10 @@ func (s *Server) PutConnectionAllowList(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, connectionToAPI(rec))
+	writeJSON(w, http.StatusOK, s.connectionToAPI(rec))
 }
 
-func connectionToAPI(rec connection.Record) apigen.Connection {
+func (s *Server) connectionToAPI(rec connection.Record) apigen.Connection {
 	bots := make([]string, 0, len(rec.AllowList.Bots))
 	for _, b := range rec.AllowList.Bots {
 		bots = append(bots, b.String())
@@ -301,22 +320,31 @@ func connectionToAPI(rec connection.Record) apigen.Connection {
 	if rec.Called {
 		tools = &rec.Called
 	}
-	return apigen.Connection{Tools: tools, Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
+	return apigen.Connection{PersonOnly: isTrue(s.connections.Provider(rec.Provider).PersonOnly), Tools: tools, Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
 		ConnectedBy: rec.ConnectedBy, ConnectedAt: rec.ConnectedAt.UTC().Truncate(time.Microsecond),
 		Status:    apigen.ConnectionStatus(rec.Status),
-		AllowList: apigen.ConnectionAllowList{AllBots: rec.AllowList.All, Bots: bots}}
+		AllowList: apigen.ConnectionAllowList{AllBots: rec.AllowList.All, Bots: bots},
+		SlackApp:  isTrue(s.connections.OfSlackApp(rec.Provider))}
+}
+
+// isTrue is a mark of the contract that is absent where it is not so.
+func isTrue(is bool) *bool {
+	if !is {
+		return nil
+	}
+	return &is
 }
 
 // connectionDetail reports whether u is told which account a connection
-// acts as and which bots were given it: who holds iam:org.update or
-// iam:bot.configure on the organization.
+// acts as and which bots were given it: who holds iam:connection.manage
+// or iam:bot.configure on the organization.
 func (s *Server) connectionDetail(r *http.Request, orgSlug apigen.Org, u *user.User) (bool, error) {
 	c, err := s.callerIn(r, orgGRN(orgSlug), u)
 	if err != nil {
 		return false, err
 	}
-	for _, action := range []string{org.ActionOrgUpdate, org.ActionBotConfigure} {
-		if !u.OnBehalfOf.IsZero() && !slices.Contains(u.Scope, action) {
+	for _, action := range []string{org.ActionConnectionManage, org.ActionBotConfigure} {
+		if !u.OnBehalfOf.IsZero() && !org.Holds(u.Scope, action) {
 			continue
 		}
 		allowed, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, orgGRN(orgSlug), action)

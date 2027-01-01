@@ -502,12 +502,27 @@ func (q *Queries) MessageTo(ctx context.Context, arg MessageToParams) (Message, 
 	return i, err
 }
 
+const notifyMessages = `-- name: NotifyMessages :exec
+SELECT pg_notify('garam_messages', $1::text)
+`
+
+// NotifyMessages tells every process that a message to the recipient may
+// be ready, once its transaction commits. It names the recipient alone.
+func (q *Queries) NotifyMessages(ctx context.Context, recipientGrn string) error {
+	_, err := q.db.Exec(ctx, notifyMessages, recipientGrn)
+	return err
+}
+
 const releaseClaims = `-- name: ReleaseClaims :exec
-UPDATE messages SET claim_expires_at = now()
-WHERE recipient_grn = $1
-  AND claim_holder = $2
-  AND completed_at IS NULL
-  AND claim_expires_at > now()
+WITH released AS (
+    UPDATE messages SET claim_expires_at = now()
+    WHERE recipient_grn = $1
+      AND claim_holder = $2
+      AND completed_at IS NULL
+      AND claim_expires_at > now()
+    RETURNING recipient_grn
+)
+SELECT pg_notify('garam_messages', r.recipient_grn) FROM released r
 `
 
 type ReleaseClaimsParams struct {
@@ -521,6 +536,8 @@ type ReleaseClaimsParams struct {
 // The claim's identifier stays until the next claim replaces it, so a
 // completion under it is still judged by whether the message was
 // handed on.
+// The recipient is announced where there was one, as NotifyMessages
+// does.
 func (q *Queries) ReleaseClaims(ctx context.Context, arg ReleaseClaimsParams) error {
 	_, err := q.db.Exec(ctx, releaseClaims, arg.RecipientGrn, arg.Holder)
 	return err

@@ -33,6 +33,7 @@ impl<P, E> Service<P, E> {
                         ..summary_of(&kept.summary)
                     }),
                     policy_created_at: Some(at(kept.created_at)),
+                    divided_actions: kept.divided,
                     version: Some(proto::PolicyVersion {
                         version: kept.version.version,
                         body: Some(body_to_proto(&kept.version.body.content())),

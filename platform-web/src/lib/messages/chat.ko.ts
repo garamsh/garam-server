@@ -79,6 +79,14 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chat.noAnswer": "아직 답이 없습니다.",
   "chat.noneCame": "답을 받지 못했습니다.",
   "chat.noModel": "모델이 정해지지 않았습니다.",
+  "chat.failed.balanceEmpty":
+    "이 봇이 쓰는 API 크레딧이 부족해 답하지 못했습니다.",
+  "chat.failed.credentialRefused":
+    "이 봇이 쓰는 키가 거절되어 답하지 못했습니다.",
+  "chat.failed.usageLimit":
+    "이 봇의 AI가 사용 한도에 닿아 답하지 못했습니다. 나중에 다시 보내 주세요.",
+  "chat.failed.tell": "조직의 관리자에게 알려 주세요.",
+  "chat.failed.connectors": "커넥터 열기",
   "chat.botState": "봇의 상태: {state}",
   "chat.unconfirmed": "보냈는지 확인하지 못했습니다",
   "chat.sendAgain": "다시 보내기",

@@ -226,3 +226,7 @@ func TestTaskRoutes_WritesAndDeletesAreWhatThePolicyAllows(t *testing.T) {
 	assert.True(t, got.Deletes)
 	assert.NotEmpty(t, got.Moves)
 }
+
+func (*heardTasks) ErrandBots(context.Context, grn.GRN, []string) (map[string]task.ErrandBot, error) {
+	return nil, nil
+}

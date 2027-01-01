@@ -71,7 +71,11 @@ var companyRows = map[string]map[string]string{
 	"project_members":         {"project_grn": "grn:NAME/iam/project/WORD"},
 	"projects":                {"grn": "grn:NAME/iam/project/WORD"},
 	"registered_bots":         {"soul_sealed": "", "key_version": "0", "grn": "grn:NAME/iam/bot/WORD-registered", "state": "ended", "isolation": "isolated"},
+	"slack_workspaces":        {"name": "WORD"},
 }
+
+// onceInCompany are the tables that hold one row of an organization at most.
+var onceInCompany = []string{"org_services", "slack_workspaces"}
 
 func companyKinds() []string { return slices.Sorted(maps.Keys(companyRows)) }
 
@@ -382,8 +386,14 @@ func says(file, v string) bool {
 		return true
 	}
 	at, err := time.Parse(time.RFC3339Nano, v)
-	return err == nil && strings.Contains(file, at.UTC().Format(time.RFC3339Nano))
+	// A time is written with the offset of the zone its writer is in.
+	return err == nil && slices.ContainsFunc(writtenTimes.FindAllString(file, -1), func(w string) bool {
+		written, err := time.Parse(time.RFC3339Nano, w)
+		return err == nil && written.Equal(at)
+	})
 }
+
+var writtenTimes = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)`)
 
 // seededWords are the texts erasingWorld.seed draws for a row.
 var seededWords = regexp.MustCompile(`\bx-[0-9a-f]{8}\b`)
@@ -431,7 +441,16 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 	}
 	// Read before the first row is written: it empties the tables.
 	columns := columnsOf(t)
-	p := pool(t)
+	pool(t)
+	// The file of a server outside UTC, opened as the server opens it.
+	local := time.Local
+	time.Local = time.FixedZone("KST", 9*60*60)
+	t.Cleanup(func() { time.Local = local })
+	shipped, err := cli.PoolConfig(os.Getenv("GARAM_TEST_DATABASE_URL"))
+	require.NoError(t, err)
+	p, err := pgxpool.NewWithConfig(t.Context(), shipped)
+	require.NoError(t, err)
+	t.Cleanup(p.Close)
 	counted := map[string]bool{}
 	for _, at := range names(t, `SELECT table_name || '.' || column_name FROM information_schema.columns
 		WHERE table_schema = 'public' AND data_type IN ('boolean', 'integer', 'bigint')`) {
@@ -454,6 +473,12 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 		fmt.Fprintf(&whole, "%s\n%s\n", name, body)
 	}
 	file := whole.String()
+	times := regexp.MustCompile(`"\d{4}-\d\d-\d\dT[0-9:.]+(Z|[+-]\d\d:\d\d)"`).FindAllString(file, -1)
+	require.NotEmpty(t, times)
+	for _, written := range times {
+		// The database writes UTC as +00:00, and Go as Z.
+		assert.True(t, strings.HasSuffix(written, `Z"`) || strings.HasSuffix(written, `+00:00"`), "a time is written in the server's zone: %s", written)
+	}
 
 	for table, d := range in {
 		if companyAwaited[table] != "" {
@@ -589,11 +614,10 @@ func TestOrgExport_GoesOnPastEachPageOfRows(t *testing.T) {
 	execSQL(t, w.pool, `DELETE FROM tasks`)
 	w.word = "row"
 	for n, kind := range companyKinds() {
-		// An organization has one row for each service there is, and
-		// there is one.
-		if kind != "org_services" {
-			writeCompanyRows(t, w, kind, n, copies)
+		if slices.Contains(onceInCompany, kind) {
+			continue
 		}
+		writeCompanyRows(t, w, kind, n, copies)
 	}
 	execSQL(t, w.pool, `INSERT INTO cowork_nodes (id, org_grn, position, kind, author_grn, editor_grn, size, title, body)
 		SELECT gen_random_uuid(), $1, g, 'page', $2, $2, 1, 'row-cowork-nodes-title-' || g, 'row-cowork-nodes-body-' || g FROM generate_series(1, $3::int) AS g`,

@@ -21,6 +21,10 @@ describe("the actions a rule's text names", () => {
     expect(unaskedIn(text, ["iam:org.update"])).toEqual(["iam:org.edit"]);
   });
 
+  it("leaves a divided name, which says its parts", () => {
+    expect(unaskedIn(text, ["iam:org.edit"])).toEqual([]);
+  });
+
   it("says nothing where the server's list was not read", () => {
     expect(unaskedIn(text, [])).toEqual([]);
   });

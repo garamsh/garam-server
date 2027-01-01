@@ -8,6 +8,7 @@ use cedar_policy::{
 use manifest::Manifests;
 
 use crate::decision::{Decision, Outcome, Reason};
+use crate::divided;
 use crate::entity_source::{EntitySlice, EntitySource};
 use crate::error::{Cause, Error};
 use crate::policy_source::{OrgGrn, PolicySource};
@@ -52,14 +53,22 @@ pub struct Evaluation<'a> {
 }
 
 /// The system tier joined with one organization's policies. Only
-/// [`Engine::compose`] makes one, so no decision omits the system tier.
+/// [`Engine::compose`] and [`Engine::compose_for`] make one, so no
+/// decision omits the system tier.
 #[derive(Debug, Clone)]
-pub struct Policies(PolicySet);
+pub struct Policies {
+    /// With the versions stored since the actions were divided.
+    set: PolicySet,
+    /// With those stored before, where there are any.
+    earlier: Option<PolicySet>,
+    /// Both, for a question asked by one action.
+    all: PolicySet,
+}
 
 impl Policies {
     /// The composed set, as Cedar's analysis reads it.
     pub fn policy_set(&self) -> &PolicySet {
-        &self.0
+        &self.all
     }
 }
 
@@ -70,6 +79,9 @@ impl Policies {
 #[derive(Debug)]
 pub struct Gathered {
     request: Request,
+    /// The same question by the action its operation asked before the
+    /// actions were divided, where it asked another.
+    before: Option<Request>,
     principal: EntityUid,
     slice: EntitySlice,
     sender: Option<OrgGrn>,
@@ -166,6 +178,17 @@ impl Engine {
     /// Joins an organization's role links and its own policies, the
     /// guardrails and permits it wrote, to the system tier.
     pub fn compose(&self, links: &[RoleLink], own: &[Policy]) -> Result<Policies, Error> {
+        self.compose_since(links, own, &[])
+    }
+
+    /// [`Engine::compose`] where `earlier` are the organization's
+    /// versions stored before the actions were divided.
+    fn compose_since(
+        &self,
+        links: &[RoleLink],
+        own: &[Policy],
+        earlier: &[Policy],
+    ) -> Result<Policies, Error> {
         let mut policies = self.system_tier.clone();
         for link in links {
             let template = link.check_scope()?;
@@ -176,15 +199,34 @@ impl Engine {
                     source: error.into(),
                 })?;
         }
-        for policy in own {
-            policies
-                .add(policy.clone())
-                .map_err(|error| Error::Composition {
+        let add = |set: &mut PolicySet, own: &[Policy]| {
+            own.iter().try_for_each(|policy| {
+                set.add(policy.clone()).map_err(|error| Error::Composition {
                     policy: policy.id().to_string(),
                     source: error.into(),
-                })?;
-        }
-        Ok(Policies(policies))
+                })
+            })
+        };
+        let before = if earlier.is_empty() {
+            None
+        } else {
+            let mut set = policies.clone();
+            add(&mut set, earlier)?;
+            Some(set)
+        };
+        add(&mut policies, own)?;
+        let mut all = policies.clone();
+        let only_earlier: Vec<Policy> = earlier
+            .iter()
+            .filter(|policy| !own.iter().any(|since| since.id() == policy.id()))
+            .cloned()
+            .collect();
+        add(&mut all, &only_earlier)?;
+        Ok(Policies {
+            set: policies,
+            earlier: before,
+            all,
+        })
     }
 
     /// Whether no organization `permit` reaches this principal.
@@ -203,15 +245,29 @@ impl Engine {
         links: &[RoleLink],
         own: &[Policy],
     ) -> Result<Policies, Error> {
+        self.compose_for_since(principal, links, own, &[])
+    }
+
+    /// [`Engine::compose_for`] with the versions stored before the
+    /// actions were divided apart.
+    pub(crate) fn compose_for_since(
+        &self,
+        principal: &EntityUid,
+        links: &[RoleLink],
+        own: &[Policy],
+        earlier: &[Policy],
+    ) -> Result<Policies, Error> {
         if !Self::holds_no_permit(principal) {
-            return self.compose(links, own);
+            return self.compose_since(links, own, earlier);
         }
-        let forbids: Vec<Policy> = own
-            .iter()
-            .filter(|policy| policy.effect() == Effect::Forbid)
-            .cloned()
-            .collect();
-        self.compose(links, &forbids)
+        let forbids = |policies: &[Policy]| -> Vec<Policy> {
+            policies
+                .iter()
+                .filter(|policy| policy.effect() == Effect::Forbid)
+                .cloned()
+                .collect()
+        };
+        self.compose_since(links, &forbids(own), &forbids(earlier))
     }
 
     /// Refuses what the schema does not admit, with the checks a
@@ -219,7 +275,7 @@ impl Engine {
     pub fn validate(&self, links: &[RoleLink], own: &[Policy]) -> Result<(), Error> {
         let policies = self.compose(links, own)?;
         let validation =
-            Validator::new(self.schema.clone()).validate(&policies.0, ValidationMode::Strict);
+            Validator::new(self.schema.clone()).validate(&policies.all, ValidationMode::Strict);
         if validation.validation_passed() {
             return Ok(());
         }
@@ -235,7 +291,7 @@ impl Engine {
     pub fn faults(&self, own: &Policy) -> Result<Vec<ValidationError>, Error> {
         let policies = self.compose(&[], std::slice::from_ref(own))?;
         let validation =
-            Validator::new(self.schema.clone()).validate(&policies.0, ValidationMode::Strict);
+            Validator::new(self.schema.clone()).validate(&policies.all, ValidationMode::Strict);
         Ok(validation.validation_errors().cloned().collect())
     }
 
@@ -267,12 +323,61 @@ impl Engine {
             .await
             .map_err(Error::EntityRead)?;
         let sender = self.sender_org(&request, &slice);
-        Ok(Gathered {
+        let resource_type = resource.type_name().to_string();
+        let gathered = Gathered {
             principal: principal.clone(),
             request,
+            before: None,
             slice,
             sender,
-        })
+        };
+        match divided::before(evaluation.action, &resource_type) {
+            Some(action) => self.ask_before(gathered, action),
+            None => Ok(gathered),
+        }
+    }
+
+    /// Names what the operation asking `gathered` asked before the
+    /// actions were divided, so that a version stored before answers
+    /// it as it did.
+    pub fn asked_before(
+        &self,
+        gathered: Gathered,
+        part: &str,
+        action: &str,
+    ) -> Result<Gathered, Error> {
+        if !divided::asked_beside(part, action) {
+            return Err(Error::Evaluation(
+                format!("no operation asking {part} asked {action} before").into(),
+            ));
+        }
+        self.ask_before(gathered, action)
+    }
+
+    fn ask_before(&self, mut gathered: Gathered, action: &str) -> Result<Gathered, Error> {
+        let refused = |error: Box<dyn std::error::Error + Send + Sync>| Error::Evaluation(error);
+        let action = self
+            .manifests
+            .action(action)
+            .map_err(|error| refused(error.into()))?;
+        let request = &gathered.request;
+        let (Some(principal), Some(resource), Some(context)) =
+            (request.principal(), request.resource(), request.context())
+        else {
+            return Err(Error::Evaluation("a concrete entity is required".into()));
+        };
+        // Unvalidated: the earlier action may not have applied to the
+        // kind of thing the operation names now.
+        let before = Request::new(
+            principal.clone(),
+            action,
+            resource.clone(),
+            context.clone(),
+            None,
+        )
+        .map_err(|error| refused(error.into()))?;
+        gathered.before = Some(before);
+        Ok(gathered)
     }
 
     /// Reads the policies of a gathered question and decides it. Policies
@@ -284,6 +389,7 @@ impl Engine {
     ) -> Result<Decision, Error> {
         let Gathered {
             request,
+            before,
             principal,
             slice,
             sender,
@@ -291,7 +397,15 @@ impl Engine {
         let composed = policies
             .composed(self, principal, slice.org.as_ref(), sender.as_ref())
             .await?;
-        Ok(self.decide(request, &composed, &slice.entities))
+        let ask = |request: &Request, set: &PolicySet| {
+            Decision::from_response(&Authorizer::new().is_authorized(request, set, &slice.entities))
+        };
+        Ok(match (before, &composed.earlier) {
+            (Some(before), Some(earlier)) => {
+                Decision::either(ask(before, earlier), ask(request, &composed.set))
+            }
+            _ => self.decide(request, &composed, &slice.entities),
+        })
     }
 
     /// Decides an organization's side of a question its bot asks: it is
@@ -347,7 +461,7 @@ impl Engine {
 
     /// Decides one request, failing closed on any evaluation error.
     pub fn decide(&self, request: &Request, policies: &Policies, entities: &Entities) -> Decision {
-        let response = Authorizer::new().is_authorized(request, &policies.0, entities);
+        let response = Authorizer::new().is_authorized(request, &policies.all, entities);
         Decision::from_response(&response)
     }
 }

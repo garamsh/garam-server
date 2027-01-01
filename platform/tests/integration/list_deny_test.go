@@ -58,6 +58,12 @@ type listedPolicies struct {
 	held []policyrelay.Policy
 }
 
+// Naming implements policyrelay.Service: no stored rule names anything
+// here.
+func (l *listedPolicies) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
+	return nil, nil
+}
+
 func (l *listedPolicies) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Policy, error) {
 	return slices.Clone(l.held), nil
 }

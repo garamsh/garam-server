@@ -152,6 +152,23 @@ api:
     replyTo: support@garam.sh
     consoleUrl: ""
     eventTopics: []
+  # The email domains organizations connect (ADR-0476). The mail service
+  # is Amazon SES: `region` is the one whose identities are made and
+  # whose receiving address an organization's MX record names. The
+  # Secret holds an access key allowed ses:CreateEmailIdentity,
+  # ses:TagResource, ses:GetEmailIdentity and ses:DeleteEmailIdentity
+  # and nothing else. Give this feature an account or a region of its
+  # own, and deny in the key's policy every identity the deployment
+  # itself sends from. Empty region and secret connect no domain.
+  # maxPending is how many domains of all organizations wait for their
+  # records at once; empty is 100.
+  emailDomains:
+    region: ""
+    credentials:
+      secretName: ""
+      accessKeyKey: access-key
+      secretKeyKey: secret-key
+    maxPending: ""
   # Signing up, and replacing a forgotten password, with a code mailed to
   # an address (garam ADR-0421). true needs `mail` and `trustedProxies`,
   # and refuses a new account with a username. Tell the mail service what
@@ -165,10 +182,8 @@ api:
   accountDeletion: false
   # Preparing and downloading a company's data by its owners (ADR-0479),
   # in the api and the console. Turn it on once what the page says is
-  # true: email is in the file, each stored version of a rule says how it
-  # is read (policy_versions.divided, garam-server#683), and every owner
-  # and administrator is told of a download
-  # (docs/architecture/deployment-needs.md).
+  # true: email is in the file, and every owner and administrator is told
+  # of a download (docs/architecture/deployment-needs.md).
   orgExports: false
   # The routes of a person's remote devices: false, true, or a list of
   # the GRNs of the accounts alone they are served to. Off, and to any
@@ -261,9 +276,10 @@ api:
   # Secret holding the providers file under providers, the hex-encoded
   # 32-byte key their tokens are sealed under under key (never the
   # machine listener's key-encryption key nor the registry credentials'),
-  # and each provider's client secret file under the names
-  # clientSecrets lists, which the providers file names under
-  # /run/garam/connections, in the api's pod and the machine listener's.
+  # and each provider's client secret file, and the signing secret files
+  # of garam's Slack app (ADR-0478), under the names clientSecrets lists,
+  # which the providers file names under /run/garam/connections, in the
+  # api's pod and the machine listener's.
   # Empty offers no app connection.
   connections:
     secretName: ""

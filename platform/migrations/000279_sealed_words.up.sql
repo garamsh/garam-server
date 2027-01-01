@@ -14,7 +14,7 @@
 -- What this does to stored rows: nothing. Each keeps its text and is at
 -- version 0, which is a default the tables are not written again for. The
 -- checks are NOT VALID, so no row is read while the tables are held, and
--- migration 000295 reads them.
+-- migration 000280 reads them.
 SET LOCAL lock_timeout = '5s';
 
 -- The tables are taken in the order that whoever seats a bot writes them.

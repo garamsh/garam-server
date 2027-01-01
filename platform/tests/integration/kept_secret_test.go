@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
@@ -127,7 +126,7 @@ func TestKeptSecret_GoesWithTheAccountItWaitsFor(t *testing.T) {
 	w.keep(t, w.ada, "a", time.Time{})
 	stays := w.keep(t, w.bob, "b", time.Time{})
 
-	accounts := accountpg.New(w.pool, keySpace(t, w.pool))
+	accounts := accountsOn(t, w.pool)
 	_, _, err := accounts.Request(ctx, w.ada)
 	require.NoError(t, err)
 	execSQL(t, w.pool, `UPDATE users SET deletion_requested_at = deletion_requested_at - interval '7 days',
