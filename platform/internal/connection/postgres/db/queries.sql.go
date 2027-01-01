@@ -78,11 +78,14 @@ func (q *Queries) CountConnections(ctx context.Context, orgGrn string) (int64, e
 }
 
 const deleteConnection = `-- name: DeleteConnection :one
-DELETE FROM connections
-WHERE org_grn = $1 AND name = $2
-RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
-    account, number, called
+DELETE FROM connections c
+WHERE c.org_grn = $1 AND c.name = $2
+RETURNING c.org_grn, c.name, c.provider, c.scopes, c.connected_by, c.connected_at, c.status, c.client_id,
+    c.sealed_client_secret, c.sealed_access_token, c.access_expires_at, c.sealed_refresh_token, c.allow_all_bots,
+    c.account, c.number, c.called,
+    -- The workspace's row goes in the same statement, and is read as it was.
+    COALESCE((SELECT w.team_id FROM slack_workspaces w
+              WHERE w.org_grn = c.org_grn AND w.name = c.name), '')::text AS workspace
 `
 
 type DeleteConnectionParams struct {
@@ -107,6 +110,7 @@ type DeleteConnectionRow struct {
 	Account            pgtype.Text
 	Number             int32
 	Called             bool
+	Workspace          string
 }
 
 func (q *Queries) DeleteConnection(ctx context.Context, arg DeleteConnectionParams) (DeleteConnectionRow, error) {
@@ -129,6 +133,7 @@ func (q *Queries) DeleteConnection(ctx context.Context, arg DeleteConnectionPara
 		&i.Account,
 		&i.Number,
 		&i.Called,
+		&i.Workspace,
 	)
 	return i, err
 }
@@ -430,12 +435,15 @@ func (q *Queries) ListConnectionAllowedBots(ctx context.Context, orgGrn string) 
 }
 
 const listConnectionForms = `-- name: ListConnectionForms :many
-SELECT DISTINCT provider, called FROM connections
+SELECT DISTINCT c.provider, c.called, (w.team_id IS NOT NULL)::boolean AS slack_app
+FROM connections c
+LEFT JOIN slack_workspaces w ON w.org_grn = c.org_grn AND w.name = c.name
 `
 
 type ListConnectionFormsRow struct {
 	Provider string
 	Called   bool
+	SlackApp bool
 }
 
 func (q *Queries) ListConnectionForms(ctx context.Context) ([]ListConnectionFormsRow, error) {
@@ -447,7 +455,7 @@ func (q *Queries) ListConnectionForms(ctx context.Context) ([]ListConnectionForm
 	var items []ListConnectionFormsRow
 	for rows.Next() {
 		var i ListConnectionFormsRow
-		if err := rows.Scan(&i.Provider, &i.Called); err != nil {
+		if err := rows.Scan(&i.Provider, &i.Called, &i.SlackApp); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -728,11 +736,14 @@ func (q *Queries) TakeConnectionFlow(ctx context.Context, arg TakeConnectionFlow
 }
 
 const takeConnectionsOf = `-- name: TakeConnectionsOf :many
-DELETE FROM connections
-WHERE connected_by = $1
-RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
-    account, number, called
+DELETE FROM connections c
+WHERE c.connected_by = $1
+RETURNING c.org_grn, c.name, c.provider, c.scopes, c.connected_by, c.connected_at, c.status, c.client_id,
+    c.sealed_client_secret, c.sealed_access_token, c.access_expires_at, c.sealed_refresh_token, c.allow_all_bots,
+    c.account, c.number, c.called,
+    -- The workspace's row goes in the same statement, and is read as it was.
+    COALESCE((SELECT w.team_id FROM slack_workspaces w
+              WHERE w.org_grn = c.org_grn AND w.name = c.name), '')::text AS workspace
 `
 
 type TakeConnectionsOfRow struct {
@@ -752,6 +763,7 @@ type TakeConnectionsOfRow struct {
 	Account            pgtype.Text
 	Number             int32
 	Called             bool
+	Workspace          string
 }
 
 func (q *Queries) TakeConnectionsOf(ctx context.Context, userGrn string) ([]TakeConnectionsOfRow, error) {
@@ -780,6 +792,7 @@ func (q *Queries) TakeConnectionsOf(ctx context.Context, userGrn string) ([]Take
 			&i.Account,
 			&i.Number,
 			&i.Called,
+			&i.Workspace,
 		); err != nil {
 			return nil, err
 		}

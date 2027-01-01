@@ -33,6 +33,8 @@ type tokens struct {
 	Issuer string `json:"iss"`
 	// account is what the answer's member Provider.AccountField names.
 	account string
+	// workspace is where garam's Slack app was installed.
+	workspace *Workspace
 }
 
 // client is the client garam calls a provider's endpoints as.
@@ -53,6 +55,9 @@ func pkceChallenge(verifier string) string {
 
 // authorizationURL is where the person signs in to the provider.
 func authorizationURL(p Provider, c client, redirect, state, verifier string, scopes []string) (string, error) {
+	if p.SlackApp != nil {
+		return slackAuthorizationURL(p, c, redirect, state, scopes)
+	}
 	u, err := url.Parse(p.Authorization)
 	if err != nil {
 		return "", errorx.Wrap(err, "the provider's authorization endpoint", errorx.KindInternal)
@@ -142,6 +147,9 @@ func (o oauth) register(ctx context.Context, p Provider, redirect string) (clien
 
 // exchange trades an authorization code for tokens.
 func (o oauth) exchange(ctx context.Context, p Provider, c client, redirect, code, verifier string) (tokens, error) {
+	if p.SlackApp != nil {
+		return o.slackExchange(ctx, p, c, redirect, code)
+	}
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code},
 		"redirect_uri": {redirect}, "code_verifier": {verifier}}
 	return o.token(ctx, p, c, form)
@@ -188,6 +196,9 @@ func issuedBy(p Provider, iss string) bool {
 // revoke asks the provider to revoke token (RFC 7009); its answer is
 // not read, since a revocation that fails keeps nothing.
 func (o oauth) revoke(ctx context.Context, p Provider, c client, token, hint string) error {
+	if p.SlackApp != nil {
+		return o.slackRevoke(ctx, p, token)
+	}
 	form := url.Values{"token": {token}, "token_type_hint": {hint}}
 	if c.secret == "" {
 		form.Set("client_id", c.id)

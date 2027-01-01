@@ -72,6 +72,8 @@ import (
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
@@ -315,6 +317,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	notices := map[string]http.Handler{}
+	if notices[api.SlackEventsRoute], err = slackEvents(pool, connections, obs.registry); err != nil {
+		return err
+	}
 	publicSkills, err := skillCatalog()
 	if err != nil {
 		return err
@@ -327,6 +333,7 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	notices[sns.Route] = mailEvents
 	proxies := api.Proxies{Own: trustedProxies, Edge: edgeProxies}
 	emailCodes, err := emailSignUp(pool, invitationMail, proxies, obs.registry)
 	if err != nil {
@@ -550,7 +557,7 @@ func serveAPI(cmd *cobra.Command) error {
 	// Closed after the drain below, so the probes answer through it.
 	defer stopOps()
 	addr := envOr(envHTTPAddr, ":8080")
-	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, mailEvents), obs))
+	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, notices), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
 	return obs.serveHTTP(ctx, shutdownGrace, httpSrv, httpSrv.ListenAndServe)
 }
@@ -609,6 +616,38 @@ func connectionService(ctx context.Context, pool *pgxpool.Pool, sealer ca.Sealer
 		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
 	}
 	return service, nil
+}
+
+// slackEvents answers the events of garam's own Slack app (ADR-0478), nil
+// where no provider of connections is it.
+func slackEvents(pool *pgxpool.Pool, connections *appconn.Service, registry prometheus.Registerer) (http.Handler, error) {
+	app := slackAppOf(connections)
+	if app == nil {
+		return nil, nil
+	}
+	taken := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "garam_slack_events_total",
+		Help: "Events Slack signed for garam's app, by their type and what each came to. What calls nobody is counted here and kept nowhere.",
+	}, []string{"type", "came_to"})
+	if err := registry.Register(taken); err != nil {
+		return nil, errorx.Wrap(err, "register the Slack events counter", errorx.KindInternal)
+	}
+	return api.SlackEvents(slackapp.NewService(slackapp.Config{App: *app, Store: slackpg.New(pool, appconnpg.EndByItself),
+		Count: func(eventType, cameTo string) { taken.WithLabelValues(eventType, cameTo).Inc() }})), nil
+}
+
+// slackAppOf is garam's own Slack app as the providers file names it, nil
+// where it names none.
+func slackAppOf(connections *appconn.Service) *slackapp.App {
+	if connections == nil {
+		return nil
+	}
+	for _, p := range connections.Providers() {
+		if p.SlackApp != nil {
+			return &slackapp.App{ID: p.SlackApp.ID, SigningSecrets: p.SlackApp.SigningSecrets}
+		}
+	}
+	return nil
 }
 
 // connectionSealer seals what garam keeps to reach other services as a
@@ -699,8 +738,9 @@ func countStartsRefusedFull(registry prometheus.Registerer, srv *api.Server) err
 }
 
 // apiHandler is everything `serve api` answers on the port requests
-// come to: the spec operations, and the mail service's events where
-// mailEvents is set (ADR-0359).
+// come to: the spec operations, and what another service tells garam, by
+// its route, such as the mail service's events (ADR-0359). A nil handler's
+// route is not there.
 //
 // The generated router matches before the middleware runs, so the log
 // line can name the route rather than the path. The last middleware
@@ -710,10 +750,12 @@ func countStartsRefusedFull(registry prometheus.Registerer, srv *api.Server) err
 // and the body bound sits under it for the same reason: one wrapping
 // covers every route rather than each decoder in turn. So does the
 // refusal of another site's writes (ADR-0435).
-func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.Handler) http.Handler {
+func (o *observability) apiHandler(srv apigen.ServerInterface, notices map[string]http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	if mailEvents != nil {
-		mux.Handle(sns.Route, mailEvents)
+	for route, notice := range notices {
+		if notice != nil {
+			mux.Handle(route, notice)
+		}
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),

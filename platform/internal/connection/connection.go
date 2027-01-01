@@ -97,6 +97,18 @@ var (
 		"the app could not be reached", nil)
 	ErrProviderRefused = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.provider_refused",
 		"the app refused the sign-in", nil)
+	// ErrSlackConnected refuses an organization a second connection of
+	// garam's Slack app.
+	ErrSlackConnected = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "slack_connected"},
+		"the organization connected a Slack workspace already; disconnect it first")
+	// ErrWorkspaceTaken, ErrEnterprise and ErrOtherWorkspace refuse what
+	// Slack installed. None says whose a workspace is.
+	ErrWorkspaceTaken = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "slack_workspace_taken"},
+		"another organization connected this Slack workspace")
+	ErrEnterprise = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "slack_enterprise"},
+		"the app was installed over a whole Slack Enterprise organization, and garam takes one workspace")
+	ErrOtherWorkspace = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "slack_other_workspace"},
+		"this connection is of another Slack workspace")
 )
 
 // AllowList is which of an organization's bots may use a connection:
@@ -122,8 +134,12 @@ type Record struct {
 	// Number goes up each time the connection is connected, and no two
 	// connectings share one, disconnected and made again included.
 	Number int
-	// Called is set where garam calls the service itself.
+	// Called is set where garam uses the token itself, and no gateway.
 	Called bool
+	// Workspace is the one a connection of garam's Slack app is of, as it
+	// is made and as it is taken away; nil of every other, and as one is
+	// read.
+	Workspace *Workspace
 }
 
 // Sealed is what a connection keeps sealed, with the registered client
@@ -180,7 +196,8 @@ type Store interface {
 	// It answers whether it replaced one, ErrProviderMismatch where the
 	// name is held with another provider, ErrTooManyConnections, and
 	// user.ErrAccountClosing where who connects it asked for their account
-	// to be deleted.
+	// to be deleted. One of a workspace is bound to it, or refused
+	// ErrSlackConnected, ErrWorkspaceTaken or ErrOtherWorkspace.
 	Connect(ctx context.Context, r Record, s Sealed) (bool, error)
 	// List answers the organization's connections by name.
 	List(ctx context.Context, org grn.GRN) ([]Record, error)
@@ -190,6 +207,9 @@ type Store interface {
 	// Delete removes the connection, records who did and answers what is
 	// left to revoke, or answers ErrNotFound.
 	Delete(ctx context.Context, org grn.GRN, name string, actor grn.GRN) (Taken, error)
+	// WhileUnbound runs do where no connection is of the Slack workspace,
+	// and lets none be bound to it until do has ended.
+	WhileUnbound(ctx context.Context, workspace string, do func(ctx context.Context) error) error
 	// SetAllowList replaces the connection's allow list, records who
 	// did, and answers the connection; ErrNotFound where there is none
 	// and ErrAllowList where a bot is not the organization's.
@@ -216,8 +236,8 @@ type Store interface {
 	// ReleaseToolRead moves the claim taken at claimed to to, so another
 	// may claim the reading sooner; a claim taken since stays.
 	ReleaseToolRead(ctx context.Context, org grn.GRN, name string, claimed, to time.Time) error
-	// Forms answers each provider there are connections of, and whether
-	// garam calls their service.
+	// Forms answers each provider there are connections of, and how they
+	// were made.
 	Forms(ctx context.Context) ([]Form, error)
 	// RecordIssue keeps what one issuance came to, with no token.
 	RecordIssue(ctx context.Context, e IssueEvent) error
@@ -258,9 +278,10 @@ func CheckName(name string) error {
 	return nil
 }
 
-// Form is how connections of a provider were made: whether garam calls
-// their service.
+// Form is how connections of a provider were made: whether garam uses
+// their token itself, and whether they are of its Slack app.
 type Form struct {
 	Provider string
 	Called   bool
+	SlackApp bool
 }

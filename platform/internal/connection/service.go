@@ -114,6 +114,9 @@ type Token struct {
 // Providers answers the apps the deployment offers, by id.
 func (s *Service) Providers() []Provider { return s.ordered }
 
+// OfSlackApp reports whether the provider is garam's own Slack app.
+func (s *Service) OfSlackApp(provider string) bool { return s.providers[provider].SlackApp != nil }
+
 func (s *Service) configured() error {
 	if s.sealer == nil {
 		return ErrNotConfigured
@@ -135,7 +138,7 @@ func (s *Service) Start(ctx context.Context, org, user grn.GRN, name, providerID
 	if !ok {
 		return "", ErrProvider
 	}
-	if !validScopes(scopes) {
+	if !validScopes(scopes) || p.SlackApp != nil && len(scopes) > 0 {
 		return "", ErrScopes
 	}
 	if len(scopes) == 0 {
@@ -147,6 +150,11 @@ func (s *Service) Start(ctx context.Context, org, user grn.GRN, name, providerID
 		return "", ErrProviderMismatch
 	case err != nil && !errors.Is(err, ErrNotFound):
 		return "", err
+	}
+	if p.SlackApp != nil {
+		if err := s.alone(ctx, org, name, p); err != nil {
+			return "", err
+		}
 	}
 	c := client{id: p.ClientID, secret: p.ClientSecret}
 	registered := p.ClientID == ""
@@ -175,6 +183,18 @@ func (s *Service) Start(ctx context.Context, org, user grn.GRN, name, providerID
 		return "", err
 	}
 	return authorizationURL(p, c, s.redirect, state, verifier, scopes)
+}
+
+// alone refuses name where the organization has p by another name.
+func (s *Service) alone(ctx context.Context, org grn.GRN, name string, p Provider) error {
+	held, err := s.store.List(ctx, org)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(held, func(c Record) bool { return c.Provider == p.ID && c.Name != name }) {
+		return ErrSlackConnected
+	}
+	return nil
 }
 
 // Take spends the live flow state names that user started, answering
@@ -238,7 +258,7 @@ func (s *Service) Keep(ctx context.Context, e Exchanged) (Record, error) {
 		scopes = strings.Fields(t.Scope)
 	}
 	r := Record{Org: f.Org, Name: f.Name, Provider: p.ID, Scopes: scopes, ConnectedBy: f.User.String(),
-		ConnectedAt: s.now(), Status: StatusConnected, Account: t.account, Called: p.MCP != nil}
+		ConnectedAt: s.now(), Status: StatusConnected, Account: t.account, Called: p.Called(), Workspace: t.workspace}
 	sealed := Sealed{ClientID: f.ClientID}
 	var err error
 	if err := s.sealTokens(ctx, f.Org, f.Name, t, &sealed); err != nil {
@@ -273,9 +293,22 @@ func (s *Service) giveBack(ctx context.Context, p Provider, c client, r Record, 
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revocationWithin)
 	defer cancel()
-	if err := s.oauth.revoke(ctx, p, c, token, hint); err != nil {
+	if err := s.ending(ctx, p, r, func(ctx context.Context) error { return s.oauth.revoke(ctx, p, c, token, hint) }); err != nil {
 		s.revocationFailed(ctx, p, r, err)
 	}
+}
+
+// ending runs revoke for r, which nothing keeps. A workspace has one
+// installation of garam's Slack app, so a token of it is revoked only
+// where no connection is of that workspace (ADR-0478 decision 1).
+func (s *Service) ending(ctx context.Context, p Provider, r Record, revoke func(ctx context.Context) error) error {
+	switch {
+	case p.SlackApp == nil:
+		return revoke(ctx)
+	case r.Workspace == nil:
+		return nil
+	}
+	return s.store.WhileUnbound(ctx, r.Workspace.ID, revoke)
 }
 
 // closing is whether a connection was refused since its organization, or
@@ -294,7 +327,11 @@ func (s *Service) Discard(ctx context.Context, e Exchanged, why error) {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
-	r := Record{Org: e.flow.Org, Name: e.flow.Name, Provider: e.provider.ID}
+	r := Record{Org: e.flow.Org, Name: e.flow.Name, Provider: e.provider.ID, Workspace: e.tokens.workspace}
+	if e.provider.SlackApp != nil {
+		s.giveBack(ctx, e.provider, e.client, r, e.tokens)
+		return
+	}
 	held, err := s.store.List(ctx, r.Org)
 	if err != nil {
 		s.revocationFailed(ctx, e.provider, r, err)
@@ -379,7 +416,7 @@ func (s *Service) askRevocation(ctx context.Context, r Record, sealed Sealed) {
 	if !ok || p.Revocation == "" || s.sealer == nil {
 		return
 	}
-	if err := s.revoke(ctx, p, r, sealed); err != nil {
+	if err := s.ending(ctx, p, r, func(ctx context.Context) error { return s.revoke(ctx, p, r, sealed) }); err != nil {
 		s.revocationFailed(ctx, p, r, err)
 	}
 }
@@ -444,10 +481,10 @@ func (s *Service) AccessTokenFor(ctx context.Context, org grn.GRN, name string, 
 	if err != nil {
 		return Token{}, err
 	}
-	// The token of a service garam calls leaves it for that service
-	// alone, whatever the allow list says.
+	// The token garam uses itself leaves it for that service alone,
+	// whatever the allow list says.
 	// The row says so too, for this process's file may be an older one.
-	if p, ok := s.providers[r.Provider]; r.Called || ok && p.MCP != nil {
+	if p, ok := s.providers[r.Provider]; r.Called || ok && p.Called() {
 		return Token{}, ErrNotAllowed
 	}
 	if !Allows(r, bot) {
