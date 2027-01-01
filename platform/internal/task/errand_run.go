@@ -1,0 +1,107 @@
+package task
+
+import (
+	"context"
+	"time"
+
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// The runs of a task's errand: what the owner's PC asks in its session,
+// and what a token of a run says of itself (garam ADR-0398; garam-server
+// ADR-0467 decision 16). An owner's errands are read across their
+// organizations, and only of those whose tasks are moved.
+
+// Sentinel errors of runs.
+var (
+	ErrUnknownErrand = errorx.New(errorx.KindNotFound, "you have no such errand")
+	// ErrErrandState is a run asked for of an errand that does not wait,
+	// or a word of a run that is not the one at work.
+	ErrErrandState = errorx.New(errorx.KindFailedPrecondition, "the errand does not stand where that can be done")
+	// ErrErrandOver is a word of a run whose errand ended.
+	ErrErrandOver = errorx.New(errorx.KindFailedPrecondition, "the errand is over")
+	// ErrErrandPC is an errand of a bot another PC has.
+	ErrErrandPC = errorx.New(errorx.KindFailedPrecondition, "the bot is of another PC")
+	// ErrErrandSession is a run asked for in a session that ended.
+	ErrErrandSession = errorx.New(errorx.KindUnauthenticated, "no session")
+)
+
+// OwnErrand is an errand as its owner has it, with where its task is.
+type OwnErrand struct {
+	Errand
+	Org  grn.GRN
+	Task string
+}
+
+// ErrandTaker is the PC that takes an errand: its ID as its bots'
+// records name it, the session it is signed in with, and the thumbprint
+// of the key the run's tokens are bound to.
+type ErrandTaker struct {
+	PC, Session, Key string
+}
+
+// ErrandRun is a run an errand's PC took.
+type ErrandRun struct {
+	Errand OwnErrand
+	// Conversation is the number of the conversation the task and the
+	// bot are in, and Fresh whether this run began it.
+	Conversation int
+	Fresh        bool
+}
+
+// ErrandStop is why a PC says a run ended.
+type ErrandStop string
+
+// Why a run ended.
+const (
+	ErrandFailed ErrandStop = "failed"
+	ErrandCutOff ErrandStop = "cut_off"
+)
+
+// ErrandClosed is why a task is over for the errand's owner, and since
+// when. The empty value is a task that is not.
+type ErrandClosed struct {
+	Why string
+	At  time.Time
+}
+
+// Why a task is over for the errand's owner. A task that was deleted
+// answers as a page that is gone does.
+const (
+	ErrandTaskDone  = "done"
+	ErrandTaskGone  = "page_gone"
+	ErrandOwnerLeft = "left"
+)
+
+// ErrandUnreadable is an owner whom the policy service lets read their
+// task no more.
+const ErrandUnreadable ErrandEnd = "unreadable"
+
+// ErrandRuns keeps the runs. Whether the policy service lets the owner
+// have a bot on the task, the caller asks first.
+type ErrandRuns interface {
+	// OwnErrand answers one of owner's errands, one that is over too.
+	OwnErrand(ctx context.Context, owner, id string) (OwnErrand, error)
+	// ErrandsOfPC answers the errands of owner's that wait for a bot of
+	// the PC pc or are at work in session, the longest waiting first.
+	ErrandsOfPC(ctx context.Context, owner, pc, session string) ([]OwnErrand, error)
+	// TakeErrand begins a run of an errand that waits, on the PC by. The
+	// same key again answers the run it began while that is at work.
+	TakeErrand(ctx context.Context, owner string, e OwnErrand, by ErrandTaker) (ErrandRun, error)
+	// StopErrand ends a run in the session that holds it. Where run is
+	// not the last or not at work, or another session holds it, nothing
+	// changes.
+	StopErrand(ctx context.Context, owner, id, session string, run int, why ErrandStop) error
+	// RestartErrand has a stopped errand wait for its PC again, where
+	// run is its last. Anything else changes nothing.
+	RestartErrand(ctx context.Context, owner string, e OwnErrand, run int) error
+	// ErrandClosed answers whether an errand's task is over for its
+	// owner.
+	ErrandClosed(ctx context.Context, e OwnErrand) (ErrandClosed, error)
+	// ErrandWaits reports whether an errand of owner's waits for a bot
+	// that the PC reporting as runner has.
+	ErrandWaits(ctx context.Context, owner, runner string) (bool, error)
+	// EndErrand ends one errand of owner's, where it is live.
+	EndErrand(ctx context.Context, owner, id string, why ErrandEnd) error
+}

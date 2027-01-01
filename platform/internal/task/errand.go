@@ -100,6 +100,8 @@ type ErrandDraft struct {
 // is one transaction that answers [ErrNotFound] to whoever is not in the
 // task.
 type ErrandStore interface {
+	ErrandRuns
+
 	// GiveErrand has a personal bot of owner's do the task id, which
 	// names owner as assignee, and begins the task where it is planned.
 	// A press made before, and the bot that has the task, change nothing.
