@@ -105,6 +105,8 @@ type inboxEntry struct {
 type inboxDrawn struct {
 	apigen.InboxRow
 	outside, unstarted bool
+	// untold is a row garam cannot say of whether outside words are in it.
+	untold bool
 }
 
 type inboxPart struct {
@@ -317,8 +319,10 @@ func inboxLine(words string) string {
 func (v inboxViewing) drawn(g task.InboxGroup, link string, row task.InboxRow) inboxDrawn {
 	out := inboxDrawn{InboxRow: v.row(g, link, row), unstarted: row.Unstarted}
 	if g.Task == nil || g.Task.Unreadable {
+		out.untold = true
 		return out
 	}
+	out.untold = out.Preview != apigen.LinkPreviewRead
 	out.outside = g.Task.Outside || row.Comment != nil && row.Comment.Outside
 	if row.Move != nil && row.Move.Question != "" {
 		out.outside = out.outside || slices.ContainsFunc(g.Task.Questions, func(q task.Asked) bool {
@@ -648,6 +652,8 @@ func (s *Server) botInbox(r *http.Request, orgSlug apigen.Org, slug apigen.BotSl
 		for i := range e.rows {
 			started := !e.rows[i].unstarted
 			e.rows[i].Started = &started
+			words := apigen.OutsideWords(e.rows[i].outside || e.rows[i].untold)
+			e.rows[i].Outside = &words
 		}
 	}
 	out.Yours, out.Unread = part.yours, part.unread

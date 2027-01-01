@@ -694,13 +694,17 @@ them.
   last read of it.
 - **A registered bot starts on what was given to it when its computer
   asks** (`beginBotRun` with `rows`, from the owner's session;
-  `givenwork.Desk`). It finds them by `listBotInbox`, whose rows say
-  `started`. The rows are weighed and who asked is asked as for a
-  cluster's bot, and the limits are the same. Whose work the owner takes
-  is the computer's to judge: a run it ends `not_chosen` or `not_begun`
-  leaves its rows waiting, and `not_chosen` counts in no limit of the
-  organization or the bot. The two switches hold it; a subscription does
-  not, as no cluster declares the bot.
+  `givenwork.Desk`). It finds them by `listBotInbox`. The rows are weighed
+  and who asked is asked as for a cluster's bot, and the limits are the
+  same. Whose work the owner takes is the computer's to judge: a run it
+  ends `not_chosen` or `not_begun` leaves its rows waiting, and
+  `not_chosen` counts in no limit of the organization or the bot unless
+  the run is marked. One garam had told to stop is set aside instead, for
+  who asked to restart. The organization's switch is of clusters' bots and
+  does not hold it; the computer has its own.
+- **A bot's Inbox says what may still start it** (`listBotInbox`): each
+  row says `started` and `outside`, and `started=false` is read before
+  the list is paged. A row whose words garam cannot read is `outside`.
 - **A person sees and stops a bot's runs** (ADR-0475 decision 11):
   `listBotRuns`, `getBotRun` and `stopBotRun` take a session alone. Who
   asked for a run, and who may configure the bot of one nobody's turn

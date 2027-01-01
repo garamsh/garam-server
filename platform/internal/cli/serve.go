@@ -478,7 +478,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithBotRuns(botrunpg.New(pool)).
 		// A registered bot starts on what was given to it when its
 		// computer asks, by the rules a cluster's bot is held to.
-		WithDeskWork(givenwork.NewDesk(botrunpg.New(pool), tasks.WithHolds(deskHolds(pool)), starts)).
+		WithDeskWork(givenwork.NewDesk(botrunpg.New(pool), tasks, starts)).
 		WithBotSwitches(botswitchpg.New(pool)).
 		WithPolicyRelay(countedRelay(relay, pool)).
 		WithMemberships(policyfeedpg.NewStore(pool)).

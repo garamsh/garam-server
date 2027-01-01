@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -26,14 +25,12 @@ import (
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
-	"github.com/garamsh/garam-server/platform/internal/botswitch"
 	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
-	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -77,22 +74,26 @@ func newDeskWorld(t *testing.T, name string, limits botrun.Limits) deskWorld {
 	w := deskWorld{rowWorld: newRowWorld(t, name), t: t, givers: &chosenGivers{refused: map[string]bool{}}}
 	registered := activeRegistration(t, w.registrationWorld, w.owner)
 	w.bot, w.name = registered.GRN, registered.GRN.Identifier
-	switches := botswitchpg.New(w.pool)
-	holds := func(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (bool, error) {
-		held, err := switches.HeldAtDesk(ctx, tx, keys, org, bot)
-		return held != botswitch.HeldNone, err
-	}
-	w.tasks = w.tasks.WithHolds(holds)
 	// The organization's tasks are moved, as every one's are where the
 	// Inbox is read.
 	execSQL(t, w.pool, `INSERT INTO task_moving (org_grn, moved_at) VALUES ($1, now())
 		ON CONFLICT (org_grn) DO UPDATE SET moved_at = now()`, w.org.String())
 	w.runs = botrunpg.New(w.pool)
+	w.serve(w.givers, limits)
+	w.token, w.session = w.signIn(name + "-pc")
+	return w
+}
+
+// serve puts up the server the computer asks, which decides who may
+// give work by decisions.
+func (w *deskWorld) serve(decisions policydecision.Service, limits botrun.Limits) {
+	t := w.t
+	t.Helper()
 	documents := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	bots := botpg.New(w.pool, keySpace(t, w.pool))
 	apps := apppg.New(w.pool)
 	srv := api.NewServer(w.users, w.orgs, botpg.NewExecutionStore(w.pool), nil, nil, authnpg.NewSessionStore(w.pool),
-		nil, nil, nil, nil, w.givers, nil, api.Config{SessionTTL: time.Hour}).
+		nil, nil, nil, nil, decisions, nil, api.Config{SessionTTL: time.Hour}).
 		WithApps(apps, apps, bots, bots, bots).
 		WithRegistrations(registrationpg.New(w.pool, documents)).
 		WithBotRecords(botrecordpg.New(w.pool), bots).
@@ -102,8 +103,6 @@ func newDeskWorld(t *testing.T, name string, limits botrun.Limits) deskWorld {
 		WithDeskWork(givenwork.NewDesk(w.runs, w.tasks, limits))
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(w.server.Close)
-	w.token, w.session = w.signIn(name + "-pc")
-	return w
 }
 
 func (w deskWorld) signIn(token string) (string, string) {
@@ -393,7 +392,8 @@ func TestBotRunRows_WhatDidNotBeginWaitsAgain(t *testing.T) {
 	status, _, _, body := w.beginWith(w.token, map[string]any{"id": uuid.NewString(), "after": run.Run})
 	assert.Equal(t, http.StatusConflict, status, "nothing goes on in place of it: %s", body)
 
-	for range botrun.GivenAttempts - 1 {
+	// That was the first attempt of the three.
+	for range botrun.GivenAttempts - 2 {
 		one := w.begin(rows...)
 		w.end(one, "not_begun")
 		assert.Equal(t, rows, w.rows())
@@ -415,8 +415,27 @@ func TestBotRunRows_ARunToldToStopKeepsItsRows(t *testing.T) {
 	require.Equal(t, http.StatusOK, status)
 	assert.True(t, renewed.Stop)
 	w.end(run, "not_begun")
-	assert.Empty(t, w.rows())
-	assert.Equal(t, "stopped", runEnded(t, w.registrationWorld, run.Run.String()))
+	assert.Empty(t, w.rows(), "it does not start again by itself")
+	assert.Equal(t, "set_aside", runEnded(t, w.registrationWorld, run.Run.String()))
+	require.NoError(t, w.runs.Restart(t.Context(), run.Run.String()))
+	require.Len(t, w.rows(), 1)
+
+	// Nor is it lost where the sweep ended it first.
+	swept := w.begin(w.rows()...)
+	require.NoError(t, w.runs.Stop(t.Context(), swept.Run.String()))
+	execSQL(t, w.pool, `UPDATE bot_runs SET stop_at = now() - interval '31 seconds' WHERE id = $1`, swept.Run)
+	w.sweep()
+	assert.Equal(t, "set_aside", runEnded(t, w.registrationWorld, swept.Run.String()))
+	w.end(swept, "not_chosen")
+	assert.Equal(t, "set_aside", runEnded(t, w.registrationWorld, swept.Run.String()))
+	require.NoError(t, w.runs.Restart(t.Context(), swept.Run.String()))
+	assert.Len(t, w.rows(), 1)
+
+	// One the computer itself stopped stays stopped.
+	own := w.begin(w.rows()...)
+	w.end(own, "stopped")
+	w.end(own, "not_begun")
+	assert.Equal(t, "stopped", runEnded(t, w.registrationWorld, own.Run.String()))
 }
 
 // One who may not give work any more is asked again: the run on their
@@ -512,15 +531,25 @@ func deskToken(t *testing.T, w registrationWorld, who grn.GRN, token string) str
 	return token
 }
 
-func TestBotRunRows_NothingStartsWhileTheOrganizationIsStopped(t *testing.T) {
-	w := newDeskWorld(t, "deskheld", botrun.Limits{})
+// The organization's switch is of clusters' bots. A computer has its own.
+func TestBotRunRows_TheOrganizationsSwitchLeavesAComputersBotBe(t *testing.T) {
+	w := newDeskWorld(t, "deskswitch", botrun.Limits{})
 	w.give(w.bob)
-	rows := w.rows()
-	err := botswitchpg.New(w.pool).SetOrg(t.Context(), w.org, false, w.owner)
+	run := w.begin(w.rows()...)
+	switches := botswitchpg.New(w.pool)
+	require.NoError(t, switches.SetOrg(t.Context(), w.org, false, w.owner))
+	status, renewed := w.renew(run)
+	require.Equal(t, http.StatusOK, status)
+	assert.False(t, renewed.Stop)
+	var counted int
+	tx, err := w.pool.Begin(t.Context())
 	require.NoError(t, err)
-	status, reason := w.refusedRows(rows...)
-	assert.Equal(t, [2]any{http.StatusConflict, "bot.run_state"}, [2]any{status, reason})
-	assert.Equal(t, rows, w.rows())
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	counted, err = botrunpg.CountByThemselves(t.Context(), tx, w.org, grn.GRN{})
+	require.NoError(t, err)
+	assert.Zero(t, counted)
+	w.give(w.bob)
+	w.begin(w.rows()...)
 }
 
 // after is the request that goes on in place of run, as the stores read it.
@@ -558,4 +587,223 @@ func TestBotRunRows_NothingGoesOnPastWhatWasAsked(t *testing.T) {
 	require.ErrorIs(t, err, botrun.ErrState)
 	_, err = w.runs.Begin(t.Context(), b)
 	require.ErrorIs(t, err, botrun.ErrState)
+}
+
+// A run that another went on in place of is not one to start again, and
+// neither is pressed twice into two starts.
+func TestBotRunRows_WhatWasGoneOnWithIsNotRestarted(t *testing.T) {
+	w := newDeskWorld(t, "desktwice", botrun.Limits{})
+	w.give(w.bob)
+	first := w.begin(w.rows()...)
+	w.quiet(first)
+	status, _, after, body := w.beginWith(w.token, map[string]any{"id": uuid.NewString(), "after": first.Run})
+	require.Equal(t, http.StatusOK, status, body)
+	shown := func(run apigen.BotRunHeld) bool {
+		listed, err := w.runs.Shown(t.Context(), botrun.ShownQuery{
+			Org: w.org, Bot: w.bot, Viewer: botrun.Viewer{Who: w.sender, Configures: true}, Most: 10,
+		})
+		require.NoError(t, err)
+		i := slices.IndexFunc(listed, func(s botrun.Shown) bool { return s.ID == run.Run.String() })
+		require.NotEqual(t, -1, i)
+		return listed[i].Restartable
+	}
+	assert.False(t, shown(first))
+	require.ErrorIs(t, w.runs.Restart(t.Context(), first.Run.String()), botrun.ErrState)
+	w.quiet(after)
+	w.sweep()
+	assert.True(t, shown(after))
+	assert.False(t, shown(first))
+}
+
+// A run that says late that it did not begin is an attempt too, and a
+// person's restart begins the count anew.
+func TestBotRunRows_TheAttemptsAreCountedSinceTheLastRestart(t *testing.T) {
+	w := newDeskWorld(t, "deskcount", botrun.Limits{})
+	w.give(w.bob)
+	rows := w.rows()
+	var last apigen.BotRunHeld
+	for i := range botrun.GivenAttempts {
+		last = w.begin(rows...)
+		w.quiet(last)
+		w.sweep()
+		w.end(last, "not_begun")
+		assert.Equal(t, "cut_off", runEnded(t, w.registrationWorld, last.Run.String()))
+		if i < botrun.GivenAttempts-1 {
+			require.Equal(t, rows, w.rows())
+		}
+	}
+	assert.Empty(t, w.rows())
+	require.NoError(t, w.runs.Restart(t.Context(), last.Run.String()))
+	w.end(w.begin(rows...), "not_begun")
+	assert.Equal(t, rows, w.rows())
+}
+
+// A marked run was read from: saying it was not chosen takes neither the
+// mark off its conversation nor its start off the bot's count.
+func TestBotRunRows_AMarkedRunIsCountedThoughNotChosen(t *testing.T) {
+	w := newDeskWorld(t, "desknotchosen", botrun.Limits{Bot: 2})
+	w.give(w.bob)
+	rows := w.rows()
+	clean := w.begin(rows...)
+	w.end(clean, "not_chosen")
+	marked := w.begin(rows...)
+	execSQL(t, w.pool, `UPDATE bot_runs SET outside = true WHERE id = $1`, marked.Run)
+	w.end(marked, "not_chosen")
+	next := w.begin(rows...)
+	assert.NotEqual(t, marked.Conversation, next.Conversation)
+	w.end(next, "done")
+	w.give(w.bob)
+	status, reason := w.refusedRows(w.rows()...)
+	assert.Equal(t, [2]any{http.StatusTooManyRequests, "bot.limit"}, [2]any{status, reason})
+}
+
+// A run that was marked keeps the mark on the conversation it was in,
+// though it ended as not chosen.
+func TestBotRunRows_AMarkedRunMarksItsConversationThoughNotChosen(t *testing.T) {
+	w := newDeskWorld(t, "deskmarkedtalk", botrun.Limits{})
+	made := w.give(w.bob)
+	first := w.begin(w.rows()...)
+	w.end(first, "done")
+	w.comment(w.bob, made)
+	rows := w.rows()
+	marked := w.begin(rows...)
+	require.Equal(t, first.Conversation, marked.Conversation, "the control")
+	execSQL(t, w.pool, `UPDATE bot_runs SET outside = true WHERE id = $1`, marked.Run)
+	w.end(marked, "not_chosen")
+	assert.NotEqual(t, first.Conversation, w.begin(rows...).Conversation)
+}
+
+func TestBotRunRows_GoingOnIsHeldToTheLimits(t *testing.T) {
+	for name, limits := range map[string]botrun.Limits{
+		"the organization": {Org: 1}, "the bot": {Bot: 1}, "who asked": {Asker: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newDeskWorld(t, "deskgoon"+name[len(name)-3:], limits)
+			w.give(w.bob)
+			run := w.begin(w.rows()...)
+			w.quiet(run)
+			status, header, _, body := w.beginWith(w.token, map[string]any{"id": uuid.NewString(), "after": run.Run})
+			assert.Equal(t, http.StatusTooManyRequests, status, body)
+			assert.NotEmpty(t, header.Get("Retry-After"))
+		})
+	}
+}
+
+func TestBotRunRows_PastTheOpenRunsItSaysWhen(t *testing.T) {
+	w := newDeskWorld(t, "deskopen", botrun.Limits{})
+	w.give(w.bob)
+	rows := w.rows()
+	for range botrun.MaxOpen {
+		status, _, _, body := w.beginWith(w.token, map[string]any{"id": uuid.NewString(), "owner": true})
+		require.Equal(t, http.StatusOK, status, body)
+	}
+	for _, sent := range []map[string]any{{"owner": true}, {"rows": rows}} {
+		sent["id"] = uuid.NewString()
+		status, header, _, body := w.beginWith(w.token, sent)
+		assert.Equal(t, http.StatusTooManyRequests, status, body)
+		assert.Equal(t, "120", header.Get("Retry-After"))
+	}
+}
+
+func TestBotRunRows_NeitherOutsideWorkNorTooLongAChainStarts(t *testing.T) {
+	w := newDeskWorld(t, "deskrefused", botrun.Limits{})
+	w.give(w.bob)
+	rows := w.rows()
+	execSQL(t, w.pool, `UPDATE tasks SET outside = true`)
+	status, reason := w.refusedRows(rows...)
+	assert.Equal(t, [2]any{http.StatusForbidden, "bot.outside_words"}, [2]any{status, reason})
+
+	w.give(w.bob)
+	newest := w.rows()[1]
+	execSQL(t, w.pool, `UPDATE task_changes SET depth = $1`, botrun.MaxDepth+1)
+	status, reason = w.refusedRows(newest)
+	assert.Equal(t, [2]any{http.StatusForbidden, "bot.too_deep"}, [2]any{status, reason})
+}
+
+func TestBotRunRows_NeitherASuspendedAskerNorASuspendedBotStarts(t *testing.T) {
+	w := newDeskWorld(t, "desksuspended", botrun.Limits{})
+	w.give(w.bob)
+	rows := w.rows()
+	bob, err := grn.Parse(w.bob.ID)
+	require.NoError(t, err)
+	_, err = w.orgs.SuspendMember(t.Context(), w.org, bob, "")
+	require.NoError(t, err)
+	status, reason := w.refusedRows(rows...)
+	assert.Equal(t, [2]any{http.StatusForbidden, "bot.no_asker"}, [2]any{status, reason})
+	_, err = w.orgs.ResumeMember(t.Context(), w.org, bob, "")
+	require.NoError(t, err)
+	_, err = w.orgs.SuspendMember(t.Context(), w.org, w.owner, "")
+	require.NoError(t, err)
+	status, _, _, body := w.beginWith(w.token, map[string]any{"id": uuid.NewString(), "rows": rows})
+	assert.NotEqual(t, http.StatusOK, status, body)
+	assert.Zero(t, w.runCount())
+}
+
+func (w deskWorld) runCount() (n int) {
+	require.NoError(w.t, w.pool.QueryRow(w.t.Context(), `SELECT count(*) FROM bot_runs WHERE bot_grn = $1`, w.bot.String()).Scan(&n))
+	return n
+}
+
+// The same request twice at once makes one run, and of two requests for
+// one row at once the second hears that it started.
+func TestBotRunRows_TwoAtOnceStartOnce(t *testing.T) {
+	w := newDeskWorld(t, "deskatonce", botrun.Limits{})
+	for _, same := range []bool{true, false} {
+		for range 5 {
+			w.give(w.bob)
+			rows := w.rows()
+			ids := []string{uuid.NewString(), uuid.NewString()}
+			if same {
+				ids[1] = ids[0]
+			}
+			var wg sync.WaitGroup
+			status, runs, bodies := make([]int, 2), make([]apigen.BotRunHeld, 2), make([]string, 2)
+			for i := range ids {
+				wg.Go(func() {
+					status[i], _, runs[i], bodies[i] = w.beginWith(w.token, map[string]any{"id": ids[i], "rows": rows})
+				})
+			}
+			wg.Wait()
+			if same {
+				require.Equal(t, []int{http.StatusOK, http.StatusOK}, status, bodies)
+				assert.Equal(t, runs[0].Run, runs[1].Run)
+				w.end(runs[0], "done")
+				continue
+			}
+			won := slices.Index(status, http.StatusOK)
+			require.NotEqual(t, -1, won, bodies)
+			assert.Equal(t, http.StatusConflict, status[1-won], bodies)
+			assert.Equal(t, "bot.started", problemReason(t, bodies[1-won]))
+			w.end(runs[won], "done")
+		}
+	}
+}
+
+// A run whose task was deleted since has nothing to weigh, and nothing
+// goes on in its place.
+func TestBotRunRows_NothingGoesOnAfterItsTaskWasDeleted(t *testing.T) {
+	w := newDeskWorld(t, "deskdeleted", botrun.Limits{})
+	w.give(w.bob)
+	run := w.begin(w.rows()...)
+	execSQL(t, w.pool, `DELETE FROM inbox_rows WHERE task_id IS NOT NULL`)
+	w.quiet(run)
+	status, _, _, body := w.beginWith(w.token, map[string]any{"id": uuid.NewString(), "after": run.Run})
+	assert.Equal(t, [2]any{http.StatusConflict, "bot.run_state"}, [2]any{status, problemReason(t, body)})
+}
+
+// The sweep leaves a run another holds to its next pass, and waits for
+// nobody.
+func TestBotRunRows_TheHourSweepWaitsForNoRow(t *testing.T) {
+	w := newDeskWorld(t, "desksweep", botrun.Limits{})
+	w.give(w.bob)
+	run := w.begin(w.rows()...)
+	execSQL(t, w.pool, `UPDATE bot_runs SET begun_at = now() - interval '61 minutes' WHERE id = $1`, run.Run)
+	tx, err := w.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	_, err = tx.Exec(t.Context(), `SELECT 1 FROM bot_runs WHERE id = $1 FOR UPDATE`, run.Run)
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	require.NoError(t, w.runs.EndQuiet(ctx))
 }

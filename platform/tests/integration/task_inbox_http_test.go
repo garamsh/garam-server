@@ -342,3 +342,34 @@ func TestTaskInboxHTTP_ABotsIsReadByItAndItsOwnerAndMarkedByItAlone(t *testing.T
 	_, rows = h.inbox("ada", list)
 	assert.Equal(t, true, rows[0]["read"])
 }
+
+// The rows that started none are read before the list is paged, and each
+// says whether outside words are in it.
+func TestTaskInboxHTTP_ABotsRowsThatStartedNoneArePagedAmongThemselves(t *testing.T) {
+	h := newCoworkHTTP(t)
+	bot := h.credentialedBot()
+	list := "/v1/orgs/acme/bots/" + bot.Identifier + "/inbox"
+	h.moveTasks(true)
+	older := uuid.NewString()
+	for i, title := range []string{"Older", "Newer"} {
+		id := []string{older, uuid.NewString()}[i]
+		status, _, made := h.do("bob", http.MethodPost, orgTasks, map[string]any{
+			"id": id, "title": title, "assignee": bot.String(),
+		})
+		require.Equal(t, http.StatusCreated, status, made)
+	}
+	_, rows := h.inbox("ada", list)
+	require.Len(t, rows, 2)
+	assert.Equal(t, [2]any{false, false}, [2]any{rows[0]["started"], rows[0]["outside"]})
+
+	execSQL(t, h.db, `UPDATE inbox_rows SET started = true WHERE id = $1`, rows[0]["id"])
+	execSQL(t, h.db, `UPDATE tasks SET outside = true WHERE id = $1`, older)
+
+	got, waiting := h.inbox("ada", list+"?started=false&pageSize=1")
+	require.Len(t, waiting, 1)
+	assert.Equal(t, [3]any{"Older", false, true}, [3]any{waiting[0]["title"], waiting[0]["started"], waiting[0]["outside"]})
+	assert.Nil(t, got["nextPageToken"])
+	_, began := h.inbox("ada", list+"?started=true")
+	require.Len(t, began, 1)
+	assert.Equal(t, [2]any{"Newer", true}, [2]any{began[0]["title"], began[0]["started"]})
+}

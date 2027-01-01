@@ -785,15 +785,6 @@ func switchHolds(pool *pgxpool.Pool) botrunpg.Holds {
 	}
 }
 
-// deskHolds is [switchHolds] of the registered bots.
-func deskHolds(pool *pgxpool.Pool) botrunpg.Holds {
-	switches := botswitchpg.New(pool)
-	return func(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (bool, error) {
-		held, err := switches.HeldAtDesk(ctx, tx, keys, org, bot)
-		return held != botswitch.HeldNone, err
-	}
-}
-
 // givenWork starts the bots on what was given to them, where no switch
 // holds them.
 func givenWork(pool *pgxpool.Pool, cfg MachineConfig) *givenwork.Service {

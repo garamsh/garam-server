@@ -302,11 +302,13 @@ func (q *Queries) ClaimGivenTurn(ctx context.Context, arg ClaimGivenTurnParams) 
 }
 
 const closeToRestart = `-- name: CloseToRestart :exec
-UPDATE bot_runs SET restarted_at = now() WHERE id = $1
+UPDATE bot_runs SET restarted_at = ended_at WHERE id = $1
 `
 
-// The rows of a run that ended wait again, so it is not one to restart
-// or to go on from.
+// The rows of a run the sweep ended as cut off wait again, as it did not
+// begin, so it is not one to restart or to go on from. Its restarted_at
+// is its ended_at, which no press of a person's is: CountNotBegun tells
+// the two apart by that.
 func (q *Queries) CloseToRestart(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, closeToRestart, id)
 	return err
@@ -325,11 +327,11 @@ const conversationRuns = `-- name: ConversationRuns :many
 SELECT r.conversation, r.outside,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id AND NOT a.added_midway)::text[] AS askers
 FROM bot_runs r
-WHERE r.bot_grn = $1 AND r.ended IS DISTINCT FROM 'not_begun' AND r.ended IS DISTINCT FROM 'not_chosen'
+WHERE r.bot_grn = $1 AND (coalesce(r.ended, '') NOT IN ('not_begun', 'not_chosen') OR r.outside)
   AND r.conversation = (
     SELECT l.conversation FROM bot_runs l
     WHERE l.org_grn = $2 AND l.bot_grn = $1 AND l.task_id = $3::uuid AND l.conversation IS NOT NULL
-        AND l.ended IS DISTINCT FROM 'not_begun' AND l.ended IS DISTINCT FROM 'not_chosen'
+        AND (coalesce(l.ended, '') NOT IN ('not_begun', 'not_chosen') OR l.outside)
     ORDER BY l.begun_at DESC
     LIMIT 1
 )
@@ -405,11 +407,15 @@ func (q *Queries) CopyRunRows(ctx context.Context, arg CopyRunRowsParams) error 
 const countNotBegun = `-- name: CountNotBegun :one
 SELECT count(DISTINCT r.id) FROM bot_run_rows mine
 JOIN bot_run_rows w ON w.row_id = mine.row_id AND w.run_id <> mine.run_id
-JOIN bot_runs r ON r.id = w.run_id AND r.ended = 'not_begun'
-WHERE mine.run_id = $1
+JOIN bot_runs r ON r.id = w.run_id
+    AND (r.ended = 'not_begun' OR r.ended = 'cut_off' AND r.restarted_at = r.ended_at)
+WHERE mine.run_id = $1 AND NOT EXISTS (
+    SELECT 1 FROM bot_run_rows o JOIN bot_runs p ON p.id = o.run_id
+    WHERE o.row_id = mine.row_id AND p.restarted_at >= r.begun_at AND p.restarted_at <> p.ended_at)
 `
 
-// The other runs of any row of this one that did not begin.
+// The other runs of any row of this one that did not begin since a person
+// last restarted that row.
 func (q *Queries) CountNotBegun(ctx context.Context, runID pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countNotBegun, runID)
 	var count int64
@@ -420,7 +426,7 @@ func (q *Queries) CountNotBegun(ctx context.Context, runID pgtype.UUID) (int64, 
 const countRunsByThemselves = `-- name: CountRunsByThemselves :one
 SELECT count(*) FROM bot_runs
 WHERE org_grn = $1 AND ($2::text IS NULL OR bot_grn = $2::text)
-  AND kind NOT IN ('chat', 'owner') AND ended_at IS NULL AND stop_at IS NULL
+  AND kind NOT IN ('chat', 'owner') AND session_id IS NULL AND ended_at IS NULL AND stop_at IS NULL
 `
 
 type CountRunsByThemselvesParams struct {
@@ -503,7 +509,11 @@ func (q *Queries) DropTurnRun(ctx context.Context, turnID pgtype.UUID) error {
 }
 
 const endQuietRuns = `-- name: EndQuietRuns :exec
-UPDATE bot_runs SET ended_at = now(), ended = CASE WHEN stop_at IS NULL THEN 'cut_off' ELSE 'stopped' END
+UPDATE bot_runs SET ended_at = now(), ended = CASE
+        WHEN stop_at IS NULL THEN 'cut_off'
+        WHEN kind = 'given' AND turn_id IS NULL THEN 'set_aside'
+        ELSE 'stopped'
+    END
 WHERE id IN (
     SELECT q.id FROM bot_runs q
     WHERE q.ended_at IS NULL AND (
@@ -521,7 +531,9 @@ type EndQuietRunsParams struct {
 	Max         int32
 }
 
-// A row another transaction holds is left to the next pass.
+// A row another transaction holds is left to the next pass. Of given work at
+// a desktop that was told to stop and said nothing, garam does not know
+// whether it began, so it is set aside for who asked to restart.
 func (q *Queries) EndQuietRuns(ctx context.Context, arg EndQuietRunsParams) error {
 	_, err := q.db.Exec(ctx, endQuietRuns, arg.Grace, arg.RenewWithin, arg.Max)
 	return err
@@ -1196,6 +1208,17 @@ func (q *Queries) RunForRestart(ctx context.Context, id pgtype.UUID) (RunForRest
 	return i, err
 }
 
+const runGoneOn = `-- name: RunGoneOn :one
+SELECT EXISTS (SELECT 1 FROM bot_runs WHERE after_id = $1::uuid)
+`
+
+func (q *Queries) RunGoneOn(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, runGoneOn, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const runHasRows = `-- name: RunHasRows :one
 SELECT EXISTS (SELECT 1 FROM bot_run_rows WHERE run_id = $1)
 `
@@ -1487,6 +1510,15 @@ func (q *Queries) RunsToRecheck(ctx context.Context, arg RunsToRecheckParams) ([
 	return items, nil
 }
 
+const shareOrg = `-- name: ShareOrg :exec
+SELECT 1 FROM orgs WHERE grn = $1 FOR SHARE
+`
+
+func (q *Queries) ShareOrg(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, shareOrg, orgGrn)
+	return err
+}
+
 const shareWaitingTasks = `-- name: ShareWaitingTasks :exec
 SELECT 1 FROM tasks t
 WHERE (t.org_grn, t.id) IN (
@@ -1508,7 +1540,8 @@ SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
     EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked,
     (r.ended IS NOT NULL AND r.ended IN ('cut_off', 'set_aside') AND r.restarted_at IS NULL
-        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id))::boolean AS restartable
+        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id)
+        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS restartable
 FROM bot_runs r
 WHERE r.id = $2 AND r.org_grn = $3 AND r.bot_grn = $4
     AND (r.ended_at IS NULL OR r.ended_at > now() - $5::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
@@ -1570,7 +1603,8 @@ SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
     EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked,
     (r.ended IS NOT NULL AND r.ended IN ('cut_off', 'set_aside') AND r.restarted_at IS NULL
-        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id))::boolean AS restartable
+        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id)
+        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS restartable
 FROM bot_runs r
 WHERE r.org_grn = $2 AND r.bot_grn = $3
     AND (r.ended_at IS NULL OR r.ended_at > now() - $4::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
@@ -1771,7 +1805,7 @@ func (q *Queries) StartsOfAsker(ctx context.Context, arg StartsOfAskerParams) (S
 const startsOfBot = `-- name: StartsOfBot :one
 SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
 WHERE bot_grn = $1 AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
-  AND ended IS DISTINCT FROM 'not_chosen'
+  AND (ended IS DISTINCT FROM 'not_chosen' OR outside)
 `
 
 type StartsOfBotRow struct {
@@ -1789,7 +1823,7 @@ func (q *Queries) StartsOfBot(ctx context.Context, botGrn string) (StartsOfBotRo
 const startsOfOrg = `-- name: StartsOfOrg :one
 SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
 WHERE org_grn = $1 AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
-  AND ended IS DISTINCT FROM 'not_chosen'
+  AND (ended IS DISTINCT FROM 'not_chosen' OR outside)
 `
 
 type StartsOfOrgRow struct {
@@ -1798,7 +1832,8 @@ type StartsOfOrgRow struct {
 }
 
 // A run that a desktop did not choose to make counts for who asked alone,
-// so that nobody its owner passes over uses up the bot's starts.
+// so that nobody its owner passes over uses up the bot's starts. A marked
+// one was read from, and counts.
 func (q *Queries) StartsOfOrg(ctx context.Context, orgGrn string) (StartsOfOrgRow, error) {
 	row := q.db.QueryRow(ctx, startsOfOrg, orgGrn)
 	var i StartsOfOrgRow
@@ -1814,14 +1849,25 @@ WITH RECURSIVE chain AS (
     SELECT c.id, r.begun_at, r.after_id FROM bot_runs r JOIN chain c ON r.id = c.after_id
 )
 UPDATE bot_runs SET stop_at = now()
-WHERE id IN (SELECT id FROM chain GROUP BY id HAVING min(begun_at) <= now() - $1::interval)
-  AND ended_at IS NULL AND stop_at IS NULL
+WHERE id IN (
+    SELECT q.id FROM bot_runs q
+    WHERE q.id IN (SELECT c.id FROM chain c GROUP BY c.id HAVING min(c.begun_at) <= now() - $1::interval)
+      AND q.ended_at IS NULL AND q.stop_at IS NULL
+    ORDER BY q.begun_at
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
 `
+
+type StopLongDeskRunsParams struct {
+	Lasts pgtype.Interval
+	Max   int32
+}
 
 // Given work at a desktop lasts as long as a turn of it does, from the
 // first of the runs that went on in each other's place.
-func (q *Queries) StopLongDeskRuns(ctx context.Context, lasts pgtype.Interval) error {
-	_, err := q.db.Exec(ctx, stopLongDeskRuns, lasts)
+func (q *Queries) StopLongDeskRuns(ctx context.Context, arg StopLongDeskRunsParams) error {
+	_, err := q.db.Exec(ctx, stopLongDeskRuns, arg.Lasts, arg.Max)
 	return err
 }
 
@@ -1858,7 +1904,7 @@ func (q *Queries) StopRun(ctx context.Context, arg StopRunParams) error {
 const stopRunsByThemselves = `-- name: StopRunsByThemselves :exec
 UPDATE bot_runs SET stop_at = now()
 WHERE org_grn = $1 AND ($2::text IS NULL OR bot_grn = $2::text)
-  AND kind NOT IN ('chat', 'owner') AND ended_at IS NULL AND stop_at IS NULL
+  AND kind NOT IN ('chat', 'owner') AND session_id IS NULL AND ended_at IS NULL AND stop_at IS NULL
 `
 
 type StopRunsByThemselvesParams struct {

@@ -53,7 +53,7 @@ func (d *Desk) Begin(ctx context.Context, b botrun.Beginning, may, still May) (b
 	} else {
 		var before botrun.Before
 		before, err = d.runs.Before(ctx, b)
-		if err == nil && len(before.Rows) == 0 {
+		if err == nil && before.Kind != botrun.KindGiven {
 			return d.runs.Begin(ctx, b)
 		}
 		if err == nil {
@@ -77,6 +77,12 @@ func (d *Desk) start(ctx context.Context, work DeskWork, b botrun.Beginning, may
 		return err
 	}
 	_, err = work.StartAt(ctx, b, c, d.rule.limits)
+	// Another took the rows while who asked was being asked.
+	if errors.Is(err, botrun.ErrState) {
+		if _, now := work.Named(ctx, b.Org, b.Bot, b.Rows); errors.Is(now, botrun.ErrStarted) {
+			return now
+		}
+	}
 	return err
 }
 

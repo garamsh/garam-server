@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -74,7 +75,7 @@ func (s *Store) Named(ctx context.Context, org, bot grn.GRN, rows []string) (bot
 	if errors.Is(err, task.ErrNotFound) {
 		return out, botrun.ErrNoRow
 	}
-	return out, errors.Join(err, refused)
+	return out, cmp.Or(err, refused)
 }
 
 // StartAt begins the run of c at the session of b, as [Store.Start] does
@@ -96,7 +97,7 @@ func (s *Store) StartAt(ctx context.Context, b botrun.Beginning, c botrun.Candid
 // asked again but whether they did.
 func (s *Store) GoOnAt(ctx context.Context, b botrun.Beginning, before botrun.Before, l botrun.Limits) (string, error) {
 	id, err := uuid.Parse(before.Task)
-	if err != nil {
+	if err != nil || len(before.Rows) == 0 {
 		return "", botrun.ErrState
 	}
 	ids := make([]pgtype.UUID, len(before.Rows))
@@ -108,15 +109,8 @@ func (s *Store) GoOnAt(ctx context.Context, b botrun.Beginning, before botrun.Be
 		ids[i] = uid(parsed)
 	}
 	var run string
-	err = s.keys.WithAllKeys(ctx, "go on with given work", func(tx pgx.Tx, pages seal.PageKeys, keys seal.Keys) error {
+	err = s.keys.WithAllKeys(ctx, "go on with given work", func(tx pgx.Tx, pages seal.PageKeys, _ seal.Keys) error {
 		t := onTask{tx: tx, q: db.New(tx), key: taskKey{keys: pages, owner: seal.Owner{GRN: b.Org.String()}, org: b.Org, task: id}}
-		if s.holds != nil {
-			if held, err := s.holds(ctx, tx, keys, b.Org, b.Bot); err != nil {
-				return err
-			} else if held {
-				return botrun.ErrState
-			}
-		}
 		if err := botrunpg.LockDesk(ctx, tx, b); err != nil {
 			return err
 		}

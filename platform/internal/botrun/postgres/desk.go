@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -20,6 +21,12 @@ func past(which error, at time.Time) error {
 	return &botrun.Limited{Err: which, After: max(time.Second, time.Until(at.Add(time.Hour)))}
 }
 
+// full is the refusal of [botrun.MaxOpen]: one nobody renews is ended
+// after [botrun.RenewWithin].
+func full() error {
+	return &botrun.Limited{Err: botrun.ErrTooMany, After: botrun.RenewWithin}
+}
+
 // Made answers the run that the request of b made, told to stop where it
 // is over, and false where it made none. It is botrun.ErrState where it
 // made a run that b does not ask for.
@@ -27,7 +34,7 @@ func (s *Store) Made(ctx context.Context, b botrun.Beginning) (botrun.Standing, 
 	request, ok := parse(b.Request)
 	_, session, err := place(botrun.Place{Session: b.Session})
 	if !ok || err != nil {
-		return botrun.Standing{}, false, errors.Join(err, botrun.ErrState)
+		return botrun.Standing{}, false, cmp.Or(err, error(botrun.ErrState))
 	}
 	row, err := s.q.RunOfRequest(ctx, db.RunOfRequestParams{SessionID: session, BotGrn: b.Bot.String(), RequestID: request})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -75,7 +82,7 @@ func (s *Store) Before(ctx context.Context, b botrun.Beginning) (botrun.Before, 
 	id, ok := parse(b.After)
 	_, session, err := place(botrun.Place{Session: b.Session})
 	if !ok || err != nil {
-		return botrun.Before{}, errors.Join(err, botrun.ErrNotFound)
+		return botrun.Before{}, cmp.Or(err, error(botrun.ErrNotFound))
 	}
 	run, err := s.q.RunBefore(ctx, db.RunBeforeParams{
 		ID: id, BotGrn: b.Bot.String(), SessionID: session, RenewWithin: interval(botrun.RenewWithin),
@@ -110,9 +117,14 @@ func (s *Store) rowsOf(ctx context.Context, q *db.Queries, run pgtype.UUID) ([]s
 }
 
 // LockDesk has one request at a time begin a run of the bot from the
-// session, in tx. It comes before the lock of a task.
+// session, in tx. It comes before the lock of a task, and holds the
+// organization first, as its deletion takes it before its tasks.
 func LockDesk(ctx context.Context, tx pgx.Tx, b botrun.Beginning) error {
-	return pgxerr.Classify(db.New(tx).LockRunsOf(ctx, db.LockRunsOfParams{SessionID: b.Session, BotGrn: b.Bot.String()}),
+	q := db.New(tx)
+	if err := q.ShareOrg(ctx, b.Org.String()); err != nil {
+		return pgxerr.Classify(err, "hold the organization", nil, nil)
+	}
+	return pgxerr.Classify(q.LockRunsOf(ctx, db.LockRunsOfParams{SessionID: b.Session, BotGrn: b.Bot.String()}),
 		"lock the runs of a session", nil, nil)
 }
 
@@ -158,7 +170,7 @@ func GoOnAtDesk(ctx context.Context, tx pgx.Tx, b botrun.Beginning, g Given, l b
 	after, ok := parse(b.After)
 	_, session, err := place(botrun.Place{Session: b.Session})
 	if !ok || err != nil {
-		return "", errors.Join(err, botrun.ErrNotFound)
+		return "", cmp.Or(err, error(botrun.ErrNotFound))
 	}
 	before, err := q.RunBefore(ctx, db.RunBeforeParams{
 		ID: after, BotGrn: b.Bot.String(), SessionID: session, RenewWithin: interval(botrun.RenewWithin),
@@ -210,7 +222,7 @@ func startable(ctx context.Context, q *db.Queries, b botrun.Beginning, g Given, 
 		return pgxerr.Classify(err, "count the open runs", nil, nil)
 	}
 	if open >= botrun.MaxOpen {
-		return botrun.ErrTooMany
+		return full()
 	}
 	if err := q.LockStartsOf(ctx, g.Org); err != nil {
 		return pgxerr.Classify(err, "lock the starts of an organization", nil, nil)
@@ -224,7 +236,7 @@ func newDeskRun(
 	request, ok := parse(b.Request)
 	_, session, err := place(botrun.Place{Session: b.Session})
 	if !ok || err != nil {
-		return pgtype.UUID{}, errors.Join(err, botrun.ErrState)
+		return pgtype.UUID{}, cmp.Or(err, error(botrun.ErrState))
 	}
 	run, err := q.NewDeskRun(ctx, db.NewDeskRunParams{
 		OrgGrn: g.Org, BotGrn: g.Bot.String(), SessionID: session, RequestID: request, AfterID: after, Outside: outside,
