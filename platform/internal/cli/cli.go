@@ -110,7 +110,6 @@
 //	                       company's data (default false, ADR-0479).
 //	                       What was prepared is deleted at its time
 //	                       either way
-<<<<<<< HEAD
 //	GARAM_STAFF_READERS    the GRNs, with commas between them, of the
 //	                       accounts that are garam's staff, who read what
 //	                       an owner allowed (optional for serve api, and
@@ -118,13 +117,6 @@
 //	                       have no route and no owner is offered it. serve
 //	                       api does not start with it while a row is in
 //	                       plaintext, and garam cowork unseal is refused
-//	GARAM_TASKS_MOVE       whether serve api moves the organizations that
-//	                       hold tasks of before to the base (default
-//	                       false). Off, one moves by itself only where it
-//	                       holds none, and the rest stay as they were
-//	                       (ADR-0494)
-=======
->>>>>>> origin/dev
 //	GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE  hex-encoded key the
 //	                       organizations' plugin registry credentials
 //	                       are sealed under, readable by its owner alone

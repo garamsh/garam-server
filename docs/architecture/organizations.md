@@ -799,6 +799,8 @@ decides each:
 - A person's own bot stands in a team only where its owner does too. A
   team or a project made again under the same name is another one than
   the grant named.
+- The runs are those that who may configure the bot is listed: of one
+  that a person's own words began, only that it runs.
 - No answer has a word of a chat or an email, or names a task by its
   title. What a page or a task links is named by its ID and asked for by
   itself.

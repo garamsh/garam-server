@@ -90,10 +90,6 @@ func TestStaff_NoCommandShowsContentOrLetsAnybodyIn(t *testing.T) {
 		{"garam policy-feed stop", nil, "", false},
 		{"garam probe", []string{"http://127.0.0.1:1/healthz"}, "", true},
 		{"garam retire-message-signing-key", []string{"none"}, "", true},
-		{"garam tasks status", nil, "", false},
-		{"garam tasks leave", []string{w.org.String(), w.page}, "", true},
-		{"garam tasks pass", []string{w.org.String()}, "", true},
-		{"garam tasks back", []string{"--lose-changes"}, "", false},
 		{"garam cowork unseal", nil, "", false},
 	}
 

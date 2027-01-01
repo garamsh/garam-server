@@ -413,17 +413,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-<<<<<<< HEAD
 	staff, err := staffReaders()
 	if err != nil {
 		return err
 	}
-	tasksMoveAll, err := envBool(envTasksMove, "false")
-	if err != nil {
-		return err
-	}
-=======
->>>>>>> origin/dev
 	defaultEngine, err := bot.ParseEngine(envOr(envDefaultBotEngine, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envDefaultBotEngine))

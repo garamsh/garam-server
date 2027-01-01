@@ -68,34 +68,42 @@ type staffRun struct {
 	ID      string      `json:"id"`
 	Kind    botrun.Kind `json:"kind"`
 	Outside bool        `json:"outside"`
-	BegunAt time.Time   `json:"begunAt"`
-	EndedAt *time.Time  `json:"endedAt,omitempty"`
-	Ended   string      `json:"ended,omitempty"`
-	Askers  []string    `json:"askers"`
+	// State is running, or how the run ended.
+	State   string     `json:"state"`
+	BegunAt time.Time  `json:"begunAt"`
+	EndedAt *time.Time `json:"endedAt,omitempty"`
+	Askers  []string   `json:"askers,omitempty"`
 }
 
+// readStaffRuns answers the runs that who may configure the bot is
+// listed. Of one that a person's own words began that is only that it
+// runs, with nobody named (garam ADR-0481).
 func readStaffRuns(s *Server, r *http.Request, may staffReader) (staffAnswer, error) {
 	after := r.URL.Query().Get("after")
-	p, err := listfilter.ParsePage(nil, &after, staffPage)
+	page, err := listfilter.ParsePage(nil, &after, staffPage)
 	if err != nil {
 		return staffAnswer{}, errStaffAfter
 	}
-	bot, size := staffBot(r, may.org), p.Filter()
-	runs, err := s.staffReading.Runs.RunsOf(r.Context(), may.org, bot, size.After, size.Limit)
+	bot, viewer := staffBot(r, may.org), botrun.Viewer{Configures: true}
+	found, next, err := shownRuns(r.Context(), s.staffReading.Runs, botrun.ShownQuery{Org: may.org, Bot: bot, Viewer: viewer}, page)
 	if err != nil {
 		return staffAnswer{}, err
 	}
-	runs, next := listfilter.Cut(runs, p, func(r botrun.Ran) listfilter.Cursor { return listfilter.At(r.BegunAt, r.ID) })
 	out := struct {
 		Runs []staffRun `json:"runs"`
 		Next *string    `json:"next,omitempty"`
-	}{Runs: make([]staffRun, len(runs)), Next: next}
-	for i, r := range runs {
-		out.Runs[i] = staffRun{
-			ID: r.ID, Kind: r.Kind, Outside: r.Outside, BegunAt: r.BegunAt.UTC(), EndedAt: utc(r.EndedAt), Ended: r.Ended, Askers: append([]string{}, r.Askers...),
+	}{Runs: make([]staffRun, len(found)), Next: next}
+	for i, run := range found {
+		out.Runs[i] = staffRun{ID: run.ID, Kind: run.Kind, Outside: run.Outside, State: run.State, BegunAt: run.BegunAt.UTC()}
+		if !run.EndedAt.IsZero() {
+			ended := run.EndedAt.UTC()
+			out.Runs[i].EndedAt = &ended
+		}
+		if viewer.Whole(run) {
+			out.Runs[i].Askers = run.Askers
 		}
 	}
-	return may.list(staffaccess.KindRuns, bot, len(runs), out), nil
+	return may.list(staffaccess.KindRuns, bot, len(found), out), nil
 }
 
 // staffRecord is one thing a bot did: a change it made, or a call of a

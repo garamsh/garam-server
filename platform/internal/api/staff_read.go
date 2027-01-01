@@ -16,7 +16,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/document"
-	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
@@ -53,9 +52,10 @@ type BotSettings interface {
 	WriteBot(ctx context.Context, org, bot grn.GRN, w orgexport.Writer) error
 }
 
-// BotRuns answers the runs of a bot, the latest first.
-type BotRuns interface {
-	RunsOf(ctx context.Context, org, bot grn.GRN, after listfilter.Cursor, most int) ([]botrun.Ran, error)
+// ShownRuns answers the runs of a bot that a viewer is listed, the latest
+// first.
+type ShownRuns interface {
+	Shown(ctx context.Context, q botrun.ShownQuery) ([]botrun.Shown, error)
 }
 
 // StaffReading is what garam's staff read by. What reads content does it
@@ -67,7 +67,7 @@ type StaffReading struct {
 	Documents StaffDocuments
 	Tasks     StaffTasks
 	Bots      []BotSettings
-	Runs      BotRuns
+	Runs      ShownRuns
 	// Records is the access log, of which staff read what a bot did.
 	Records accesslog.Store
 }

@@ -28,7 +28,7 @@ func (w *staffReadWorld) join(t *testing.T, of, member grn.GRN) {
 func (w *staffReadWorld) didOf(t *testing.T, bot grn.GRN, ago time.Duration) (run string) {
 	t.Helper()
 	require.NoError(t, w.pool.QueryRow(t.Context(), `INSERT INTO bot_runs (org_grn, bot_grn, kind, begun_at, ended_at, ended)
-		VALUES ($1, $2, 'chat', now() - $3::interval, now(), 'done') RETURNING id`, w.org.String(), bot.String(), ago).Scan(&run))
+		VALUES ($1, $2, 'automation', now() - $3::interval, now(), 'done') RETURNING id`, w.org.String(), bot.String(), ago).Scan(&run))
 	execSQL(t, w.pool, `INSERT INTO bot_run_askers (run_id, who_grn) VALUES ($1, $2)`, run, w.owner.String())
 	execSQL(t, w.pool, `INSERT INTO connection_calls (id, org_grn, bot_grn, connection, provider, connection_number, tool, run_id, request_id, askers, was_asked, state, digest, asked_at)
 		VALUES ($1, $2, $3, 'notes', 'notion', 1, 'search', $4, $5, $6, false, 'done', 'x', now() - $7::interval)`,
@@ -64,6 +64,11 @@ func TestStaffRead_ABotIsReadWhereItStandsInWhatIsOpen(t *testing.T) {
 	w.join(t, w.project, elsewhere)
 	first, last := w.didOf(t, cluster, 2*time.Hour), w.didOf(t, cluster, time.Hour)
 	w.didOf(t, elsewhere, time.Minute)
+	// Who talks with it is between them: one that goes on is only there.
+	var talking string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `INSERT INTO bot_runs (org_grn, bot_grn, kind) VALUES ($1, $2, 'chat') RETURNING id`, w.org.String(), cluster.String()).Scan(&talking))
+	execSQL(t, w.pool, `INSERT INTO bot_runs (org_grn, bot_grn, kind, ended_at, ended) VALUES ($1, $2, 'chat', now(), 'done')`, w.org.String(), cluster.String())
+	execSQL(t, w.pool, `INSERT INTO bot_run_askers (run_id, who_grn) SELECT id, $1 FROM bot_runs WHERE kind = 'chat'`, w.owner.String())
 	// What another bot did at its asking is the other's.
 	execSQL(t, w.pool, `UPDATE org_changes SET asked_by = $2 WHERE actor_grn = $1`, elsewhere.String(), []string{cluster.String()})
 	w.allowed(t, staffaccess.Scope{Thing: w.team, Opens: staffaccess.Bots}, staffaccess.Scope{Thing: w.project, Opens: staffaccess.Documents})
@@ -87,15 +92,21 @@ func TestStaffRead_ABotIsReadWhereItStandsInWhatIsOpen(t *testing.T) {
 
 	var runs struct {
 		Runs []struct {
-			ID, Kind, Ended string
+			ID, Kind, State string
+			EndedAt         *time.Time
 			Askers          []string
 		}
 		Next *string
 	}
 	w.read(t, "/bots/"+cluster.Identifier+"/runs", &runs)
-	require.Len(t, runs.Runs, 2)
-	assert.Equal(t, []string{last, first}, []string{runs.Runs[0].ID, runs.Runs[1].ID}, "the latest first")
-	assert.Equal(t, []string{w.owner.String()}, runs.Runs[0].Askers)
+	require.Len(t, runs.Runs, 3)
+	assert.Equal(t, []string{talking, last, first}, []string{runs.Runs[0].ID, runs.Runs[1].ID, runs.Runs[2].ID}, "the latest first")
+	assert.Equal(t, "running", runs.Runs[0].State)
+	assert.Nil(t, runs.Runs[0].EndedAt)
+	assert.Empty(t, runs.Runs[0].Askers)
+	assert.Equal(t, "done", runs.Runs[1].State)
+	assert.NotNil(t, runs.Runs[1].EndedAt)
+	assert.Equal(t, []string{w.owner.String()}, runs.Runs[1].Askers)
 	assert.Nil(t, runs.Next)
 
 	var did staffRecordsRead
@@ -114,7 +125,7 @@ func TestStaffRead_ABotIsReadWhereItStandsInWhatIsOpen(t *testing.T) {
 
 	id := cluster.String()
 	assert.Equal(t, []string{
-		"Gina bots " + w.team.String() + " 1", "Gina bot " + id, "Gina runs " + id + " 2", "Gina records " + id + " 4",
+		"Gina bots " + w.team.String() + " 1", "Gina bot " + id, "Gina runs " + id + " 3", "Gina records " + id + " 4",
 	}, w.lines(t))
 
 	for _, path := range []string{"", "/runs", "/records"} {

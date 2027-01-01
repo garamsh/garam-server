@@ -251,18 +251,3 @@ func RunSweep(ctx context.Context, s Sweeper, every time.Duration, warn func(err
 		}
 	}
 }
-
-// Ran is one run as a list of them has it, with nothing that was said in
-// it.
-type Ran struct {
-	ID   string
-	Kind Kind
-	// Outside is whether words from outside the organization were in it.
-	Outside bool
-	BegunAt time.Time
-	EndedAt *time.Time
-	// Ended is how it ended, empty while it goes on.
-	Ended string
-	// Askers are who asked in it.
-	Askers []string
-}
