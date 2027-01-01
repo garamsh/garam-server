@@ -214,8 +214,19 @@ func TestCoworkLocks_WhatIsDoneToATreeTogetherMeetsNoDeadlock(t *testing.T) {
 			_, err = l.store.Publish(ctx, l.w.org, ada, id, above)
 			return err
 		},
+		// A page that is in the trash: of any page most are not, and a
+		// busy machine may never happen on one that is.
 		"restore": func() error {
-			_, err := l.store.RestoreNode(ctx, l.w.org, bob, one(all), document.NodeRestore{ToTop: true})
+			var id string
+			err := l.w.pool.QueryRow(ctx, `SELECT id::text FROM cowork_nodes
+				WHERE org_grn = $1 AND trashed_at IS NOT NULL ORDER BY random() LIMIT 1`, l.w.org.String()).Scan(&id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return document.ErrNotTrashed
+			}
+			if err != nil {
+				return err
+			}
+			_, err = l.store.RestoreNode(ctx, l.w.org, bob, id, document.NodeRestore{ToTop: true})
 			return err
 		},
 	}

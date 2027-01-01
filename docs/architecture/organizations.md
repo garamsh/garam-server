@@ -1216,8 +1216,8 @@ the mark. Its run reads the pages the task links and those under them,
 each only where everybody in the task may read it, and one more only once
 its owner let it. It edits, adds and comments on the first alone. The
 task counts as something read: a write on a page with a reader outside
-the task is refused and asked of the owner, whose question names the
-task itself among its pages, by its ID and title. Cowork signs what was
+the task is refused and asked of the owner, whose question says it is
+of the task's own words and names them as no page. Cowork signs what was
 written and asks the base for the bot's name. What was read and let have
 stays the Cowork's
 ([ADR-0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)).
@@ -1303,6 +1303,9 @@ and nothing is let once the errand is over. The owner lets only what
 they may read themself. A question shows 100 pages and 200 readers at
 most: past that, and where the organization has more readers than the
 policy service is asked about, nobody is named and `let` is not taken.
+Of a task's own words the service is asked about bots alone, its people
+being known from the page's sharing, so there its bots alone are
+counted.
 `presses` says which buttons are. Letting the whole organization have a
 page holds for whoever joins it, and for no bot of it by itself.
 `cowork_errand_events` keeps each `let` with its page and its readers
