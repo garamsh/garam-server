@@ -1,6 +1,6 @@
 # ADR 0469: A change to a screen runs the browser suites before the merge
 
-> Status: accepted
+> Status: superseded by ADR-0488
 > Date: 2026-12-28
 
 ## Context

@@ -520,7 +520,7 @@ func TestOutsideWords_WhatWasThereIsReadByWhoWroteIt(t *testing.T) {
 	w := newMarkWorld(t, "markold")
 	step := func(name string) {
 		t.Helper()
-		sql, err := os.ReadFile(migrationsDir(t) + "/000294_outside_words_of_before." + name + ".sql")
+		sql, err := os.ReadFile(migrationsDir(t) + "/000268_outside_words_of_before." + name + ".sql")
 		require.NoError(t, err)
 		execSQL(t, w.pool, string(sql))
 	}
