@@ -229,10 +229,13 @@ func TestChatSealing_WithoutItsKeyNothingIsStoredAndATurnWaits(t *testing.T) {
 			_, err := closed.Messages(ctx, w.org, w.ada, bot, false, firstChatPage)
 			return err
 		},
-		"list":   func() error { _, err := closed.Conversations(ctx, w.org, w.ada, firstChatPage); return err },
-		"name":   func() error { return closed.SetSettings(ctx, w.org, w.ada, bot, chat.Settings{Name: &name}) },
-		"claim":  func() error { _, err := w.claims(closed); return err },
-		"reply":  func() error { _, _, err := closed.ReplyTurn(ctx, w.bot, turn, "", chat.Answer{Body: secret}); return err },
+		"list":  func() error { _, err := closed.Conversations(ctx, w.org, w.ada, firstChatPage); return err },
+		"name":  func() error { return closed.SetSettings(ctx, w.org, w.ada, bot, chat.Settings{Name: &name}) },
+		"claim": func() error { _, err := w.claims(closed); return err },
+		"reply": func() error {
+			_, _, err := closed.ReplyTurn(ctx, w.bot, turn, "", chat.Answer{Body: secret})
+			return err
+		},
 		"refuse": func() error { return closed.RefuseTurn(ctx, w.bot, turn) },
 	} {
 		err := call()
