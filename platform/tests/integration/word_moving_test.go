@@ -13,8 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
 
-	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
-	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -281,7 +279,7 @@ func TestWordMoving_AnAccountIsErasedMeanwhile(t *testing.T) {
 	}
 	for _, b := range buyers {
 		erasing.Go(func() error {
-			return accountpg.New(w.pool, w.on.docs).WithCowork(documentpg.EraseEventsOf).Erase(ctx, b.who)
+			return accountsOn(w.pool).Erase(ctx, b.who)
 		})
 	}
 	require.NoError(t, erasing.Wait())
