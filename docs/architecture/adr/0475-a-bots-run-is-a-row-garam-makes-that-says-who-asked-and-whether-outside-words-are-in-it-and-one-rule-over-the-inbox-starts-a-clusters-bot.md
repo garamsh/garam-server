@@ -17,7 +17,10 @@
 > decisions 8 and 9 amended by
 > [ADR-0478](./0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
 > (a call from Slack starts a bot, and its run's last words are posted in
-> the thread)
+> the thread);
+> decisions 1 and 7 amended by
+> [ADR-0496](./0496-a-write-that-words-a-task-adds-its-writer-to-the-runs-on-it-in-the-writes-transaction-and-a-person-confirms-the-version-they-saw.md)
+> (what is kept of who asked and of a confirmation)
 > Date: 2026-12-31
 
 garam's ADR-0481 says which work starts a bot of an organization, with

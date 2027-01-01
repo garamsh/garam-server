@@ -14,7 +14,6 @@ output-options:
     - askForEmailDomain
     - changeStaffAccess
     - confirmEmailAddress
-    - confirmTask
     - createBotAutomation
     - createBotWait
     - deleteBotAutomation
