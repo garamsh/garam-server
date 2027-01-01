@@ -377,6 +377,13 @@ func (s *Calls) Settle(ctx context.Context, c connection.Call) (bool, error) {
 	return written, pgxerr.Classify(err, "settle a connection call", nil, nil)
 }
 
+// CancelOfRunAskerGone cancels in tx the calls that wait in the run,
+// which is about to be told to stop for who asked in it.
+func CancelOfRunAskerGone(ctx context.Context, tx pgx.Tx, run uuid.UUID) error {
+	err := db.New(tx).CancelCallsOfRunAskerGone(ctx, uid(run))
+	return pgxerr.Classify(err, "cancel the calls of an asker gone", nil, nil)
+}
+
 // Refusal implements connection.CallStore.
 func (s *Calls) Refusal(ctx context.Context, c connection.Call, owner grn.GRN) (connection.Reason, error) {
 	people := texts(c.Askers)

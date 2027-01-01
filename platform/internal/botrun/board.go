@@ -30,6 +30,9 @@ type Shown struct {
 	// Askers are who asked for it, and Asked that the viewer is one.
 	Askers []string
 	Asked  bool
+	// Restartable is that the run was cut off or set aside, was not
+	// started again, and has rows to start on.
+	Restartable bool
 	// Task is the task the run is on, empty where it is on none.
 	Task string
 }
@@ -88,4 +91,8 @@ type Board interface {
 	ForStop(ctx context.Context, org, bot grn.GRN, id string, who grn.GRN) (ToStop, error)
 	// Stop tells the run to stop. One that ended is left as it is.
 	Stop(ctx context.Context, id string) error
+	// Restart has what the run id was started for wait to start again.
+	// It is ErrState for a run that was not cut off or set aside or was
+	// started for nothing, and nil for one started again before.
+	Restart(ctx context.Context, id string) error
 }

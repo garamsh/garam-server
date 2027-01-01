@@ -51,6 +51,9 @@ WHERE grn = @grn RETURNING deletion_requested_at, deletion_due_at;
 UPDATE org_members m SET suspended_at = u.deletion_requested_at, suspended_by_deletion = true
 FROM users u WHERE u.grn = $1 AND m.user_grn = u.grn AND m.suspended_at IS NULL;
 
+-- name: OrgsOfMember :many
+SELECT org_grn FROM org_members WHERE user_grn = $1 ORDER BY org_grn;
+
 -- name: EndSessionsOf :exec
 DELETE FROM sessions WHERE user_grn = $1;
 
