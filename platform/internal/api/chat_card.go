@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -81,6 +82,17 @@ func (s *Server) cardBot(r *http.Request, orgSlug apigen.Org) (*caller, error) {
 // its choices and the contacts it names.
 func draftOf(body apigen.ChatCardDraft) ([]card.Choice, []string, error) {
 	kind := card.Kind(body.Kind)
+	if (kind == chat.KindAutomation) != (body.Automation != nil) {
+		return nil, nil, chat.ErrCardDraft
+	}
+	if kind == chat.KindAutomation {
+		// Its message keeps to the rules of every card's.
+		asked := card.Draft{Kind: card.KindChoose, Message: body.Message, Choices: []card.Choice{{Title: "on"}}}
+		if body.Task != nil || body.Choices != nil || body.Contacts != nil || card.Check(asked) != nil {
+			return nil, nil, chat.ErrCardDraft
+		}
+		return nil, nil, nil
+	}
 	if kind != card.KindChoose && kind != card.KindContact || kind != card.KindChoose && body.Task != nil {
 		return nil, nil, chat.ErrCardDraft
 	}
@@ -212,6 +224,12 @@ func (s *Server) askCard(r *http.Request, orgSlug apigen.Org) error {
 			}
 		}
 	}
+	if body.Automation != nil {
+		asking.Automation = body.Automation.String()
+		if asking.AutomationVersion, err = s.draftedIn(r, c, turn.Person, asking.Automation); err != nil {
+			return err
+		}
+	}
 	if body.Task != nil {
 		asking.Task = body.Task.Id
 		if asking.Question, err = s.askOnTask(r, c, turn.Person, body); err != nil {
@@ -220,6 +238,23 @@ func (s *Server) askCard(r *http.Request, orgSlug apigen.Org) error {
 	}
 	asking.Revision = card.Revision(asking.Card, asking.Effect())
 	return s.cards.Ask(ctx, turn, asking)
+}
+
+// draftedIn answers the version of the automation id, which the bot made
+// or changed for person in the run that asks.
+func (s *Server) draftedIn(r *http.Request, c *caller, person, id string) (int, error) {
+	if s.automations == nil {
+		return 0, errNoAutomations
+	}
+	at := forRun(r)
+	if at == nil {
+		return 0, automation.ErrNotFound
+	}
+	maker, err := grn.Parse(person)
+	if err != nil {
+		return 0, errorx.Wrap(err, "read who wrote a turn", errorx.KindInternal)
+	}
+	return s.automations.Drafted(r.Context(), c.org, c.user.GRN, maker, id, at.run.ID)
 }
 
 // askOnTask asks a card's question on the task it is about, as the bot
@@ -578,6 +613,9 @@ func cardToAPI(c chat.Card) apigen.ChatCard {
 			fact.Of = &one.Of
 		}
 		out.Facts = append(out.Facts, fact)
+	}
+	if id, err := uuid.Parse(c.Automation); err == nil {
+		out.Automation = &id
 	}
 	if c.Task != "" {
 		out.Task = &struct {

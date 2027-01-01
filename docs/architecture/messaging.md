@@ -628,6 +628,14 @@ garam's `lib/card`.
   longer chat with the bot may still close the card, which says nothing.
   The poll adds garam's line to the turn's body, what was pressed or
   that a card still waits, so a bot of any version reads it.
+- **A card of an automation shows the one it names as it is now**
+  ([ADR-0500](./adr/0500-an-automation-of-a-clusters-bot-is-one-sealed-row-that-the-bot-makes-off-and-its-maker-turns-on-in-the-press-of-its-card.md)).
+  The bot names one that it made or changed in the run that asks. A
+  change gives the card a new revision and refuses the press. The press
+  turns it on, or deletes one the bot made in that run, in the
+  transaction that keeps the answer, and holds the automation from before
+  it compares what was seen. The row names the automation, so that the
+  database takes the card of one back as it goes or its maker turns it on.
 - **A card about a task draws the task's question**, which is the record:
   it is answered on the task, and `TaskAnswered`
   (`platform/internal/chat/postgres/cards.go`) says the answer in the

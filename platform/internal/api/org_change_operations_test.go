@@ -37,6 +37,7 @@ var unrecordedOperations = map[string]string{
 	"catchUpCoworkLive":                 "asks a question and changes nothing of the organization",
 	"viewCoworkFile":                    "asks a question and changes nothing of the organization",
 	"deleteOrg":                         "the log goes with the organization",
+	"createBotAutomation":               "a person's own with a bot, as a chat is",
 	"sendTeamMail":                      "what a bot or a person says or takes, not the organization's setting",
 	"takeTeamMail":                      "what a bot or a person says or takes, not the organization's setting",
 	"replyTeamMail":                     "what a bot or a person says or takes, not the organization's setting",
