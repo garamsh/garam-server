@@ -127,7 +127,7 @@ func (s *Store) AddPublicSkill(ctx context.Context, org grn.GRN, a skill.Additio
 			ToAll: target.All, Teams: target.Teams, ChangedBy: a.By,
 		}
 		from := a.Source
-		return keepSkillVersion(ctx, q, org, put, pgtype.Bool{}, db.InsertSkillVersionParams{
+		return keepSkillVersion(ctx, q, org, put, nil, db.InsertSkillVersionParams{
 			PageVersion: int32(node.Version), AppliedBy: a.By,
 			SourceSkill: textOf(from.Skill), SourceVersion: pgtype.Int4{Int32: int32(from.Version), Valid: true},
 			SourceSha256: textOf(from.SHA256), SourceAuthor: textOf(from.Author),

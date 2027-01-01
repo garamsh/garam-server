@@ -14,8 +14,8 @@ require (
 	github.com/emersion/go-message v0.18.2
 	github.com/emersion/go-msgauth v0.7.3
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20270101111410-67c11df3b1d3
-	github.com/garamsh/garam/bot/api v0.24.1-0.20270101033023-23cd0efc0ebe
+	github.com/garamsh/garam/api v0.0.0-20270101114224-89e7f2aa0550
+	github.com/garamsh/garam/bot/api v0.24.1-0.20270101114224-89e7f2aa0550
 	github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939
 	github.com/garamsh/garam/lib/cowork v0.0.0-20261226162050-8048398090eb
@@ -60,6 +60,7 @@ require (
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
+	k8s.io/apimachinery v0.37.4
 	oras.land/oras-go/v2 v2.7.1
 )
 
@@ -268,7 +269,6 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/grpc/cmd/protoc-gen-go-grpc v1.6.2 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
-	k8s.io/apimachinery v0.37.4 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20260721132016-d427ff9ee9ad // indirect
 	k8s.io/utils v0.0.0-20260626114624-be93311217bd // indirect

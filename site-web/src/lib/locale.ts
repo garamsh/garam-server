@@ -46,15 +46,14 @@ export function namedAddress(
 /**
  * The addresses a path's `hreflang` names, the path's own among them,
  * or nothing where a page has one address. `x-default` is the address
- * that follows the browser, and English for the privacy page and the
- * terms, which have none.
+ * that follows the browser, and English for the privacy page, the
+ * terms and the help page, which have none.
  */
 export function languagesOf(
   path: string,
 ): Record<Locale | "x-default", string> | undefined {
-  const legal = /^\/(privacy|terms)(?:\/ko)?(\/previous|\/upcoming)?$/.exec(
-    path,
-  );
+  const legal =
+    /^\/(privacy|terms|help)(?:\/ko)?(\/previous|\/upcoming)?$/.exec(path);
   if (legal) {
     const [, name, version = ""] = legal;
     const en = `/${name}${version}`;
@@ -92,9 +91,9 @@ export function browserLocale(acceptLanguage: string | null): Locale {
 
 /**
  * The language a path is served in. `/en…` and `/ko…` name theirs. The privacy page and the terms, and
- * their other versions at `/previous` and `/upcoming` below each, are
- * written once per language, each at its own address, and `/abuse` in
- * English alone, so their language is the address's too; every other page
+ * their other versions at `/previous` and `/upcoming` below each, and
+ * the help page are written once per language, each at its own
+ * address, and `/abuse` in English alone, so their language is the address's too; every other page
  * follows the browser.
  */
 export function localeOfPath(
@@ -105,6 +104,8 @@ export function localeOfPath(
   if (named) return named.locale;
   const page = pathname.replace(/\/(previous|upcoming)$/, "");
   if (page === "/privacy/ko" || page === "/terms/ko") return "ko";
+  if (pathname === "/help/ko") return "ko";
+  if (pathname === "/help") return "en";
   if (page === "/privacy" || page === "/terms" || pathname === "/abuse")
     return "en";
   return browserLocale(acceptLanguage);

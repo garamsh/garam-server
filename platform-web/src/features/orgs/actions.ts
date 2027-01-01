@@ -37,6 +37,7 @@ export {
   type PluginVersionsResult,
   type RestartResult,
 } from "./api/bot-plugin-writes";
+export { runBots, type RunBotsState } from "./api/bot-run-writes";
 export {
   closeBotWorkspacePort,
   openBotWorkspacePort,

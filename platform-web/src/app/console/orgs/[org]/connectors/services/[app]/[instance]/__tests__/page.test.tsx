@@ -302,6 +302,12 @@ describe("cluster page, declared bots", () => {
     ["False", "Stopped", "Stopped", "Stopped on Field bot."],
     [
       "False",
+      "Paused",
+      "Stopped",
+      "Someone stopped it. Messages wait until it is started again.",
+    ],
+    [
+      "False",
       "DiskFull",
       "Stopped",
       "Stopped on Field bot: it filled its disk.",

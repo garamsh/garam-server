@@ -546,7 +546,11 @@ function useKept({ orgs, nickname, photo, chosen }: Props): Props {
  * What stands around the page: the garam console's frame on its own
  * screens, the app's sidebar and top bar on every other.
  */
-export function ShellChrome({ notice, ...read }: Props & Notice) {
+export function ShellChrome({
+  notice,
+  help,
+  ...read
+}: Props & Notice & { help?: string | null }) {
   const props = useKept(read);
   const frame = useConsoleFrame(props.orgs);
   if (frame !== null) {
@@ -556,6 +560,7 @@ export function ShellChrome({ notice, ...read }: Props & Notice) {
         orgs={props.orgs ?? []}
         nickname={props.nickname}
         notice={notice}
+        help={help}
       />
     );
   }

@@ -316,6 +316,7 @@ var feedClassification = map[string]string{
 	"putInstanceDeclaration":            "writes bot_declarations, which no trigger watches",
 	"deleteInstanceDeclaration":         "writes bot_declarations, which no trigger watches",
 	"startBotWorkspace":                 "writes bot_declarations, which no trigger watches",
+	"stopBotWorkspace":                  "writes bot_declarations, which no trigger watches",
 	"restartBotWorkspaces":              "writes bot_declarations, which no trigger watches",
 	"putBotPlugins":                     "writes bot_declarations, which no trigger watches",
 	"openBotWorkspacePort":              "sends a call on the live channel and writes nothing",
