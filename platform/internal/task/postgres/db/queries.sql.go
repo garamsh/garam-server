@@ -215,6 +215,30 @@ func (q *Queries) AwaitTaskErrand(ctx context.Context, arg AwaitTaskErrandParams
 	return err
 }
 
+const countChangedSinceMove = `-- name: CountChangedSinceMove :one
+WITH moved AS (SELECT org_grn, moved_at FROM task_moving WHERE moved_at IS NOT NULL)
+SELECT count(*) FROM (
+    SELECT t.org_grn, t.id FROM tasks t JOIN moved m USING (org_grn) WHERE t.made_at > m.moved_at
+    UNION SELECT c.org_grn, c.task_id FROM task_changes c JOIN moved m USING (org_grn) WHERE c.at > m.moved_at
+    UNION SELECT v.org_grn, v.task_id FROM task_moves v JOIN moved m USING (org_grn) WHERE v.at > m.moved_at
+    UNION SELECT k.org_grn, k.task_id FROM task_comments k JOIN moved m USING (org_grn)
+        WHERE k.at > m.moved_at OR k.edited_at > m.moved_at
+    UNION SELECT e.org_grn, e.task_id FROM task_errands e JOIN moved m USING (org_grn) WHERE e.made_at > m.moved_at
+    UNION SELECT q.org_grn, q.task_id FROM task_errand_questions q JOIN moved m USING (org_grn) WHERE q.at > m.moved_at
+    UNION SELECT a.org_grn, a.task_id FROM task_errand_answers a JOIN moved m USING (org_grn) WHERE a.at > m.moved_at
+    UNION SELECT g.org_grn, g.task_id FROM task_gone g JOIN moved m USING (org_grn)
+    UNION SELECT g.org_grn, g.task_id FROM task_gone_comments g JOIN moved m USING (org_grn)
+) AS changed
+`
+
+// The tasks of moved organizations made, changed or deleted since.
+func (q *Queries) CountChangedSinceMove(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countChangedSinceMove)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countComments = `-- name: CountComments :many
 SELECT task_id, count(*) AS comments FROM task_comments
 WHERE org_grn = $1 AND task_id = ANY($2::uuid[])
@@ -411,6 +435,71 @@ type DropFormerReadersParams struct {
 
 func (q *Queries) DropFormerReaders(ctx context.Context, arg DropFormerReadersParams) error {
 	_, err := q.db.Exec(ctx, dropFormerReaders, arg.OrgGrn, arg.TaskID, arg.Readers)
+	return err
+}
+
+const dropMovedErrandRecords = `-- name: DropMovedErrandRecords :exec
+DELETE FROM task_errand_events
+`
+
+func (q *Queries) DropMovedErrandRecords(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedErrandRecords)
+	return err
+}
+
+const dropMovedErrands = `-- name: DropMovedErrands :exec
+DELETE FROM task_errands
+`
+
+func (q *Queries) DropMovedErrands(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedErrands)
+	return err
+}
+
+const dropMovedEvents = `-- name: DropMovedEvents :exec
+DELETE FROM cowork_events
+`
+
+func (q *Queries) DropMovedEvents(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedEvents)
+	return err
+}
+
+const dropMovedGone = `-- name: DropMovedGone :exec
+DELETE FROM task_gone
+`
+
+func (q *Queries) DropMovedGone(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedGone)
+	return err
+}
+
+const dropMovedInboxRows = `-- name: DropMovedInboxRows :exec
+DELETE FROM inbox_rows WHERE of_type IN ('move', 'comment', 'event')
+`
+
+// Those of tasks and of what Cowork told. A call's and an export's rows
+// are not the move's.
+func (q *Queries) DropMovedInboxRows(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedInboxRows)
+	return err
+}
+
+const dropMovedTasks = `-- name: DropMovedTasks :exec
+DELETE FROM tasks
+`
+
+func (q *Queries) DropMovedTasks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedTasks)
+	return err
+}
+
+const dropMovedUnopened = `-- name: DropMovedUnopened :exec
+DELETE FROM task_move_unopened
+`
+
+func (q *Queries) DropMovedUnopened(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedUnopened)
 	return err
 }
 
@@ -1610,6 +1699,23 @@ func (q *Queries) LastTaskErrandQuestions(ctx context.Context, arg LastTaskErran
 		return nil, err
 	}
 	return items, nil
+}
+
+const leaveUnopened = `-- name: LeaveUnopened :execrows
+DELETE FROM task_move_unopened WHERE org_grn = $1 AND page_id = $2
+`
+
+type LeaveUnopenedParams struct {
+	OrgGrn string
+	PageID pgtype.UUID
+}
+
+func (q *Queries) LeaveUnopened(ctx context.Context, arg LeaveUnopenedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, leaveUnopened, arg.OrgGrn, arg.PageID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listComments = `-- name: ListComments :many
@@ -3133,6 +3239,15 @@ func (q *Queries) ShareTask(ctx context.Context, arg ShareTaskParams) (ShareTask
 	return i, err
 }
 
+const shutMovedTasks = `-- name: ShutMovedTasks :exec
+LOCK TABLE task_moving, notice_moving IN EXCLUSIVE MODE
+`
+
+func (q *Queries) ShutMovedTasks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, shutMovedTasks)
+	return err
+}
+
 const shutNoticeMove = `-- name: ShutNoticeMove :one
 SELECT moved_at IS NOT NULL FROM notice_moving FOR UPDATE
 `
@@ -4012,6 +4127,24 @@ func (q *Queries) TasksPeople(ctx context.Context, arg TasksPeopleParams) ([]Tas
 	return items, nil
 }
 
+const unmarkNotices = `-- name: UnmarkNotices :exec
+UPDATE notice_moving SET moved_at = NULL
+`
+
+func (q *Queries) UnmarkNotices(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, unmarkNotices)
+	return err
+}
+
+const unmarkTasks = `-- name: UnmarkTasks :exec
+DELETE FROM task_moving
+`
+
+func (q *Queries) UnmarkTasks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, unmarkTasks)
+	return err
+}
+
 const unmovedOrgs = `-- name: UnmovedOrgs :many
 SELECT o.grn FROM orgs o
 WHERE NOT EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = o.grn AND m.moved_at IS NOT NULL)
@@ -4031,6 +4164,34 @@ func (q *Queries) UnmovedOrgs(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unopenedPages = `-- name: UnopenedPages :many
+
+SELECT org_grn, page_id FROM task_move_unopened ORDER BY org_grn, page_id
+`
+
+// The way back from the move, and what the operator reads of it
+// (ADR-0467 decisions 18 to 20). Statements of the whole database, run
+// with every `serve api` stopped.
+func (q *Queries) UnopenedPages(ctx context.Context) ([]TaskMoveUnopened, error) {
+	rows, err := q.db.Query(ctx, unopenedPages)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskMoveUnopened
+	for rows.Next() {
+		var i TaskMoveUnopened
+		if err := rows.Scan(&i.OrgGrn, &i.PageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

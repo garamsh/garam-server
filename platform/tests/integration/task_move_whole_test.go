@@ -389,3 +389,70 @@ func TestTaskMove_TheOldRowsAreFrozen(t *testing.T) {
 	through(`DELETE FROM org_members WHERE user_grn = $1`, bob)
 	through(`DELETE FROM cowork_nodes WHERE id = $1`, page)
 }
+
+// The way back deletes what the move made and lets the old rows be
+// written, and refuses where anything was changed since, unless that is
+// to be lost (garam-server ADR-0467 decision 19).
+func TestTaskMove_IsTakenBack(t *testing.T) {
+	h := newServiceHTTP(t)
+	ctx := context.Background()
+	page := h.oldTask(map[string]any{"title": "Sweep", "assignee": h.user("bob")})
+	to := taskpg.New(keySpace(t, h.db).Scoped(seal.Tasks))
+	move := func() { require.NoError(t, h.store.MoveTasks(ctx, h.acme, to, mayAll())) }
+	count := func(table string) (n int) {
+		t.Helper()
+		require.NoError(t, h.db.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&n))
+		return n
+	}
+	back := func(lose bool) error {
+		t.Helper()
+		pages, err := h.store.TaskPagesChanged(ctx)
+		require.NoError(t, err)
+		if err := to.Back(ctx, pages, lose); err != nil {
+			return err
+		}
+		return h.store.ForgetTaskPageChanges(ctx)
+	}
+
+	move()
+	require.NoError(t, back(false), "right after the move")
+	assert.Zero(t, count("tasks")+count("task_moving")+count("inbox_rows"))
+	status, _, out := h.do("ada", http.MethodPut, "/v1/orgs/acme/cowork/tasks/"+page+"/errand", map[string]any{})
+	assert.NotEqual(t, http.StatusGone, status, "%v", out)
+	execSQL(t, h.db, `UPDATE cowork_tasks SET done_at = now()`)
+	execSQL(t, h.db, `UPDATE cowork_tasks SET done_at = NULL`)
+
+	// A page that went to the trash counts, and so does a new task.
+	move()
+	status, _, out = h.do("ada", http.MethodDelete, "/v1/orgs/acme/cowork/nodes/"+page, nil)
+	require.Less(t, status, http.StatusBadRequest, out)
+	status, _, out = h.do("ada", http.MethodPost, "/v1/orgs/acme/tasks",
+		map[string]any{"id": uuid.NewString(), "title": "Mop"})
+	require.Equal(t, http.StatusCreated, status, out)
+	var changed taskpg.ChangedError
+	require.ErrorAs(t, back(false), &changed)
+	assert.EqualValues(t, 2, changed.Count)
+	assert.Equal(t, 1, count("task_moving"), "nothing was taken back")
+	require.NoError(t, back(true))
+	assert.Zero(t, count("tasks")+count("task_moving")+count("cowork_task_page_changes"))
+}
+
+// A page that did not open is listed until it is let go (garam-server
+// ADR-0467 decision 20).
+func TestTaskMove_APageThatDidNotOpenIsListedUntilLetGo(t *testing.T) {
+	h := newServiceHTTP(t)
+	ctx := context.Background()
+	to := taskpg.New(keySpace(t, h.db).Scoped(seal.Tasks))
+	page := uuid.NewString()
+	execSQL(t, h.db, `INSERT INTO task_move_unopened (org_grn, page_id) VALUES ($1, $2)`, h.acme.String(), page)
+
+	listed, err := to.UnopenedPages(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []taskpg.Unopened{{Org: h.acme, Page: page}}, listed)
+	left, err := to.Leave(ctx, h.acme, page)
+	require.NoError(t, err)
+	assert.True(t, left)
+	left, err = to.Leave(ctx, h.acme, page)
+	require.NoError(t, err)
+	assert.False(t, left)
+}

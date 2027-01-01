@@ -45,8 +45,7 @@ func (q *queries) keepsTask(was, now document.Node) error {
 	if !q.tasksMoving {
 		return nil
 	}
-	if document.TaskOf(was) != document.TaskOf(now) ||
-		document.TaskOf(now).Is() && was.Built()[cowork.PropertyDue].String() != now.Built()[cowork.PropertyDue].String() {
+	if changedAsATask(was, now) {
 		return task.ErrMoving
 	}
 	return nil
@@ -55,15 +54,45 @@ func (q *queries) keepsTask(was, now document.Node) error {
 // keepsTasksUnder refuses, while tasks are moved, to take the page pid to
 // the trash, out of it or away where a task is it or under it.
 func (q *queries) keepsTasksUnder(ctx context.Context, org grn.GRN, pid pgtype.UUID) error {
-	if !q.tasksMoving {
+	if !q.tasksMoving && !q.tasksMoved {
 		return nil
 	}
 	held, err := q.TaskUnder(ctx, db.TaskUnderParams{OrgGrn: org.String(), ID: pid})
 	if err != nil {
 		return pgxerr.Classify(err, "read the tasks under a page", nil, nil)
 	}
-	if held {
-		return task.ErrMoving
+	if !held {
+		return nil
 	}
-	return nil
+	if q.tasksMoved {
+		return q.noteTaskPageChange(ctx, org, pid)
+	}
+	return task.ErrMoving
+}
+
+// noteTaskPageChange keeps that the page pid, whose tasks have moved, no
+// longer says what its old rows of tasks do.
+func (q *queries) noteTaskPageChange(ctx context.Context, org grn.GRN, pid pgtype.UUID) error {
+	return pgxerr.Classify(q.NoteTaskPageChange(ctx, db.NoteTaskPageChangeParams{OrgGrn: org.String(), PageID: pid}),
+		"note a page that changed since the move", nil, nil)
+}
+
+// changedAsATask reports whether a write that made was into now changed
+// what the page said of a task.
+func changedAsATask(was, now document.Node) bool {
+	before, after := document.TaskOf(was), document.TaskOf(now)
+	return before != after ||
+		after.Is() && was.Built()[cowork.PropertyDue].String() != now.Built()[cowork.PropertyDue].String()
+}
+
+// TaskPagesChanged counts the pages of moved organizations that no
+// longer say what their old rows of tasks do.
+func (s *Store) TaskPagesChanged(ctx context.Context) (int64, error) {
+	n, err := s.reads().CountTaskPageChanges(ctx)
+	return n, pgxerr.Classify(err, "count the pages changed since the move", nil, nil)
+}
+
+// ForgetTaskPageChanges forgets them, once the move is taken back.
+func (s *Store) ForgetTaskPageChanges(ctx context.Context) error {
+	return pgxerr.Classify(s.reads().ForgetTaskPageChanges(ctx), "forget the pages changed since the move", nil, nil)
 }

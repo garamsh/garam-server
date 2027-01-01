@@ -6,6 +6,9 @@
 --       trash or one nobody may read. It has no task_people row, so no
 --       route answers it.
 --   task_move_unopened: a page that did not open, which gave no task.
+--   cowork_task_page_changes: a page of a moved organization whose
+--       values or place in the trash no longer say what its old rows of
+--       tasks do, which `garam tasks back` counts.
 --   task_old_rows_frozen: once an organization's tasks are moved, its
 --       old rows of tasks take no new row and no change, but what has
 --       to go on until they are dropped (ADR-0467 decision 19): a
@@ -23,6 +26,12 @@ CREATE TABLE task_held (
 );
 
 CREATE TABLE task_move_unopened (
+    org_grn text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
+    page_id uuid NOT NULL,
+    PRIMARY KEY (org_grn, page_id)
+);
+
+CREATE TABLE cowork_task_page_changes (
     org_grn text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
     page_id uuid NOT NULL,
     PRIMARY KEY (org_grn, page_id)

@@ -824,3 +824,61 @@ ON CONFLICT (service, event) DO NOTHING;
 SELECT o.grn FROM orgs o
 WHERE NOT EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = o.grn AND m.moved_at IS NOT NULL)
 ORDER BY o.grn;
+
+-- The way back from the move, and what the operator reads of it
+-- (ADR-0467 decisions 18 to 20). Statements of the whole database, run
+-- with every `serve api` stopped.
+
+-- name: UnopenedPages :many
+SELECT org_grn, page_id FROM task_move_unopened ORDER BY org_grn, page_id;
+
+-- name: LeaveUnopened :execrows
+DELETE FROM task_move_unopened WHERE org_grn = @org_grn AND page_id = @page_id;
+
+-- name: ShutMovedTasks :exec
+LOCK TABLE task_moving, notice_moving IN EXCLUSIVE MODE;
+
+-- name: CountChangedSinceMove :one
+-- The tasks of moved organizations made, changed or deleted since.
+WITH moved AS (SELECT org_grn, moved_at FROM task_moving WHERE moved_at IS NOT NULL)
+SELECT count(*) FROM (
+    SELECT t.org_grn, t.id FROM tasks t JOIN moved m USING (org_grn) WHERE t.made_at > m.moved_at
+    UNION SELECT c.org_grn, c.task_id FROM task_changes c JOIN moved m USING (org_grn) WHERE c.at > m.moved_at
+    UNION SELECT v.org_grn, v.task_id FROM task_moves v JOIN moved m USING (org_grn) WHERE v.at > m.moved_at
+    UNION SELECT k.org_grn, k.task_id FROM task_comments k JOIN moved m USING (org_grn)
+        WHERE k.at > m.moved_at OR k.edited_at > m.moved_at
+    UNION SELECT e.org_grn, e.task_id FROM task_errands e JOIN moved m USING (org_grn) WHERE e.made_at > m.moved_at
+    UNION SELECT q.org_grn, q.task_id FROM task_errand_questions q JOIN moved m USING (org_grn) WHERE q.at > m.moved_at
+    UNION SELECT a.org_grn, a.task_id FROM task_errand_answers a JOIN moved m USING (org_grn) WHERE a.at > m.moved_at
+    UNION SELECT g.org_grn, g.task_id FROM task_gone g JOIN moved m USING (org_grn)
+    UNION SELECT g.org_grn, g.task_id FROM task_gone_comments g JOIN moved m USING (org_grn)
+) AS changed;
+
+-- name: DropMovedInboxRows :exec
+-- Those of tasks and of what Cowork told. A call's and an export's rows
+-- are not the move's.
+DELETE FROM inbox_rows WHERE of_type IN ('move', 'comment', 'event');
+
+-- name: DropMovedEvents :exec
+DELETE FROM cowork_events;
+
+-- name: DropMovedErrands :exec
+DELETE FROM task_errands;
+
+-- name: DropMovedErrandRecords :exec
+DELETE FROM task_errand_events;
+
+-- name: DropMovedTasks :exec
+DELETE FROM tasks;
+
+-- name: DropMovedGone :exec
+DELETE FROM task_gone;
+
+-- name: DropMovedUnopened :exec
+DELETE FROM task_move_unopened;
+
+-- name: UnmarkNotices :exec
+UPDATE notice_moving SET moved_at = NULL;
+
+-- name: UnmarkTasks :exec
+DELETE FROM task_moving;

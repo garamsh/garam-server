@@ -265,3 +265,12 @@ SELECT nextval(pg_get_serial_sequence('cowork_events', 'number'))::bigint AS num
     coalesce(user_grn, bot_grn)::text AS who_grn, kind, copy_id::uuid AS on_id, comment_id, at, read_at
 FROM cowork_notices
 WHERE copy_id IS NOT NULL AND kind IN ('mentioned', 'replied');
+
+-- name: NoteTaskPageChange :exec
+INSERT INTO cowork_task_page_changes (org_grn, page_id) VALUES (@org_grn, @page_id) ON CONFLICT DO NOTHING;
+
+-- name: CountTaskPageChanges :one
+SELECT count(*) FROM cowork_task_page_changes;
+
+-- name: ForgetTaskPageChanges :exec
+DELETE FROM cowork_task_page_changes;

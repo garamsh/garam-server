@@ -171,14 +171,18 @@ func written(ctx context.Context, q *queries, org grn.GRN, at pgtype.UUID, befor
 		return nil, nil
 	}
 	// Nor do those on any page once tasks are rows of their own. The
-	// values the server alone wrote stay as they were.
+	// values the server alone wrote stay as they were, and recordTask
+	// notes a page that says something else of a task than it did.
 	if q.tasksMoved {
-		var held document.Properties
+		var was document.Node
 		if before != nil {
-			held = before.Properties
+			was = *before
 		}
-		next.Properties = document.KeepServer(held, next.Properties)
-		return nil, nil
+		next.Properties = document.KeepServer(was.Properties, next.Properties)
+		if !changedAsATask(was, *next) {
+			return nil, nil
+		}
+		return &document.TaskWrite{Was: document.TaskOf(was), Now: document.TaskOf(*next)}, nil
 	}
 	kept, w, err := document.Written(before, *next, status)
 	if err != nil {
@@ -210,8 +214,11 @@ func written(ctx context.Context, q *queries, org grn.GRN, at pgtype.UUID, befor
 // question and its move are kept, and the index follows. It is the
 // transaction's that wrote the page.
 func recordTask(ctx context.Context, q *queries, org grn.GRN, n document.Node, w *document.TaskWrite) error {
-	if w == nil || q.tasksMoved {
+	if w == nil {
 		return nil
+	}
+	if q.tasksMoved {
+		return q.noteTaskPageChange(ctx, org, mustID(n.ID))
 	}
 	if q.tasksMoving && (w.Move.Kind != "" || w.Was != w.Now) {
 		return task.ErrMoving

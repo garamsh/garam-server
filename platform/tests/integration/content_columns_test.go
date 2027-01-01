@@ -214,6 +214,7 @@ slack_workspaces: team_id org_grn name bot_user
 store_files: owner_grn role media_type
 store_order_messages: author_grn side kind
 store_orders: maker_org_grn product_name placed_by_grn for_kind for_grn state deleted_maker
+cowork_task_page_changes: org_grn
 task_held: org_grn
 task_move_unopened: org_grn
 user_photos: id user_grn

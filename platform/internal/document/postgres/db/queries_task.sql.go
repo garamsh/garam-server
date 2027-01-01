@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countTaskPageChanges = `-- name: CountTaskPageChanges :one
+SELECT count(*) FROM cowork_task_page_changes
+`
+
+func (q *Queries) CountTaskPageChanges(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countTaskPageChanges)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const coworkNames = `-- name: CoworkNames :many
 SELECT w.id::text AS id, cowork_name(w.id)::text AS name FROM unnest($1::text[]) AS w(id)
 `
@@ -193,6 +204,15 @@ type EndTaskLatersParams struct {
 // made it.
 func (q *Queries) EndTaskLaters(ctx context.Context, arg EndTaskLatersParams) error {
 	_, err := q.db.Exec(ctx, endTaskLaters, arg.NodeID, arg.ByGrn)
+	return err
+}
+
+const forgetTaskPageChanges = `-- name: ForgetTaskPageChanges :exec
+DELETE FROM cowork_task_page_changes
+`
+
+func (q *Queries) ForgetTaskPageChanges(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, forgetTaskPageChanges)
 	return err
 }
 
@@ -830,6 +850,20 @@ func (q *Queries) NodeAuthors(ctx context.Context, arg NodeAuthorsParams) ([]Nod
 		return nil, err
 	}
 	return items, nil
+}
+
+const noteTaskPageChange = `-- name: NoteTaskPageChange :exec
+INSERT INTO cowork_task_page_changes (org_grn, page_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+`
+
+type NoteTaskPageChangeParams struct {
+	OrgGrn string
+	PageID pgtype.UUID
+}
+
+func (q *Queries) NoteTaskPageChange(ctx context.Context, arg NoteTaskPageChangeParams) error {
+	_, err := q.db.Exec(ctx, noteTaskPageChange, arg.OrgGrn, arg.PageID)
+	return err
 }
 
 const openTasksNaming = `-- name: OpenTasksNaming :many
