@@ -156,7 +156,7 @@ func (s *Server) skillsWaiting(ctx context.Context, of, bot grn.GRN) (int, error
 // ownedSeat is the seat slug names whose bot the signed-in caller owns.
 func (s *Server) ownedSeat(r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug) (*caller, seat.Bot, error) {
 	var none seat.Bot
-	c, err := s.seatCall(r, orgSlug)
+	c, err := s.seatCall(r, s.reader, orgSlug)
 	if err != nil {
 		return nil, none, err
 	}

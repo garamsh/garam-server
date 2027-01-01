@@ -36,10 +36,10 @@ func (s *Server) WithSeats(store seat.Store) *Server {
 	return s
 }
 
-// seatCall resolves the signed-in member who takes a step on a seat.
-// What the step needs beside being one is its own check.
-func (s *Server) seatCall(r *http.Request, orgSlug apigen.Org) (*caller, error) {
-	u, err := s.currentUser(r)
+// seatCall resolves the signed-in member who takes a step on a seat, as
+// by reads them. What the step needs beside being one is its own check.
+func (s *Server) seatCall(r *http.Request, by asker, orgSlug apigen.Org) (*caller, error) {
+	u, err := by(r)
 	if err != nil {
 		return nil, err
 	}
@@ -51,8 +51,8 @@ func (s *Server) seatCall(r *http.Request, orgSlug apigen.Org) (*caller, error) 
 
 // seatCallAs is seatCall of somebody who holds action on the
 // organization.
-func (s *Server) seatCallAs(r *http.Request, orgSlug apigen.Org, action string) (*caller, error) {
-	u, err := s.currentUser(r)
+func (s *Server) seatCallAs(r *http.Request, by asker, orgSlug apigen.Org, action string) (*caller, error) {
+	u, err := by(r)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func (s *Server) seatStep(r *http.Request, c *caller, step func(context.Context)
 
 // ListBotSeats answers the organization's seats by name.
 func (s *Server) ListBotSeats(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListBotSeatsParams) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRead)
+	c, err := s.seatCallAs(r, s.reader, orgSlug, org.ActionBotRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -107,7 +107,7 @@ func (s *Server) ListBotSeats(w http.ResponseWriter, r *http.Request, orgSlug ap
 
 // GetBotSeat answers a seat, with its instructions to who may read them.
 func (s *Server) GetBotSeat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRead)
+	c, err := s.seatCallAs(r, s.reader, orgSlug, org.ActionBotRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -145,7 +145,7 @@ func (s *Server) writeSeat(w http.ResponseWriter, r *http.Request, c *caller, st
 
 // CreateBotSeat makes an open seat.
 func (s *Server) CreateBotSeat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.manager, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -184,7 +184,7 @@ func (s *Server) CreateBotSeat(w http.ResponseWriter, r *http.Request, orgSlug a
 
 // ChangeBotSeat changes a seat beside its terms.
 func (s *Server) ChangeBotSeat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.manager, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -234,7 +234,7 @@ func (s *Server) ChangeBotSeat(w http.ResponseWriter, r *http.Request, orgSlug a
 
 // ChangeBotSeatTerms writes the next version of a seat's terms.
 func (s *Server) ChangeBotSeatTerms(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.manager, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -254,7 +254,7 @@ func (s *Server) ChangeBotSeatTerms(w http.ResponseWriter, r *http.Request, orgS
 
 // DeleteBotSeat deletes a seat with the bot the caller read in it.
 func (s *Server) DeleteBotSeat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug, params apigen.DeleteBotSeatParams) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.manager, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -281,7 +281,7 @@ func (s *Server) DeleteBotSeat(w http.ResponseWriter, r *http.Request, orgSlug a
 // that left, so one that is gone already is asked on the organization,
 // or is its owner's.
 func (s *Server) RemoveBotFromSeat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug, params apigen.RemoveBotFromSeatParams) {
-	c, err := s.seatCall(r, orgSlug)
+	c, err := s.seatCall(r, s.manager, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -357,6 +357,9 @@ func (s *Server) seatTeams(r *http.Request, c *caller, named []string) ([]grn.GR
 	if err := seat.ValidateTeams(teams); err != nil {
 		return nil, err
 	}
+	if err := s.restsOn(r, teams...); err != nil {
+		return nil, err
+	}
 	read, err := readableSet(s, r, c, org.ActionGroupRead, slices.Clone(teams))
 	if err != nil {
 		return nil, err
@@ -388,6 +391,9 @@ func (s *Server) unseenTeams(r *http.Request, c *caller, address grn.GRN) ([]grn
 func (s *Server) keeperOf(r *http.Request, c *caller, text string) (grn.GRN, error) {
 	keeper, err := s.memberNamedBy(r, c, text)
 	if err != nil {
+		return grn.GRN{}, err
+	}
+	if err := s.restsOn(r, keeper); err != nil {
 		return grn.GRN{}, err
 	}
 	may, err := s.answers(r.Context(), []policydecision.Question{keeps(c.org, keeper)})

@@ -59,22 +59,47 @@ func values(ctx context.Context, r Resolver, record Record) ([]string, Answer) {
 	}
 }
 
-// standing answers whether each of the records is there.
-func standing(ctx context.Context, r Resolver, records []Record) Answer {
+// wanted is a record's value as what is found is compared with it.
+func wanted(r Record) string {
+	if r.Type == RecordTXT {
+		return r.Value
+	}
+	return host(r.Value)
+}
+
+// mostStood is the most values kept of one name.
+const mostStood = 10
+
+// kept adds to f what was found at a record's name.
+func (f *Finding) kept(record Record, found []string) {
+	if len(found) > mostStood {
+		// The record's own stays, so that it reads as right.
+		want := wanted(record)
+		right := slices.Contains(found, want)
+		found = slices.Clone(found[:mostStood])
+		if right && !slices.Contains(found, want) {
+			found[0] = want
+		}
+	}
+	f.Stood = append(f.Stood, Stood{Type: record.Type, Name: record.Name, Values: found})
+}
+
+// standing answers whether each of the records is there, and adds to f
+// what was found of each.
+func standing(ctx context.Context, r Resolver, records []Record, f *Finding) Answer {
 	worst := Present
 	for _, record := range records {
 		found, answer := values(ctx, r, record)
-		want := record.Value
-		if record.Type != RecordTXT {
-			want = host(want)
+		if answer != Unanswered {
+			f.kept(record, found)
 		}
-		if answer == Present && !slices.Contains(found, want) {
+		if answer == Present && !slices.Contains(found, wanted(record)) {
 			answer = Absent
 		}
-		switch answer {
-		case Absent:
-			return Absent
-		case Unanswered:
+		switch {
+		case answer == Absent:
+			worst = Absent
+		case answer == Unanswered && worst == Present:
 			worst = Unanswered
 		}
 	}
@@ -85,7 +110,11 @@ func standing(ctx context.Context, r Resolver, records []Record) Answer {
 // rivals' values stands where its own does.
 func look(ctx context.Context, r Resolver, d Domain, rivals []Domain) Finding {
 	found, answer := values(ctx, r, d.ProofRecord())
-	f := Finding{Value: answer, Signing: standing(ctx, r, d.Records.Signing)}
+	f := Finding{Value: answer}
+	if answer != Unanswered {
+		f.kept(d.ProofRecord(), found)
+	}
+	f.Signing = standing(ctx, r, d.Records.Signing, &f)
 	if answer == Present && !slices.Contains(found, d.ProofRecord().Value) {
 		f.Value = Absent
 	}
@@ -96,7 +125,7 @@ func look(ctx context.Context, r Resolver, d Domain, rivals []Domain) Finding {
 		}
 	}
 	if d.Receives {
-		f.Receiving = standing(ctx, r, d.Records.Receiving)
+		f.Receiving = standing(ctx, r, d.Records.Receiving, &f)
 	}
 	return f
 }

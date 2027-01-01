@@ -107,7 +107,7 @@ func (s *Server) botWithCredential(r *http.Request, orgSlug apigen.Org, slug api
 // acts with. It is the one answer that carries the secret; garam keeps
 // its hash.
 func (s *Server) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -307,7 +307,7 @@ func (s *Server) RecordRegisteredBotAccess(w http.ResponseWriter, r *http.Reques
 // to a holder of iam:bot.register. Anyone else, the bot's owner
 // included unless they hold it, finds the registration not found.
 func (s *Server) ListRegisteredBotAccess(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, params apigen.ListRegisteredBotAccessParams) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -450,7 +450,7 @@ func isRegisteredBot(u *user.User) bool {
 // iam:bot.register: what ListRegisteredBotAccess answers for one bot,
 // for all of them in one read (ADR-0282).
 func (s *Server) ListOrgRegisteredBotAccess(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListOrgRegisteredBotAccessParams) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return

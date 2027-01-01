@@ -346,7 +346,7 @@ func TestOrgDeletion_NobodyJoinsBetweenConfirmingAndDeleting(t *testing.T) {
 	assert.ErrorIs(t, orgs.BeginDeletion(ctx, acme, alone), org.ErrOrgChanged, "a member joined after the preview")
 	both := shown()
 	a := publishedApp(t, s, "shared")
-	install(t, s, "globex", a)
+	elsewhere := install(t, s, "globex", a)
 	assert.ErrorIs(t, orgs.BeginDeletion(ctx, acme, both), org.ErrOrgChanged, "an app of it was installed after the preview")
 	require.NoError(t, orgs.BeginDeletion(ctx, acme, shown()))
 
@@ -377,6 +377,10 @@ func TestOrgDeletion_NobodyJoinsBetweenConfirmingAndDeleting(t *testing.T) {
 	require.NoError(t, orgs.AddMember(ctx, third))
 	assert.ErrorIs(t, orgs.DeleteOrg(ctx, acme), org.ErrOrgChanged)
 	require.NoError(t, orgs.BeginDeletion(ctx, acme, shown()))
+	// Its app leaves the other organization first, under that one's own
+	// lock, as the deletion has it.
+	_, err := s.DeleteInstallation(ctx, elsewhere.GRN, app.EndedAppOwnerDeleted)
+	require.NoError(t, err)
 	require.NoError(t, orgs.DeleteOrg(ctx, acme))
 }
 

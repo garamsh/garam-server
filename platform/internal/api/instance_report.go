@@ -14,7 +14,7 @@ import (
 // contact (ADR-0188). What the instance said is answered as data and
 // never read here (REP-9).
 func (s *Server) GetInstanceReport(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug) {
-	stores, i, err := s.instanceCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceRead)
+	stores, i, err := s.instanceCall(r, s.reader, orgSlug, installationSlug, instanceSlug, org.ActionInstanceRead)
 	if err != nil {
 		writeError(w, err)
 		return

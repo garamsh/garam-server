@@ -74,7 +74,7 @@ func TestAppRegistrationStore_HoldsSlugsReviewsAndPublication(t *testing.T) {
 	require.NoError(t, err)
 	approved, err := s.GetApp(ctx, a.GRN)
 	require.NoError(t, err)
-	install(t, s, "globex", approved)
+	elsewhere := install(t, s, "globex", approved)
 
 	_, err = s.ChangeApp(ctx, a.GRN, false, to(private))
 	assert.ErrorIs(t, err, app.ErrInstalledElsewhere)
@@ -89,6 +89,10 @@ func TestAppRegistrationStore_HoldsSlugsReviewsAndPublication(t *testing.T) {
 	assert.ErrorIs(t, err, app.ErrAppNotFound, "read as retiring under the lock")
 	assert.True(t, retired.Retiring)
 
+	// As Lifecycle.Delete does: each installation ends under the lock of
+	// its own organization, and no new one lands on a retired app.
+	_, err = s.DeleteInstallation(ctx, elsewhere.GRN, app.EndedAppDeleted)
+	require.NoError(t, err)
 	require.NoError(t, s.DeleteApp(ctx, a.GRN))
 	_, err = s.CreateApp(ctx, a)
 	assert.ErrorIs(t, err, app.ErrSlugTaken)

@@ -125,3 +125,28 @@ func TestMake_APersonAsksForTheirOwnTask(t *testing.T) {
 	_, err := task.Make(d, ada, bob, nil)
 	assert.ErrorIs(t, err, rules.ErrParty)
 }
+
+func TestMake_AnOrganizationsBotGivesItsTaskForWhoAskedIt(t *testing.T) {
+	d := draft()
+	d.Asker = bob.ID
+	hand := hand
+	hand.Messages = true
+
+	c, err := task.Make(d, hand, other, nil)
+	require.NoError(t, err)
+	assert.Equal(t, bob.ID, c.Head.RequestedBy)
+	unasked := d
+	unasked.Asker = ""
+	assert.Equal(t, unasked.Digest(), d.Digest(), "who asked is no part of what was sent")
+
+	// The bot is in no such task, so it could not read the answer.
+	d.Ask = &rules.Question{Text: "Today?"}
+	_, err = task.Make(d, hand, other, nil)
+	assert.ErrorIs(t, err, task.ErrOwnerQuestion)
+
+	// A bot with an owner takes nobody from its turns.
+	personal := task.Actor{ID: hand.ID, Bot: true, Owner: "someone", Messages: true}
+	c, err = task.Make(d, personal, other, nil)
+	require.NoError(t, err)
+	assert.Equal(t, personal.ID, c.Head.RequestedBy)
+}

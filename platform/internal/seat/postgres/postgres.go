@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
@@ -59,10 +60,11 @@ type step struct {
 // step runs do in one, and again where a key had to be fetched, so do
 // sets what it leaves outside it anew.
 func (s *Store) step(ctx context.Context, org grn.GRN, do func(t step) error) error {
+	hold := orgfencepg.Holding(org)
 	return s.keys.WithSpaceKeys(ctx, "step on a seat", func(tx pgx.Tx, keys seal.Keys) error {
 		t := step{q: s.q.WithTx(tx), tx: tx, org: org, keys: keys}
-		if err := t.q.LockOrg(ctx, org.String()); err != nil {
-			return pgxerr.Classify(err, "lock organization", nil, nil)
+		if err := hold(ctx, tx); err != nil {
+			return err
 		}
 		if err := do(t); err != nil {
 			return err

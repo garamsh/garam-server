@@ -10,7 +10,12 @@ var tableOwners = map[string]map[string]companyData{
 		"org_presence":             out(outRunning),
 	},
 	"agentemail": {
-		"email_domains": in(partOrganization),
+		"email_domains":         in(partOrganization),
+		"email_address_holders": in(partOrganization),
+		"email_addresses":       in(partOrganization).keeping("name_sealed").leaving(map[string]string{"name_digest": "a digest"}),
+		"email_org_states":      out(outKey),
+		"email_readers":         in(partOrganization),
+		"email_settings":        in(partOrganization),
 	},
 	"app": {
 		"app_keys":                     out(outKey),
@@ -78,6 +83,7 @@ var tableOwners = map[string]map[string]companyData{
 		"bot_usage_notices":           out(outRunning),
 		"bots":                        in(partOrganization),
 		"org_trust_policies":          out("signing keys and certificates that a cluster trusts"),
+		"bot_answerers":               in(partOrganization),
 	},
 	"botplugin": {
 		"plugin_references":           in(partOrganization),
@@ -216,6 +222,11 @@ var tableOwners = map[string]map[string]companyData{
 	"orgevent": {
 		"org_mail":            out(outChat),
 		"org_mail_recipients": out(outChat),
+	},
+	"orgfence": {
+		"org_fences":        out(outRunning),
+		"org_marks":         out(outRunning),
+		"org_policy_writes": out(outRunning),
 	},
 	"photo": {
 		"user_photos": out(outOwn),

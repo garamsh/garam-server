@@ -246,6 +246,10 @@ const (
 	// bot's execution settings or profile: what runs on a host, which
 	// membership alone does not grant (ADR-0078).
 	ActionBotConfigure = "iam:bot.configure"
+	// ActionEmailDomainManage is connecting and removing an
+	// organization's email domains, and naming who is responsible for
+	// email nobody is (garam's ADR-0482).
+	ActionEmailDomainManage = "iam:email-domain.manage"
 	// ActionBotRecover is asking a delegated operator to replace a
 	// bot's credential lineage, which fences every certificate it
 	// held before (ADR-0078). Membership alone does not grant it.
@@ -322,6 +326,7 @@ var actions = []string{
 	ActionBotWatch, ActionBotPcHost, ActionBotRename, ActionBotCreate,
 	ActionBotConfigure, ActionBotRecover, ActionBotReplace,
 	ActionBotTemplateRead, ActionBotTemplatePublish,
+	ActionEmailDomainManage,
 	ActionExecutionProfileRead, ActionBotExecutionRead,
 }
 
@@ -412,6 +417,7 @@ var machineActions = []struct {
 	{ActionExecutionProfileRead, true},
 	{ActionBotExecutionRead, false},
 	{ActionBotReplace, false},
+	{ActionEmailDomainManage, false},
 }
 
 // machineActionsHeld returns the machine actions an owner or admin

@@ -1,0 +1,263 @@
+package integration_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	"github.com/garamsh/garam-server/platform/internal/agentemail/memory"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+func TestAgentEmail_AnOrganizationMadeAgainReadsNoneOfTheFormerOnesDomains(t *testing.T) {
+	w := newEmailWorld(t)
+	d := w.connect(w.a, "agents.example")
+	require.NoError(t, deleteOrg(t.Context(), orgpg.New(w.pool), w.a))
+	createOrgs(t, w.pool, "acme")
+
+	listed, err := w.service.List(t.Context(), w.a)
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+	_, err = w.service.Get(t.Context(), w.a, d.ID)
+	assert.ErrorIs(t, err, agentemail.ErrNotFound)
+	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM email_domains`), "the row stays")
+}
+
+func TestAgentEmail_ConnectsNoSecondRowOfANameItStillHas(t *testing.T) {
+	w := newEmailWorld(t)
+	d := w.connect(w.a, "agents.example")
+
+	_, err := w.service.Connect(t.Context(), w.a, "agents.example", true)
+	require.ErrorIs(t, err, agentemail.ErrConnecting)
+
+	require.NoError(t, w.service.Disconnect(t.Context(), w.a, d.ID))
+	w.connect(w.a, "agents.example")
+}
+
+func TestAgentEmail_MovesAGivenAddressToTheDomainItIsChosenOn(t *testing.T) {
+	w := newAddressWorld(t)
+	w.turnOn(w.cluster, "support")
+	first := w.domain
+	require.NoError(t, w.service.Disconnect(t.Context(), w.a, first.ID))
+	w.domain = w.connected("acme.example")
+	// A row written between the reading of the domain and the insert of
+	// its successor keeps naming the ended one.
+	execSQL(t, w.pool, `UPDATE email_addresses SET domain_id = $1`, first.ID)
+
+	_, err := w.set(w.cluster, agentemail.Request{On: true, Version: 1, Address: w.address("support")})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM email_addresses WHERE domain_id = $1`, w.domain.ID))
+}
+
+func TestAgentEmail_MovesNoAddressToADomainThatOnlySends(t *testing.T) {
+	w := newAddressWorld(t)
+	w.turnOn(w.cluster, "support")
+	require.NoError(t, w.service.Disconnect(t.Context(), w.a, w.domain.ID))
+
+	_, err := w.service.Connect(t.Context(), w.a, "acme.example", false)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM email_addresses WHERE domain_id = $1`, w.domain.ID))
+}
+
+// whileHeld runs configure while another transaction has written change
+// and not committed it, and commits once configure waits for it.
+func (w *addressWorld) whileHeld(change string, arg any, configure func() error) error {
+	w.t.Helper()
+	ctx := context.Background()
+	tx, err := w.pool.BeginTx(ctx, pgx.TxOptions{})
+	require.NoError(w.t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, change, arg)
+	require.NoError(w.t, err)
+	done := make(chan error, 1)
+	go func() { done <- configure() }()
+	for range 500 {
+		select {
+		case err := <-done:
+			return errors.Join(errors.New("it did not wait"), err)
+		case <-time.After(10 * time.Millisecond):
+		}
+		if countRows(w.t, w.pool, `SELECT count(*) FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND datname = current_database()`) > 0 {
+			break
+		}
+	}
+	require.NoError(w.t, tx.Commit(ctx))
+	return <-done
+}
+
+func TestAgentEmail_GivesNoAddressOnADomainThatIsEnding(t *testing.T) {
+	w := newAddressWorld(t)
+
+	err := w.whileHeld(`UPDATE email_domains SET state = 'ended' WHERE id = $1`, w.domain.ID, func() error {
+		_, err := w.set(w.cluster, agentemail.Request{On: true, Address: w.address("support"), Responsible: w.ada})
+		return err
+	})
+
+	assert.ErrorIs(t, err, agentemail.ErrDomainState)
+}
+
+func TestAgentEmail_SetsNothingOfARegistrationThatIsEnding(t *testing.T) {
+	w := newAddressWorld(t)
+
+	err := w.whileHeld(`UPDATE registered_bots SET state = 'ended', ended_at = now() WHERE grn = $1`, w.private.String(), func() error {
+		_, err := w.set(w.private, agentemail.Request{On: true, Address: w.address("review")})
+		return err
+	})
+
+	assert.ErrorIs(t, err, agentemail.ErrRegistrationEnded)
+}
+
+func TestAgentEmail_BeginsAtAllowAndGivesABotThatIsGoneNothingNew(t *testing.T) {
+	w := newAddressWorld(t)
+	never, err := w.mail.Read(t.Context(), w.a, w.cluster)
+	require.NoError(t, err)
+	assert.Equal(t, agentemail.PolicyAllow, never.Value)
+
+	w.turnOn(w.cluster, "support")
+	execSQL(t, w.pool, `DELETE FROM bots`)
+
+	_, err = w.set(w.spare, agentemail.Request{On: true, Address: w.address("spare"), Responsible: w.ada})
+	assert.ErrorIs(t, err, agentemail.ErrNoBot, "a new address")
+	off, err := w.set(w.cluster, agentemail.Request{Version: 1})
+	require.NoError(t, err, "what it had is turned off")
+	_, err = w.set(w.cluster, agentemail.Request{On: true, Version: off.Version})
+	assert.ErrorIs(t, err, agentemail.ErrNoBot, "and not on again")
+	_, err = w.mail.Read(t.Context(), w.a, w.cluster)
+	assert.NoError(t, err)
+}
+
+func TestAgentEmail_ListsTheEmailOfASuspendedOwnersBot(t *testing.T) {
+	w := newAddressWorld(t)
+	_, err := w.set(w.private, agentemail.Request{On: true, Address: w.address("review")})
+	require.NoError(t, err)
+	unowned, err := w.mail.Unowned(t.Context(), w.a, "", 10)
+	require.NoError(t, err)
+	require.Empty(t, unowned)
+
+	execSQL(t, w.pool, `UPDATE org_members SET suspended_at = now() WHERE user_grn = $1`, w.owen.String())
+
+	unowned, err = w.mail.Unowned(t.Context(), w.a, "", 10)
+	require.NoError(t, err)
+	require.Len(t, unowned, 1)
+	assert.Equal(t, w.private, unowned[0].Bot)
+}
+
+func TestAgentEmail_NamingWhoAnswersChangesTheVersion(t *testing.T) {
+	w := newAddressWorld(t)
+	w.turnOn(w.cluster, "support")
+	execSQL(t, w.pool, `DELETE FROM bot_answerers`)
+
+	_, err := w.mail.Name(t.Context(), w.a, w.cluster, w.rae)
+	require.NoError(t, err)
+
+	_, err = w.set(w.cluster, agentemail.Request{On: true, Version: 1, Responsible: w.sam})
+	assert.ErrorIs(t, err, agentemail.ErrSettingsChanged)
+}
+
+// keeping is a mail service that does not give a name up.
+type keeping struct{ *memory.Domains }
+
+func (keeping) Remove(context.Context, string) error { return errors.New("not now") }
+
+func TestAgentEmail_EndsADomainWhoseNameTheServiceKeeps(t *testing.T) {
+	w := newEmailWorld(t)
+	d := w.connect(w.a, "agents.example")
+	stuck := agentemail.NewService(w.store, keeping{w.domains}, w.dns,
+		agentemail.Config{MaxPending: 5}, func() time.Time { return w.now })
+
+	require.NoError(t, stuck.Disconnect(t.Context(), w.a, d.ID))
+
+	assert.Equal(t, agentemail.StateEnded, w.state(d))
+	w.sweep(0)
+	assert.False(t, w.domains.Has("agents.example"), "the sweep takes it off")
+}
+
+func TestAgentEmailHTTP_ShowsWhatALookFound(t *testing.T) {
+	h := newEmailHTTP(t)
+	id := h.connected("acme.example")
+	listed, err := h.service.List(t.Context(), h.acme)
+	require.NoError(t, err)
+	signing := listed[0].Records.Signing[0]
+	h.dns.cnames[signing.Name] = "elsewhere.test"
+	h.now = h.now.Add(2 * time.Hour)
+	require.NoError(t, h.service.Sweep(t.Context()))
+
+	status, _, got := h.do("ada", http.MethodGet, domainsPath+"/"+id, nil)
+
+	require.Equal(t, http.StatusOK, status, got)
+	records := map[string]map[string]any{}
+	for _, one := range got["records"].([]any) {
+		record := one.(map[string]any)
+		records[record["purpose"].(string)] = record
+	}
+	assert.Equal(t, "right", records["proof"]["found"])
+	assert.Equal(t, "wrong", records["signing"]["found"])
+	assert.Equal(t, []any{"elsewhere.test"}, records["signing"]["seen"])
+	assert.EqualValues(t, 10, records["receiving"]["priority"])
+}
+
+func TestAgentEmailHTTP_TellsNothingOfABotToWhomMayReadNone(t *testing.T) {
+	h := newEmailHTTP(t)
+	status, _, seen := h.do("bob", http.MethodGet, botEmailPath, nil)
+	require.Equal(t, http.StatusOK, status, seen)
+
+	// What a rule of the organization's, or a suspension, answers.
+	h.decisions.forbid(mustGRN(t, "grn:root/iam/user/bob"), string(org.ActionBotRead))
+
+	status, _, seen = h.do("bob", http.MethodGet, botEmailPath, nil)
+	assert.Equal(t, http.StatusNotFound, status, seen)
+}
+
+func TestAgentEmailHTTP_LogsWhatWasSetAndNoAddress(t *testing.T) {
+	h := newEmailHTTP(t)
+	domain := h.connected("acme.example")
+	body := turnOnBody(domain, 0)
+	body["readers"] = []string{"grn:root/iam/user/bob"}
+	status, _, on := h.do("ada", http.MethodPut, botEmailPath, body)
+	require.Equal(t, http.StatusOK, status, on)
+	execSQL(t, h.p, `DELETE FROM bot_answerers`)
+	status, _, named := h.do("ada", http.MethodPut, botEmailPath+"/responsible", map[string]any{"responsible": "grn:root/iam/user/bob"})
+	require.Equal(t, http.StatusOK, status, named)
+
+	line := func(operation, where string) int {
+		return countRows(t, h.p, `SELECT count(*) FROM org_changes WHERE operation = $1 AND kind = 'organization'
+			AND item = 'grn:acme/iam/bot/support' AND actor_grn = 'grn:root/iam/user/ada' AND `+where, operation)
+	}
+	assert.Equal(t, 1, line("setBotEmail", `before ->> 'on' = 'false' AND before ->> 'value' = 'allow'
+		AND NOT before ? 'readers' AND after ->> 'on' = 'true' AND after ->> 'value' = 'ask'
+		AND after ->> 'responsible' = 'grn:root/iam/user/ada' AND after -> 'readers' ? 'grn:root/iam/user/bob'`))
+	assert.Equal(t, 1, line("nameBotEmailResponsible",
+		`NOT before ? 'responsible' AND after ->> 'responsible' = 'grn:root/iam/user/bob'`))
+	assert.Equal(t, 2, countRows(t, h.p, `SELECT count(*) FROM org_changes WHERE item = 'grn:acme/iam/bot/support'`))
+	assert.Zero(t, countRows(t, h.p, `SELECT count(*) FROM org_changes WHERE kind = 'organization'
+		AND item = 'grn:acme/iam/bot/support' AND (before::text || after::text) LIKE '%acme.example%'`))
+}
+
+func TestAccessLog_AnswersTheValueALineHolds(t *testing.T) {
+	w := newAccessLogWorld(t)
+	execSQL(t, w.p, `INSERT INTO org_changes (org_grn, operation, kind, item, actor_kind, actor_grn, before, after)
+		VALUES ($1, 'setBotEmail', 'organization', $2, 'person', $3, '{"value": "allow"}', '{"value": "ask"}')`,
+		w.org.String(), grn.New(w.org.Identifier, "bot", "support").String(), w.ada.String())
+
+	status, page := w.get(t, w.ada, url.Values{})
+
+	require.Equal(t, http.StatusOK, status)
+	require.Len(t, page.Lines, 1)
+	require.NotNil(t, page.Lines[0].Before)
+	require.NotNil(t, page.Lines[0].After.Value)
+	assert.Equal(t, "allow", *page.Lines[0].Before.Value)
+	assert.Equal(t, "ask", *page.Lines[0].After.Value)
+}
