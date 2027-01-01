@@ -422,7 +422,6 @@ records/staff-reads.jsonl .item.kind
 records/staff-reads.jsonl .kind
 records/staff-reads.jsonl .result
 records/staff-reads.jsonl .who
-records/staff-reads.jsonl .who.grn
 records/staff-reads.jsonl .who.kind
 records/staff-reads.jsonl .who.name
 tasks/*.json

@@ -1,8 +1,10 @@
 package integration_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -25,6 +27,7 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -305,8 +308,99 @@ func TestStaffGrants_EndWithWhoAllowedThem(t *testing.T) {
 				told = told[:1]
 			}
 			assert.Equal(t, told, w.told(t))
+			assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM org_changes WHERE event = 'staff_access_ended' AND kind = 'organization'
+				AND org_grn = $1 AND item = $2 AND actor_kind = 'garam' AND actor_grn IS NULL`, w.org.String(), theirs.ID))
+			assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM org_changes WHERE event = 'staff_access_ended'`))
+
+			// It stays over when they are an owner again.
+			execSQL(t, w.pool, `DELETE FROM org_members WHERE org_grn = $1 AND user_grn = $2`, w.org.String(), w.sender.String())
+			require.NoError(t, w.orgs.AddMember(context.Background(), org.NewMembership(w.org, w.sender, org.RoleOwner)))
+			assert.Equal(t, after, w.list(t))
 		})
 	}
+}
+
+// The Inbox says who ended a grant: an owner, or garam.
+func TestStaffGrants_TheInboxSaysWhoEndedThem(t *testing.T) {
+	ctx := context.Background()
+	w := newStaffWorld(t, "staffinbox")
+	w.role(t, w.sender, org.RoleOwner)
+	byOwner, byGaram := w.allow(t, w.sender), w.allow(t, w.sender)
+	require.NoError(t, w.grants.End(ctx, w.org, w.owner, byOwner.ID))
+	w.role(t, w.sender, org.RoleAdmin)
+	page, err := taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks)).Inbox(ctx, w.org, task.InboxListing{Who: w.owner.String(), Max: 50, PerTask: 5})
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, g := range page.Groups {
+		for _, row := range g.Rows {
+			if row.Company != nil {
+				got[row.Company.What+" "+row.OfID] = row.Company.By
+			}
+		}
+	}
+	assert.Equal(t, map[string]string{
+		"staff_allowed " + byOwner.ID: w.sender.String(), "staff_ended " + byOwner.ID: w.owner.String(),
+		"staff_allowed " + byGaram.ID: w.sender.String(), "staff_ended " + byGaram.ID: "",
+	}, got)
+}
+
+// A key that is turned keeps the reasons open, and one that does not open
+// empties the reasons under it alone.
+func TestStaffGrants_TheirReasonsFollowTheirKeys(t *testing.T) {
+	ctx := context.Background()
+	w := newStaffWorld(t, "staffkeys")
+	docs := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
+	w.allow(t, w.owner)
+	keys, err := docs.SpaceKeys(ctx)
+	require.NoError(t, err)
+	for _, k := range keys {
+		if k.Owner == w.org.String() && k.Latest {
+			_, err = docs.Rotate(ctx, k)
+			require.NoError(t, err)
+		}
+	}
+	w.allow(t, w.owner)
+	fresh := func() []string {
+		t.Helper()
+		list, err := staffaccesspg.New(keySpace(t, w.pool).Scoped(seal.StaffGrants)).List(ctx, w.org, listfilter.Filter{})
+		require.NoError(t, err)
+		require.Len(t, list, 2)
+		assert.Len(t, list[0].Scopes, len(w.all()))
+		return []string{list[0].Reason, list[1].Reason}
+	}
+	assert.Equal(t, []string{"Pages are slow", "Pages are slow"}, fresh())
+	assert.Equal(t, 2, countRows(t, w.pool, `SELECT count(DISTINCT key_version) FROM staff_grants`))
+
+	execSQL(t, w.pool, `UPDATE cowork_space_keys SET wrapped = left(wrapped, -8) || 'AAAAAAA=' WHERE owner_grn = $1 AND version = 1`, w.org.String())
+	assert.Equal(t, []string{"Pages are slow", ""}, fresh())
+	for _, g := range w.list(t) {
+		require.NoError(t, staffaccesspg.New(keySpace(t, w.pool).Scoped(seal.StaffGrants)).End(ctx, w.org, w.owner, g.ID))
+	}
+}
+
+// An organization whose deletion begins while a grant is written has
+// none.
+func TestStaffGrants_NoneBeginsAsADeletionDoes(t *testing.T) {
+	ctx := context.Background()
+	w := newStaffWorld(t, "staffdeleting")
+	held, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = held.Rollback(ctx) }()
+	// The writer stops once it has read that there is no deletion.
+	_, err = held.Exec(ctx, `SELECT 1 FROM org_members WHERE org_grn = $1 AND user_grn = $2 FOR UPDATE`, w.org.String(), w.owner.String())
+	require.NoError(t, err)
+	made := make(chan error, 1)
+	go func() {
+		_, err := w.grants.Allow(ctx, w.org, w.owner, staffaccess.Request{Reason: "why", Days: 1, Scopes: w.all()})
+		made <- err
+	}()
+	require.Eventually(t, func() bool {
+		return countRows(t, w.pool, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) == 1
+	}, 10*time.Second, time.Millisecond)
+	execSQL(t, w.pool, `INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at) VALUES ($1, 'x', '{}', now() + interval '1 hour')`, w.org.String())
+	require.NoError(t, held.Rollback(ctx))
+	assert.ErrorIs(t, <-made, staffaccess.ErrNotFound)
+	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM staff_grants`))
 }
 
 // What a grant opens, and until when, is as its owner allowed it,
@@ -314,6 +408,8 @@ func TestStaffGrants_EndWithWhoAllowedThem(t *testing.T) {
 func TestStaffGrants_TheDatabaseHoldsThem(t *testing.T) {
 	ctx := context.Background()
 	w := newStaffWorld(t, "staffholds")
+	other := grnOf("org", "staffholds2")
+	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(other, "Other")))
 	g := w.allow(t, w.owner)
 	done := w.allow(t, w.owner)
 	require.NoError(t, w.grants.End(ctx, w.org, w.owner, done.ID))
@@ -323,29 +419,60 @@ func TestStaffGrants_TheDatabaseHoldsThem(t *testing.T) {
 		return `INSERT INTO staff_grants (id, org_grn, allowed_by, started_at, ends_at, reason, key_version)
 			SELECT gen_random_uuid(), org_grn, allowed_by, started_at, ` + ends + `, reason, key_version FROM staff_grants WHERE id = $1`
 	}
-	for name, statement := range map[string]string{
-		"no end":                    insert(`NULL`),
-		"never":                     insert(`'infinity'`),
-		"a later end":               insert(`started_at + interval '169 hours'`),
-		"an end of its own":         insert(`started_at + interval '25 hours'`),
-		"an end put off":            `UPDATE staff_grants SET ends_at = started_at + interval '168 hours' WHERE id = $1`,
-		"both put off":              `UPDATE staff_grants SET started_at = started_at + interval '24 hours', ends_at = ends_at + interval '24 hours' WHERE id = $1`,
-		"somebody else's":           `UPDATE staff_grants SET allowed_by = 'grn:root/iam/user/kim' WHERE id = $1`,
-		"ended after its end":       `UPDATE staff_grants SET ended_at = ends_at + interval '1 second' WHERE id = $1`,
-		"ended by somebody, or not": `UPDATE staff_grants SET ended_by = allowed_by WHERE id = $1`,
-		"a reason in plaintext":     `UPDATE staff_grants SET reason = 'because it is as long as a sealed one is' WHERE id = $1`,
-		"begun again":               `UPDATE staff_grants SET ended_at = NULL, ended_by = NULL WHERE id = '` + done.ID + `' AND $1::uuid IS NOT NULL`,
-		"deleted":                   `DELETE FROM staff_grants WHERE id = $1`,
-		"more opened":               `INSERT INTO staff_grant_scopes (grant_id, thing_grn, opens) VALUES ($1, 'grn:acme/iam/group/board', 'documents')`,
-		"something else opened":     `UPDATE staff_grant_scopes SET thing_grn = 'grn:acme/iam/group/board' WHERE grant_id = $1 AND opens = 'task'`,
-		"less opened":               `DELETE FROM staff_grant_scopes WHERE grant_id = $1`,
-		"a line changed":            `UPDATE staff_reads SET staff_name = 'Lee' WHERE grant_id = $1`,
-		"a line deleted":            `DELETE FROM staff_reads WHERE grant_id = $1`,
-		"opening what there is not": `WITH g AS (` + insert(`ends_at`) + ` RETURNING id) INSERT INTO staff_grant_scopes SELECT id, 'x', 'chats' FROM g`,
+	const (
+		onlyEnded = "a grant is only ended, and once"
+		stays     = "a row is not changed or deleted"
+		opensMore = "a grant that is made opens nothing more"
+		lasts     = "staff_grants_ends_check"
+	)
+	for name, c := range map[string]struct{ statement, why string }{
+		"no end":                    {insert(`NULL`), `null value in column "ends_at"`},
+		"never":                     {insert(`'infinity'`), "out of range"},
+		"a later end":               {insert(`started_at + interval '169 hours'`), lasts},
+		"an end of its own":         {insert(`started_at + interval '25 hours'`), lasts},
+		"an end put off":            {`UPDATE staff_grants SET ends_at = started_at + interval '168 hours' WHERE id = $1`, onlyEnded},
+		"both put off":              {`UPDATE staff_grants SET started_at = started_at + interval '24 hours', ends_at = ends_at + interval '24 hours' WHERE id = $1`, onlyEnded},
+		"somebody else's":           {`UPDATE staff_grants SET allowed_by = 'grn:root/iam/user/kim' WHERE id = $1`, onlyEnded},
+		"made now":                  {`UPDATE staff_grants SET made_in = pg_current_xact_id() WHERE id = $1`, onlyEnded},
+		"ended after its end":       {`UPDATE staff_grants SET ended_at = ends_at + interval '1 second' WHERE id = $1`, "staff_grants_ended_check"},
+		"ended by somebody, or not": {`UPDATE staff_grants SET ended_by = allowed_by WHERE id = $1`, "staff_grants_ended_check"},
+		"a reason in plaintext":     {`UPDATE staff_grants SET reason = 'because it is as long as a sealed one is' WHERE id = $1`, "staff_grants_sealed_check"},
+		"begun again":               {`UPDATE staff_grants SET ended_at = NULL, ended_by = NULL WHERE id = '` + done.ID + `' AND $1::uuid IS NOT NULL`, onlyEnded},
+		"deleted":                   {`DELETE FROM staff_grants WHERE id = $1`, stays},
+		"deleted where none read":   {`DELETE FROM staff_grants WHERE id = '` + done.ID + `' AND $1::uuid IS NOT NULL`, stays},
+		"more opened":               {`INSERT INTO staff_grant_scopes (grant_id, thing_grn, opens) VALUES ($1, 'grn:acme/iam/group/board', 'documents')`, opensMore},
+		"something else opened":     {`UPDATE staff_grant_scopes SET thing_grn = 'grn:acme/iam/group/board' WHERE grant_id = $1 AND opens = 'task'`, stays},
+		"less opened":               {`DELETE FROM staff_grant_scopes WHERE grant_id = $1`, stays},
+		"a line changed":            {`UPDATE staff_reads SET staff_name = 'Lee' WHERE grant_id = $1`, stays},
+		"a line deleted":            {`DELETE FROM staff_reads WHERE grant_id = $1`, stays},
+		"another's line": {`INSERT INTO staff_reads (org_grn, grant_id, staff_grn, staff_name, item_grn, kind) VALUES ('` + other.String() + `', $1, 'x', 'Kim', 'x', 'task')`,
+			"staff_reads_grant_fkey"},
+		"opening what there is not": {`WITH g AS (` + insert(`ends_at`) + ` RETURNING id) INSERT INTO staff_grant_scopes SELECT id, 'x', 'chats' FROM g`, "staff_grant_scopes_"},
 	} {
-		_, err := w.pool.Exec(ctx, statement, g.ID)
-		assert.Error(t, err, name)
+		_, err := w.pool.Exec(ctx, c.statement, g.ID)
+		assert.ErrorContains(t, err, c.why, name)
 	}
+	for _, table := range []string{"staff_reads", "staff_grant_scopes, staff_grants, staff_reads", "staff_grant_scopes"} {
+		_, err := w.pool.Exec(ctx, `TRUNCATE `+table)
+		assert.ErrorContains(t, err, stays, table)
+	}
+	// Nor is more opened by who changes the grant beside it.
+	assert.ErrorContains(t, pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE staff_grants SET reason = reason WHERE id = $1`, g.ID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO staff_grant_scopes (grant_id, thing_grn, opens) VALUES ($1, 'grn:acme/iam/group/board', 'documents')`, g.ID)
+		return err
+	}), opensMore)
+	// One begins now, whenever its writer says.
+	var now bool
+	undone := errors.New("undone")
+	require.ErrorIs(t, pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
+		return cmp.Or(tx.QueryRow(ctx, `INSERT INTO staff_grants (id, org_grn, allowed_by, started_at, ends_at, reason, key_version)
+			SELECT gen_random_uuid(), org_grn, allowed_by, started_at + interval '30 days', ends_at + interval '30 days', reason, key_version FROM staff_grants WHERE id = $1
+			RETURNING abs(extract(epoch FROM started_at - now())) < 60 AND ends_at = started_at + interval '72 hours'`, g.ID).Scan(&now), undone)
+	}), undone)
+	assert.True(t, now)
 	list := w.list(t)
 	assert.True(t, slices.ContainsFunc(list, func(have staffaccess.Grant) bool { return have.ID == g.ID && have.Active }))
 	assert.Len(t, list, 2)
@@ -480,6 +607,11 @@ func TestAccessLog_SaysWhatGaramsStaffRead(t *testing.T) {
 	assert.Empty(t, lines(url.Values{"kind": {"organization"}}))
 	assert.Empty(t, lines(url.Values{"kind": {"staff"}, "result": {"denied"}}))
 	assert.Equal(t, []string{one}, lines(url.Values{"q": {"lee"}}))
+	for name, query := range map[string]url.Values{
+		"one person's": {"who": {w.ada.String()}}, "the reader's": {"who": {"grn:root/iam/user/x"}}, "people's": {"whoKind": {"person"}}, "bots'": {"whoKind": {"bot"}},
+	} {
+		assert.Empty(t, lines(query), "garam's staff are nobody of the organization: "+name)
+	}
 	status, page := w.get(t, w.ada, url.Values{"kind": {"staff"}, "pageSize": {"2"}})
 	require.Equal(t, http.StatusOK, status)
 	require.Len(t, page.Lines, 2)
@@ -491,6 +623,13 @@ func TestAccessLog_SaysWhatGaramsStaffRead(t *testing.T) {
 // An owner who is given another role while they allow is no owner once
 // the grant is there, and it ends with that.
 func TestStaffGrants_NoneOutlivesAnOwnerWhoLeavesMeanwhile(t *testing.T) {
+	// The grant stops before it is written, or before what it opens is.
+	for _, stops := range []string{"staff_grants", "staff_grant_scopes"} {
+		t.Run(stops, func(t *testing.T) { leavesMeanwhile(t, stops) })
+	}
+}
+
+func leavesMeanwhile(t *testing.T, stops string) {
 	ctx := context.Background()
 	w := newStaffWorld(t, "staffrace")
 	w.role(t, w.sender, org.RoleOwner)
@@ -500,11 +639,10 @@ func TestStaffGrants_NoneOutlivesAnOwnerWhoLeavesMeanwhile(t *testing.T) {
 			return countRows(t, w.pool, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) == want
 		}, 10*time.Second, time.Millisecond)
 	}
-	// The grant stops before what it opens is written.
 	held, err := w.pool.Begin(ctx)
 	require.NoError(t, err)
 	defer func() { _ = held.Rollback(ctx) }()
-	_, err = held.Exec(ctx, `LOCK TABLE staff_grant_scopes IN EXCLUSIVE MODE`)
+	_, err = held.Exec(ctx, `LOCK TABLE `+stops+` IN EXCLUSIVE MODE`)
 	require.NoError(t, err)
 	made, left := make(chan error, 1), make(chan error, 1)
 	go func() {
@@ -513,7 +651,7 @@ func TestStaffGrants_NoneOutlivesAnOwnerWhoLeavesMeanwhile(t *testing.T) {
 	}()
 	waiting(1)
 	go func() {
-		_, err := w.pool.Exec(ctx, `UPDATE org_members SET role = 'admin' WHERE org_grn = $1 AND user_grn = $2`, w.org.String(), w.sender.String())
+		_, err := w.orgs.SetMemberRole(ctx, w.org, w.sender, org.RoleAdmin, org.RoleOwner)
 		left <- err
 	}()
 	waiting(2)

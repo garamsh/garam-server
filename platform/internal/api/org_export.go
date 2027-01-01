@@ -255,10 +255,12 @@ func (s *Server) taskTitles(r *http.Request, c *caller, ids []string, titles map
 	if may, err := s.allows(r, c, c.org, org.ActionTaskRead); err != nil || !may {
 		return
 	}
-	for _, id := range ids {
-		if t, err := s.tasks.Read(r.Context(), c.org, c.user.GRN.String(), id); err == nil {
-			titles[grn.New(c.org.Identifier, "task", id).String()] = t.Head.Title
-		}
+	tasks, err := s.tasks.Those(r.Context(), c.org, c.user.GRN.String(), ids)
+	if err != nil {
+		return
+	}
+	for _, t := range tasks {
+		titles[grn.New(c.org.Identifier, "task", t.ID).String()] = t.Head.Title
 	}
 }
 

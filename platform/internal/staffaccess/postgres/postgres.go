@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	"github.com/garamsh/garam-server/platform/internal/staffaccess"
 	"github.com/garamsh/garam-server/platform/internal/staffaccess/postgres/db"
 	"github.com/garamsh/garam/lib/errorx"
@@ -38,8 +39,11 @@ func New(keys Keys) *Store { return &Store{keys: keys} }
 // writing runs fn in a transaction that holds by an active owner of org,
 // which is not being deleted.
 func (s *Store) writing(ctx context.Context, op string, org, by grn.GRN, fn func(q *db.Queries, keys seal.PageKeys) error) error {
-	return pgxerr.Classify(s.keys.WithPages(ctx, op, func(tx pgx.Tx, keys seal.PageKeys) error {
+	err := s.keys.WithPages(ctx, op, func(tx pgx.Tx, keys seal.PageKeys) error {
 		q := db.New(tx)
+		if _, err := q.HoldOrg(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "hold an organization", staffaccess.ErrNotFound, nil)
+		}
 		if err := there(ctx, q, org); err != nil {
 			return err
 		}
@@ -49,7 +53,12 @@ func (s *Store) writing(ctx context.Context, op string, org, by grn.GRN, fn func
 			return pgxerr.Classify(err, "read who owns an organization", staffaccess.ErrNotOwner, nil)
 		}
 		return fn(q, keys)
-	}), op, nil, nil)
+	})
+	if err = pgxerr.Classify(err, op, nil, nil); errors.Is(err, pgxerr.ErrOrgDeleting) {
+		// Its deletion began since it was read.
+		return staffaccess.ErrNotFound
+	}
+	return err
 }
 
 // there is ErrNotFound where org is being deleted.
@@ -150,6 +159,9 @@ func insert(ctx context.Context, q *db.Queries, keys seal.PageKeys, org, by grn.
 	out.StartedAt, out.EndsAt = at.StartedAt.Time, at.EndsAt.Time
 	things, opens := make([]string, len(r.Scopes)), make([]string, len(r.Scopes))
 	for i, s := range r.Scopes {
+		if s.Opens == staffaccess.Task && uuid.Validate(s.Thing.Identifier) != nil {
+			return out, staffaccess.ErrNoThing
+		}
 		things[i], opens[i] = s.Thing.String(), string(s.Opens)
 	}
 	wrote, err := q.InsertScopes(ctx, db.InsertScopesParams{GrantID: uid(id), OrgGrn: org.String(), Things: things, Opens: opens})
@@ -238,6 +250,12 @@ func opened(ctx context.Context, keys seal.PageKeys, org grn.GRN, r db.ListRow) 
 		}
 	}
 	out.Reason, err = reasonOf(ctx, keys, org, out.ID, r.KeyVersion, r.Reason)
+	if err != nil && ctx.Err() == nil && !errors.Is(err, sealpg.ErrNotFetched) {
+		// Its key is not had, and the grant is seen and ended without.
+		slog.ErrorContext(ctx, "the key of a grant to garam's staff does not open", slog.String("org", org.String()),
+			slog.String("grant", out.ID), slog.String("error", err.Error()))
+		err = nil
+	}
 	return out, err
 }
 

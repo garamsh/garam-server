@@ -250,7 +250,7 @@ func TestContentColumns_EachIsSealedOrNamed(t *testing.T) {
 	rows, err := pool(t).Query(t.Context(), `SELECT table_name || '.' || column_name FROM information_schema.columns
 			JOIN information_schema.tables USING (table_schema, table_name)
 		WHERE table_type = 'BASE TABLE' AND table_schema = 'public'
-		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool', 'date', 'numeric', 'float8', 'interval')`)
+		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool', 'date', 'numeric', 'float8', 'interval', 'xid8')`)
 	require.NoError(t, err)
 	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)
