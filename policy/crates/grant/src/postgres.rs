@@ -8,7 +8,7 @@ use entity::hold_orgs;
 use sqlx::types::Json;
 use sqlx::{PgExecutor, PgPool, Postgres, Row, Transaction};
 
-use crate::body::{Body, BodyKind, Stored, StoredPolicy};
+use crate::body::{Before, Body, BodyKind, Stored, StoredPolicy, before};
 use crate::error::Error;
 use crate::link_name::reserved;
 use crate::parsed::Parsed;
@@ -361,10 +361,21 @@ async fn active_on(
         let grn: String = row.try_get("grn").map_err(Error::Store)?;
         let body: Json<Stored> = row.try_get("body").map_err(Error::Store)?;
         let divided: bool = row.try_get("divided").map_err(Error::Store)?;
+        let mut body = body.0;
         if !divided {
-            policies.earlier.insert(PolicyId::new(&grn));
+            match before(&body) {
+                Before::Earlier => {
+                    policies.earlier.insert(PolicyId::new(&grn));
+                }
+                Before::Since(since) => body = since,
+                Before::Both => {
+                    parsed.tell_unread(&grn);
+                    policies.earlier.insert(PolicyId::new(&grn));
+                    policies.both.insert(PolicyId::new(&grn));
+                }
+            }
         }
-        stored.push((grn, body.0));
+        stored.push((grn, body));
     }
     for policy in parsed.policies(org, stored)? {
         match policy {

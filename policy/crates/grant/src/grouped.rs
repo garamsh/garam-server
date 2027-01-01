@@ -4,13 +4,47 @@
 //! rewritten. A version stored before keeps its text, and is asked by
 //! the action its operation asked then.
 
+//!
+//! A rewrite reads the shapes it knows and no other. What says whether
+//! a text may be stored is its tree: a divided action's name stands
+//! only where `action in` reads it as its parts.
+
 use std::borrow::Cow;
 use std::ops::Range;
 
-use cedar_policy::{ActionConstraint, Policy};
+use cedar_policy::{ActionConstraint, Policy, PolicyId};
+use serde_json::{Value, json};
+
+use crate::choices::TREE_STACK;
 
 /// The actions that are groups of the parts they were divided into.
 const DIVIDED: [&str; 3] = ["org.update", "org.invite", "policy.attach"];
+
+/// The parts they were divided into.
+const PARTS: [&str; 11] = [
+    "org.edit",
+    "connection.manage",
+    "trust-policy.manage",
+    "plugin.manage",
+    "org.invitation-manage",
+    "org.member-role",
+    "org.member-suspend",
+    "org.member-remove",
+    "policy.link",
+    "group.grant",
+    "project.grant",
+];
+
+/// What an entity literal names, as the rewrite tells them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Name {
+    /// An action that was divided.
+    Divided,
+    /// A group of actions the schema declares, which equals no action
+    /// asked and holds many under `in`.
+    Group,
+    Other,
+}
 
 /// `source` with every `==`, `!=` and set's `contains` that compares
 /// the action to a divided one asking whether the action is in it.
@@ -54,7 +88,8 @@ fn tokens(source: &str) -> Vec<Token<'_>> {
     while at < bytes.len() {
         let rest = &source[at..];
         let length = if rest.starts_with("//") {
-            at += rest.find('\n').unwrap_or(rest.len());
+            // Cedar ends a comment at either.
+            at += rest.find(['\n', '\r']).unwrap_or(rest.len());
             continue;
         } else if bytes[at] == b'"' {
             let mut end = at + 1;
@@ -90,9 +125,9 @@ fn is_action(tokens: &[Token<'_>], at: usize) -> bool {
         && !is(tokens, at + 1, "::")
 }
 
-/// An entity literal starting at `at`: the token after it, and whether
-/// it names a divided action.
-fn literal(tokens: &[Token<'_>], at: usize) -> Option<(usize, bool)> {
+/// An entity literal starting at `at`: the token after it, and what
+/// it names.
+fn literal(tokens: &[Token<'_>], at: usize) -> Option<(usize, Name)> {
     let mut next = at;
     let mut written = String::new();
     loop {
@@ -110,20 +145,27 @@ fn literal(tokens: &[Token<'_>], at: usize) -> Option<(usize, bool)> {
     if next == at {
         return None;
     }
-    Some((next + 1, is_divided(&written)))
+    Some((next + 1, named(&written)))
 }
 
 /// Read as Cedar reads a scope, so an escape in the id names what it
 /// spells.
-fn is_divided(written: &str) -> bool {
+fn named(written: &str) -> Name {
     let probe = format!("permit (principal, action == {written}, resource);");
-    Policy::parse(None, probe).is_ok_and(|policy| match policy.action_constraint() {
-        ActionConstraint::Eq(action) => {
-            action.type_name().to_string() == "Iam::Action"
-                && DIVIDED.contains(&action.id().unescaped())
-        }
-        ActionConstraint::Any | ActionConstraint::In(_) => false,
-    })
+    let Ok(policy) = Policy::parse(None, probe) else {
+        return Name::Other;
+    };
+    let ActionConstraint::Eq(action) = policy.action_constraint() else {
+        return Name::Other;
+    };
+    let id = action.id().unescaped();
+    if action.type_name().to_string() == "Iam::Action" && DIVIDED.contains(&id) {
+        Name::Divided
+    } else if id.ends_with(".*") || id.starts_with("role-") {
+        Name::Group
+    } else {
+        Name::Other
+    }
 }
 
 /// `action == X`, `X == action` and their `!=`, where `X` is divided.
@@ -131,8 +173,8 @@ fn comparison(source: &str, tokens: &[Token<'_>], at: usize) -> Option<(Range<us
     let operator = |at: usize| ["==", "!="].into_iter().find(|two| is(tokens, at, two));
     let (operator, named, last) = if is_action(tokens, at) {
         let operator = operator(at + 1)?;
-        let (after, divided) = literal(tokens, at + 2)?;
-        if !divided {
+        let (after, name) = literal(tokens, at + 2)?;
+        if name != Name::Divided {
             return None;
         }
         // The `in` of one replaces the operator and nothing else.
@@ -146,9 +188,9 @@ fn comparison(source: &str, tokens: &[Token<'_>], at: usize) -> Option<(Range<us
         if at > 0 && is(tokens, at - 1, "::") {
             return None;
         }
-        let (after, divided) = literal(tokens, at)?;
+        let (after, name) = literal(tokens, at)?;
         let operator = operator(after)?;
-        if !divided || !is_action(tokens, after + 1) {
+        if name != Name::Divided || !is_action(tokens, after + 1) {
             return None;
         }
         (operator, at..after, after + 1)
@@ -162,7 +204,8 @@ fn comparison(source: &str, tokens: &[Token<'_>], at: usize) -> Option<(Range<us
     Some((tokens[at].at..tokens[last].end(), asked))
 }
 
-/// `[X, ...].contains(action)`, where a member is divided.
+/// `[X, ...].contains(action)`, where a member is divided and none is a
+/// group, which `in` would open where `contains` did not.
 fn contains(source: &str, tokens: &[Token<'_>], at: usize) -> Option<(Range<usize>, String)> {
     if !is(tokens, at, "[") {
         return None;
@@ -170,8 +213,11 @@ fn contains(source: &str, tokens: &[Token<'_>], at: usize) -> Option<(Range<usiz
     let mut next = at + 1;
     let mut any = false;
     while !is(tokens, next, "]") {
-        let (after, divided) = literal(tokens, next)?;
-        any |= divided;
+        let (after, name) = literal(tokens, next)?;
+        if name == Name::Group {
+            return None;
+        }
+        any |= name == Name::Divided;
         next = if is(tokens, after, ",") {
             after + 1
         } else {
@@ -192,6 +238,155 @@ fn contains(source: &str, tokens: &[Token<'_>], at: usize) -> Option<(Range<usiz
         tokens[at].at..tokens[next + 5].end(),
         format!("(action in {set})"),
     ))
+}
+
+/// A divided action named where the text does not ask whether the
+/// action is in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Misplaced {
+    pub(crate) name: String,
+    /// The line and column it is written at in `source`, each from 1.
+    pub(crate) at: Option<(u32, u32)>,
+}
+
+/// The first divided action `stored`, the rewrite of `source`, names
+/// outside an `action in`. A tree that cannot be read is not taken to
+/// name none.
+pub(crate) fn misplaced(source: &str, stored: &str) -> Option<Misplaced> {
+    let Some(found) = with_tree(stored, |tree| named_outside(tree, &DIVIDED)) else {
+        return Some(Misplaced {
+            name: String::new(),
+            at: None,
+        });
+    };
+    let name = found.into_iter().next()?;
+    Some(Misplaced {
+        at: place(source, stored),
+        name,
+    })
+}
+
+/// What `read` makes of the tree Cedar reads `source` as, on a stack
+/// that holds it: the tree is as deep as the text nests, so it is read
+/// and dropped there too.
+fn with_tree<T: Send>(source: &str, read: impl FnOnce(&Value) -> T + Send) -> Option<T> {
+    let policy = Policy::parse(Some(PolicyId::new("read")), source).ok()?;
+    std::thread::scope(|threads| {
+        std::thread::Builder::new()
+            .stack_size(TREE_STACK)
+            .spawn_scoped(threads, || Some(read(&policy.to_json().ok()?)))
+            .ok()?
+            .join()
+            .ok()?
+    })
+}
+
+/// The id of `uid` where it is one of the actions `among`.
+fn action_of(uid: &Value, among: &[&str]) -> Option<String> {
+    let id = uid["id"].as_str()?;
+    (uid["type"] == "Iam::Action" && among.contains(&id)).then(|| id.to_owned())
+}
+
+/// Collects the actions `among` that `node` names other than as what
+/// the action is asked to be in.
+fn walk(node: &Value, among: &[&str], found: &mut Vec<String>) {
+    let literal = |node: &Value| node["Value"].get("__entity").is_some();
+    if let Some(uid) = node.get("__entity") {
+        found.extend(action_of(uid, among));
+        return;
+    }
+    if node["in"]["left"] == json!({ "Var": "action" }) {
+        let right = &node["in"]["right"];
+        if let Some(members) = right["Set"].as_array() {
+            members
+                .iter()
+                .filter(|member| !literal(member))
+                .for_each(|member| walk(member, among, found));
+        } else if !literal(right) {
+            walk(right, among, found);
+        }
+        return;
+    }
+    match node {
+        Value::Object(fields) => fields.values().for_each(|field| walk(field, among, found)),
+        Value::Array(items) => items.iter().for_each(|item| walk(item, among, found)),
+        _ => {}
+    }
+}
+
+/// The actions `among` that `tree` names outside an `action in`.
+fn named_outside(tree: &Value, among: &[&str]) -> Vec<String> {
+    let mut found = Vec::new();
+    let scope = &tree["action"];
+    if scope["op"] != "in" {
+        found.extend(action_of(&scope["entity"], among));
+    }
+    walk(&tree["conditions"], among, &mut found);
+    found
+}
+
+/// Where in `source` the first divided action outside an `action in` is
+/// written. Each is renamed in turn in the stored text, whose literals
+/// are `source`'s in their order, and the tree says which stayed out.
+fn place(source: &str, stored: &str) -> Option<(u32, u32)> {
+    let names = |text: &str| -> Vec<(usize, usize)> {
+        let tokens = tokens(text);
+        (0..tokens.len())
+            .filter_map(|at| {
+                if at > 0 && is(&tokens, at - 1, "::") {
+                    return None;
+                }
+                let (after, name) = literal(&tokens, at)?;
+                let id = &tokens[after - 1];
+                (name == Name::Divided).then_some((id.at, id.text.len()))
+            })
+            .collect()
+    };
+    let written = names(stored);
+    let mut marked = stored.to_owned();
+    for (n, (at, length)) in written.iter().enumerate().rev() {
+        marked.replace_range(*at..at + length, &format!("\"divided-{n}\""));
+    }
+    let marks: Vec<String> = (0..written.len()).map(|n| format!("divided-{n}")).collect();
+    let marks: Vec<&str> = marks.iter().map(String::as_str).collect();
+    let n = with_tree(&marked, |tree| named_outside(tree, &marks))?
+        .iter()
+        .filter_map(|id| marks.iter().position(|mark| mark == id))
+        .min()?;
+    let (at, _) = *names(source).get(n)?;
+    let before = source.get(..at)?;
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next()?.chars().count() + 1;
+    Some((u32::try_from(line).ok()?, u32::try_from(column).ok()?))
+}
+
+/// Whether `source` names a part of a divided action.
+pub(crate) fn names_a_part(source: &str) -> bool {
+    // Spelled with an escape, a name holds no part's text.
+    if !source.contains("\\u") && !PARTS.iter().any(|part| source.contains(part)) {
+        return false;
+    }
+    fn any(node: &Value) -> bool {
+        if ["__entity", "entity"]
+            .iter()
+            .any(|key| action_of(&node[*key], &PARTS).is_some())
+        {
+            return true;
+        }
+        match node {
+            Value::Object(fields) => fields.values().any(any),
+            Value::Array(items) => items.iter().any(any),
+            _ => false,
+        }
+    }
+    // The scope's list holds bare references.
+    with_tree(source, |tree| {
+        any(tree)
+            || tree["action"]["entities"]
+                .as_array()
+                .is_some_and(|listed| listed.iter().any(|uid| action_of(uid, &PARTS).is_some()))
+    })
+    .unwrap_or(false)
 }
 
 #[cfg(test)]

@@ -164,6 +164,7 @@ fn check_choices(engine: &Engine, checked: Checked<'_>, wanted: &Choices) -> Res
 fn problems_of(engine: &Engine, source: &str, error: Error) -> Result<Vec<Problem>, Error> {
     let message = error.to_string();
     let at = match &error {
+        Error::DividedName { at, .. } => *at,
         Error::GuardrailSyntax(cause) | Error::PermitSyntax(cause) => cause
             .downcast_ref::<ParseErrors>()
             .and_then(|errors| place(source, errors)),

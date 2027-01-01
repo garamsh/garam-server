@@ -41,7 +41,7 @@ const fn beside(part: &'static str, before: &'static str, resource: Named) -> Op
     }
 }
 
-const OPERATIONS: [Operation; 15] = [
+const OPERATIONS: [Operation; 14] = [
     operation("org.edit", "org.update", ORG),
     operation("connection.manage", "org.update", ORG),
     operation("trust-policy.manage", "org.update", ORG),
@@ -52,12 +52,16 @@ const OPERATIONS: [Operation; 15] = [
     operation("org.member-remove", "org.invite", ORG),
     operation("policy.link", "policy.attach", ORG),
     operation("group.grant", "policy.attach", ORG),
-    operation("project.grant", "project.update", ORG),
+    operation("group.grant", "group.update", ENG),
+    operation("project.grant", "project.create", ORG),
     beside("group.grant", "group.create", ORG),
-    beside("group.grant", "group.update", ENG),
-    beside("project.grant", "project.create", ORG),
     beside("project.grant", "project.update", ORG),
 ];
+
+/// Whether `operation` asked one of the names that were divided.
+fn asked_a_divided_name(operation: &&Operation) -> bool {
+    ["org.update", "org.invite", "policy.attach"].contains(&operation.before)
+}
 
 /// Every shape a stored text compares the action in, for `old`.
 fn shapes(old: &str) -> Vec<String> {
@@ -188,9 +192,7 @@ async fn in_a_version_stored_since_an_old_name_holds_every_part() {
     let world = World::new();
     let org = OrgGrn::new(ACME);
     let right = world.owner_right().await;
-    let grouped = OPERATIONS
-        .iter()
-        .filter(|operation| !operation.named && operation.before != "project.update");
+    let grouped = OPERATIONS.iter().filter(asked_a_divided_name);
     for operation in grouped {
         for text in shapes(operation.before) {
             let then = With {
@@ -223,6 +225,122 @@ async fn in_a_version_stored_since_an_old_name_holds_every_part() {
                     operation.part
                 );
             }
+        }
+    }
+}
+
+/// Shapes that name `old` where the rewrite may not read it.
+fn odd_shapes(old: &str) -> Vec<String> {
+    let old = format!(r#"Iam::Action::"{old}""#);
+    let read = r#"Iam::Action::"org.read""#;
+    let at = format!(r#"resource in Iam::Org::"{ACME}""#);
+    let conditions = [
+        format!("(action) == {old}"),
+        format!("action == ({old})"),
+        format!("(action == {old})"),
+        format!("(if true then action else {read}) == {old}"),
+        format!("action == (if true then {old} else {read})"),
+        format!("{{a: action}}.a == {old}"),
+        format!("action == {{a: {old}}}.a"),
+        format!("{old} in action"),
+        format!("action == // one\r{old}"),
+        format!("action // one\r== {old}"),
+        format!("[action].contains({old})"),
+        format!("[action].containsAny([{old}])"),
+        format!("[{old}].containsAny([action])"),
+        format!("[{old}].containsAll([action])"),
+        format!("[action] == [{old}]"),
+        format!("[action] != [{old}]"),
+        format!("[[action]].contains([{old}])"),
+    ];
+    let mut texts = Vec::new();
+    for effect in ["permit", "forbid"] {
+        for condition in &conditions {
+            for clause in ["when", "unless"] {
+                texts.push(format!(
+                    "{effect} (principal, action, {at}) {clause} {{ {condition} }};"
+                ));
+            }
+        }
+    }
+    texts
+}
+
+#[tokio::test]
+async fn a_shape_the_rewrite_does_not_read_answers_as_before_or_is_refused() {
+    let world = World::new();
+    let org = OrgGrn::new(ACME);
+    let right = world.owner_right().await;
+    let mut refused = 0;
+    // One operation of each old name: what varies here is the text.
+    let mut each: Vec<&Operation> = OPERATIONS.iter().filter(asked_a_divided_name).collect();
+    each.dedup_by_key(|operation| operation.before);
+    for operation in each {
+        for text in odd_shapes(operation.before) {
+            let checked = match verbatim(&text).effect() {
+                Effect::Forbid => Checked::Guardrail(&org),
+                Effect::Permit => Checked::Permit(&right),
+            };
+            let Ok(policy) = compiled(&world.engine, checked, &text, "tried") else {
+                refused += 1;
+                continue;
+            };
+            let then = With {
+                world: &world,
+                policy: verbatim(&text),
+                earlier: false,
+            };
+            let now = With {
+                world: &world,
+                policy,
+                earlier: false,
+            };
+            for who in [OWNER, ADMIN, MEMBER] {
+                let resource = operation.resource;
+                let was = ask(&world, &then, who, operation.before, resource, None).await;
+                let is = ask(&world, &now, who, operation.part, resource, None).await;
+                assert_eq!(
+                    is.outcome, was.outcome,
+                    "{} of {who:?} under {text:?}",
+                    operation.part
+                );
+            }
+        }
+    }
+    assert!(refused > 0);
+}
+
+#[test]
+fn a_name_left_where_its_parts_are_not_asked_is_refused_with_its_place() {
+    let world = World::new();
+    let org = OrgGrn::new(ACME);
+    for (old, group) in [("org.update", "org.*"), ("org.invite", "role-admin")] {
+        for condition in [
+            format!(r#"(action) == Iam::Action::"{old}""#),
+            format!(r#"[Iam::Action::"{old}", Iam::Action::"{group}"].contains(action)"#),
+        ] {
+            let text = format!(
+                "forbid (principal, action in [Iam::Action::\"org.read\", Iam::Action::\"{old}\"], \
+                 resource)\nwhen {{ {condition} }};"
+            );
+            let error =
+                compiled(&world.engine, Checked::Guardrail(&org), &text, "tried").unwrap_err();
+            let grant::Error::DividedName { name, at } = &error else {
+                panic!("{text}: {error}");
+            };
+            assert_eq!(name, old);
+            let column = text.lines().nth(1).unwrap().find("Iam::Action").unwrap() + 1;
+            assert_eq!(
+                *at,
+                Some((2, u32::try_from(column + 13).unwrap())),
+                "{text}"
+            );
+            assert!(
+                error
+                    .to_string()
+                    .contains(&format!("action in Iam::Action::\"{old}\"")),
+                "{error}"
+            );
         }
     }
 }

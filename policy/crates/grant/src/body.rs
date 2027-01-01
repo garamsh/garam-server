@@ -7,7 +7,7 @@ use decision::{Engine, OrgGrn, Role, RoleLink, RoleScope};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Error;
-use crate::grouped::grouped;
+use crate::grouped::{grouped, misplaced, names_a_part};
 use crate::permit_right::PermitRight;
 
 /// The longest guardrail or permit. Cedar recurses over `+`, `.` and method
@@ -72,6 +72,40 @@ pub(crate) enum StoredScope {
 pub(crate) struct StoredUid {
     r#type: String,
     id: String,
+}
+
+/// How a version stored before the actions were divided is read.
+pub(crate) enum Before {
+    /// As it stands, asked by the earlier action.
+    Earlier,
+    /// It names a part, so it is read as one stored since, its old
+    /// names as the groups of their parts.
+    Since(Stored),
+    /// It names a part and an old name that cannot be read as its
+    /// parts: it is asked both ways.
+    Both,
+}
+
+/// Reads a body of a version stored before. One that names a part was
+/// written knowing the division, and asked by the earlier action alone
+/// would never match.
+pub(crate) fn before(stored: &Stored) -> Before {
+    let source = match stored {
+        Stored::RoleLink { .. } => return Before::Earlier,
+        Stored::Guardrail { source } | Stored::Permit { source, .. } => source,
+    };
+    if !names_a_part(source) {
+        return Before::Earlier;
+    }
+    let rewritten = grouped(source).into_owned();
+    if misplaced(source, &rewritten).is_some() {
+        return Before::Both;
+    }
+    let mut since = stored.clone();
+    if let Stored::Guardrail { source } | Stored::Permit { source, .. } = &mut since {
+        *source = rewritten;
+    }
+    Before::Since(since)
 }
 
 impl Body {
@@ -371,6 +405,12 @@ fn admitted(engine: &Engine, kind: Kind, policy: &Policy, source: &str) -> Resul
     if stored != source {
         let composed = parse_own(kind, policy.id().clone(), &stored)?;
         engine.validate(&[], &[composed]).map_err(refused)?;
+    }
+    if let Some(found) = misplaced(source, &stored) {
+        return Err(Error::DividedName {
+            name: found.name,
+            at: found.at,
+        });
     }
     Ok(stored.into_owned())
 }

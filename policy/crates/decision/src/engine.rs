@@ -216,7 +216,12 @@ impl Engine {
         };
         add(&mut policies, own)?;
         let mut all = policies.clone();
-        add(&mut all, earlier)?;
+        let only_earlier: Vec<Policy> = earlier
+            .iter()
+            .filter(|policy| !own.iter().any(|since| since.id() == policy.id()))
+            .cloned()
+            .collect();
+        add(&mut all, &only_earlier)?;
         Ok(Policies {
             set: policies,
             earlier: before,
@@ -318,6 +323,7 @@ impl Engine {
             .await
             .map_err(Error::EntityRead)?;
         let sender = self.sender_org(&request, &slice);
+        let resource_type = resource.type_name().to_string();
         let gathered = Gathered {
             principal: principal.clone(),
             request,
@@ -325,7 +331,7 @@ impl Engine {
             slice,
             sender,
         };
-        match divided::before(evaluation.action) {
+        match divided::before(evaluation.action, &resource_type) {
             Some(action) => self.ask_before(gathered, action),
             None => Ok(gathered),
         }

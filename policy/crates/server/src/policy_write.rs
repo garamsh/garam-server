@@ -99,6 +99,7 @@ impl<P: PolicySource + Sync> PolicySource for RolesOnly<'_, P> {
         Ok(OrgPolicies {
             guardrails: Vec::new(),
             earlier: Default::default(),
+            both: Default::default(),
             permits: Vec::new(),
             ..policies
         })

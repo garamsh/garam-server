@@ -119,6 +119,10 @@ pub struct OrgPolicies {
     /// Which of those were stored before the actions were divided
     /// (ADR-0473 decision 18).
     pub earlier: HashSet<PolicyId>,
+    /// Which of the earlier ones are asked by the action of today as
+    /// well: those that name a part and cannot be read as one stored
+    /// since.
+    pub both: HashSet<PolicyId>,
 }
 
 /// Reads an organization's active policies.
@@ -178,6 +182,7 @@ fn assemble(
     // Named by the organization they came from: two organizations choose
     // ids alone, and a shared id would fail the composition.
     let mut earlier_ids = own.earlier;
+    let mut both_ids = own.both;
     let sender_guardrails: Vec<Policy> = match sender {
         Some(sender) => from
             .guardrails
@@ -187,19 +192,28 @@ fn assemble(
                 if from.earlier.contains(guardrail.id()) {
                     earlier_ids.insert(id.clone());
                 }
+                if from.both.contains(guardrail.id()) {
+                    both_ids.insert(id.clone());
+                }
                 guardrail.new_id(id)
             })
             .collect(),
         None => Vec::new(),
     };
-    let (earlier, since): (Vec<Policy>, Vec<Policy>) = [
+    let all = [
         own.guardrails.as_slice(),
         own.permits.as_slice(),
         sender_guardrails.as_slice(),
     ]
-    .concat()
-    .into_iter()
-    .partition(|policy| earlier_ids.contains(policy.id()));
+    .concat();
+    let of = |wanted: &dyn Fn(&PolicyId) -> bool| -> Vec<Policy> {
+        all.iter()
+            .filter(|policy| wanted(policy.id()))
+            .cloned()
+            .collect()
+    };
+    let earlier = of(&|id| earlier_ids.contains(id));
+    let since = of(&|id| !earlier_ids.contains(id) || both_ids.contains(id));
     engine
         .compose_for_since(principal, &own.links, &since, &earlier)
         .map(Arc::new)

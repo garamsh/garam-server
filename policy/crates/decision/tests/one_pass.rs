@@ -96,6 +96,7 @@ impl PolicySource for Two {
             guardrails,
             links,
             earlier: Default::default(),
+            both: Default::default(),
         })
     }
 }

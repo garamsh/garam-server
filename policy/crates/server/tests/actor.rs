@@ -144,6 +144,7 @@ impl Memory {
             guardrails: vec![no_shell()],
             permits: [sandbox_permits(), vec![noa_reads()]].concat(),
             earlier: Default::default(),
+            both: Default::default(),
         };
         let globex = OrgPolicies {
             links: vec![link(

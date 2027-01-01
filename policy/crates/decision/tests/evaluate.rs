@@ -62,6 +62,7 @@ fn acme_grants_lee() -> Policies {
             guardrails: vec![],
             permits: vec![],
             earlier: Default::default(),
+            both: Default::default(),
         },
     }
 }
