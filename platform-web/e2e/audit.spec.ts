@@ -14,7 +14,7 @@ async function signInAs(
 }
 
 test.describe("audit", () => {
-  test("shows the owner a policy write, and a member that the read is refused", async ({
+  test("shows the owner a rule that was made, and a member that the read is refused", async ({
     page,
     context,
     baseURL,
@@ -36,14 +36,12 @@ test.describe("audit", () => {
 
     await page.goto(`/console/orgs/${signedIn.orgSlug}/audit`);
 
-    const write = page
-      .getByRole("region", { name: "Audit records" })
-      .locator('[data-slot="settings-row"]')
-      .filter({ hasText: "Deny agent activation, Created" })
-      .first();
-    await expect(write).toContainText("v1");
+    const log = page.getByRole("table", { name: "Access log" });
     await expect(
-      page.getByText(/You can't view this organization's audit records/),
+      log.getByRole("row").filter({ hasText: "Deny agent activation" }).first(),
+    ).toContainText("Created rule");
+    await expect(
+      page.getByText(/You can't view this organization's access log/),
     ).toHaveCount(0);
 
     // The member's read is the same request, refused by the service.
@@ -52,8 +50,10 @@ test.describe("audit", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/audit`);
 
     await expect(
-      page.getByText(/You can't view this organization's audit records/),
+      page.getByText(/You can't view this organization's access log/),
     ).toBeVisible();
-    await expect(page.getByText("No records.")).toHaveCount(0);
+    await expect(
+      page.getByText("Nothing recorded in this period."),
+    ).toHaveCount(0);
   });
 });

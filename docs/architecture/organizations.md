@@ -973,8 +973,31 @@ page nothing narrows, and that what a page says is sealed
   keeps what its bot read. Each change of a task leaves who made it,
   when and to which parts, without its words
   ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
-- **Decided, not built: an organization turns Cowork off and on.** Off,
-  every Cowork route answers 403 `service.off` and nothing is deleted.
+- **An organization turns Cowork off and on** (ADR-0467 decision 14,
+  garam ADR-0475 decision 16). `org_services` keeps who changed it and
+  when, and one nobody changed is on. `iam:org.update` changes it by
+  `PUT /v1/orgs/{org}/services`, which the organization's changes record
+  and which is refused until its tasks are moved. While it is off every
+  operation of the organization's Cowork answers 403 `service.off`, a
+  bot's too, a public link 404, the lists under `/v1/me` leave the
+  organization out, the live connections of its pages end, and a meeting
+  that comes due calls nobody. A bot's memory with the past of its
+  pages, the skills the organization applied, its sealing key, the
+  routes under `/v1/me/errands`, tasks and the Inbox go on, and nothing
+  is deleted. A page's title stays on the access log's lines and among a
+  seat's rights, each shown only to who may read the page.
+- **Links are previewed as they are now** (garam ADR-0475 decision 14).
+  `POST /v1/orgs/{org}/links/preview` answers a page of the
+  organization to who may read it and a task to who is in it, and
+  `POST /v1/me/links/preview` a copy of a personal page to its owner and
+  who it is shared with. What may not be read and what is not there both
+  answer `hidden`. A page answers `off` while Cowork is. A link of
+  another kind, an `https` one, and a page whose service does not answer
+  in two seconds or whose title does not open answer `unavailable`.
+  A run a person began is marked by a marked page or task before it is
+  answered; one nobody wrote the turn of gets `hidden` for it, counted
+  by link in `Garam-Outside-Left-Out`, as a preview stands for the link
+  asked and none is left out of the answer.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 500 updates or ten minutes without one, the
   updates kept; the body stays its text. People

@@ -275,6 +275,7 @@ type SharedPage struct {
 
 // PublishedPage is a published page as anyone reads it.
 type PublishedPage struct {
+	Org       grn.GRN
 	Name      string
 	Body      string
 	OrgName   string

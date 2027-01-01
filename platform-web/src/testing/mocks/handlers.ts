@@ -622,11 +622,15 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     },
   },
   { path: "/orgs/acme/audit-records", guarded: true, body: acmeAuditPage },
-  { path: "/orgs/acme/events", guarded: true, body: { events: [] } },
   {
-    path: "/orgs/acme/registered-bot-access",
+    path: "/orgs/acme/access-log",
     guarded: true,
-    body: { entries: [] },
+    body: {
+      lines: [],
+      automaticCount: 0,
+      deniedSince: "2026-01-01T00:00:00Z",
+      openedWithheld: false,
+    },
   },
   ...[denyDeletes, engineeringAdmins].map((detail) => ({
     path: `/orgs/acme/iam-policies/${detail.policy.id}`,
