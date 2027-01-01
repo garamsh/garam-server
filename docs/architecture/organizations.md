@@ -620,9 +620,13 @@ process, where the deployment has a store of objects.
   is in `orgexport`'s own store. A test fills an organization with a value
   in every column of every `in` table and looks for each in the file, and
   for none of what is out or of another organization.
-- **Two parts are not in it yet**: email, which comes with its tables
-  (ADR-0476), and the permission rules and records the policy service
-  keeps, which need an operation of its own.
+- **One part is not in it yet**: the permission rules and records the
+  policy service keeps, which need an operation of its own.
+- **Email is in it** (ADR-0476): the domains, addresses, settings,
+  readers and who is stopped among the organization's, the threads and a
+  line for each email received and sent under `email/`, and beside them
+  one `.eml` file for each that is not spam and not held. Each counts
+  towards the file's bound.
 - The file is a ZIP that a person opens and a program reads. A page is
   Markdown, with `.page.json` beside it for its values and
   `.comments.json` for its comments, and a folder of its name holds what
