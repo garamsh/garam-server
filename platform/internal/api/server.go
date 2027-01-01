@@ -197,6 +197,7 @@ type Server struct {
 	// teamMail keeps the mail of teams; nil answers its routes
 	// unavailable, and leaves receivedBy out of what is answered.
 	teamMail *teammail.Service
+	directMessages directmessage.Store
 	// presenceStream is what streamPresence follows, nil where the
 	// server follows none.
 	presenceStream *presenceStream

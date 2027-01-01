@@ -1,0 +1,37 @@
+-- name: LockSender :exec
+-- One sends at a time, so what was sent is counted as it is and one
+-- request id is kept once, until the transaction ends.
+SELECT pg_advisory_xact_lock(hashtextextended('direct_messages/' || @sender_grn::text, 0));
+
+-- name: ByRequest :one
+SELECT * FROM direct_messages WHERE org_grn = @org_grn AND sender_grn = @sender_grn AND request_id = @request_id;
+
+-- name: Other :one
+SELECT coalesce(u.nickname, '')::text AS nickname, (u.grn IS NOT NULL)::boolean AS account,
+       (m.user_grn IS NOT NULL)::boolean AS member, (m.suspended_at IS NOT NULL)::boolean AS suspended,
+       EXISTS (
+           SELECT 1 FROM direct_messages d
+           WHERE d.org_grn = @org_grn
+             AND least(d.sender_grn, d.recipient_grn) = least(@me::text, @other::text)
+             AND greatest(d.sender_grn, d.recipient_grn) = greatest(@me::text, @other::text)
+       )::boolean AS exchanged
+FROM (SELECT) one
+LEFT JOIN users u ON u.grn = @other::text
+LEFT JOIN org_members m ON m.org_grn = @org_grn AND m.user_grn = @other::text;
+
+-- name: CountLastHour :one
+SELECT count(*) FROM direct_messages WHERE sender_grn = @sender_grn AND created_at > clock_timestamp() - interval '1 hour';
+
+-- name: Insert :one
+INSERT INTO direct_messages (id, org_grn, sender_grn, recipient_grn, request_id, body_sealed, key_version)
+VALUES (@id, @org_grn, @sender_grn, @recipient_grn, @request_id, @body_sealed, @key_version)
+RETURNING created_at;
+
+-- name: Conversation :many
+SELECT * FROM direct_messages
+WHERE org_grn = @org_grn
+  AND least(sender_grn, recipient_grn) = least(@me::text, @other::text)
+  AND greatest(sender_grn, recipient_grn) = greatest(@me::text, @other::text)
+  AND (sqlc.narg('before')::timestamptz IS NULL OR (created_at, id) < (sqlc.narg('before')::timestamptz, sqlc.narg('before_id')::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT @max;

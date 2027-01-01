@@ -13,7 +13,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/lib/grn"
 )
 
 // RecordSend writes the send event inside tx, the transaction that
@@ -30,10 +29,10 @@ func RecordSend(ctx context.Context, tx pgx.Tx, s audit.Send) error {
 	params := db.RecordSendParams{
 		SenderGrn:    s.Sender().String(),
 		RecipientGrn: s.Recipient().String(),
-		SenderOrg:    grn.Org(s.Sender().Organization).String(),
-		RecipientOrg: grn.Org(s.Recipient().Organization).String(),
 		Decision:     string(s.Decision()),
 	}
+	senderOrg, recipientOrg := s.Orgs()
+	params.SenderOrg, params.RecipientOrg = senderOrg.String(), recipientOrg.String()
 	if id, stored, ok := s.Message(); ok {
 		params.MessageID = pgtype.Text{String: id, Valid: true}
 		params.MessageCreatedAt = pgxtype.Timestamptz(stored)
