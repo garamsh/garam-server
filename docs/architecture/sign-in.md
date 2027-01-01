@@ -480,7 +480,9 @@ The CLI signs a person in by the device grant (RFC 8628) and holds a
 session presented as a bearer (ADR-0120). `garam login` asks
 `POST /v1/auth/device` for a device code and a user code, and the person
 approves the user code on the console's `/device` page, signed in there
-as they always are (`POST /v1/auth/device/approval`). The CLI polls
+as they always are (`POST /v1/auth/device/approval`). A device sign-in
+is approved in a browser: that route takes a browser session alone, and
+a CLI's, a desktop's or a phone's session answers 403. The CLI polls
 `POST /v1/auth/device/token` meanwhile, answered RFC 8628's errors until
 the approved code is redeemed. The redemption opens the session and
 deletes the authorization in one transaction, so a code opens one
