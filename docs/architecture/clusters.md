@@ -377,10 +377,11 @@ instance, first met here.
   is also refused, after the rules, in a run no person asked for: a chat
   turn or a task whose askers are all people, or the owner's message a
   person sent, is a person's work, and an automation's or a wait's is
-  not. The list of a bot's tools and a press ask the same. The request's key is the bot's
-  own, whatever the connection. One the bot asks first, and that is no read,
-  is a row of `connection_calls` and an Inbox row of kind `request` for
-  whoever answers for the bot, 20 of them open for a bot at most.
+  not. The list of a bot's tools and a press ask the same. The
+  request's key is the bot's own, whatever the connection. One the bot
+  asks first, and that is no read, is a row of `connection_calls` and an
+  Inbox row of kind `request` for whoever answers for the bot, 20 of
+  them open for a bot at most.
   `getConnectionCall` and `answerConnectionCall` are a person's; a press
   names the revision, the press and the digest it saw, and the call is
   decided again before it is handed over. A row is `handing` before the
