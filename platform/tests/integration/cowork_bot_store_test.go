@@ -13,6 +13,7 @@ import (
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // TestCoworkStore_EachBotKeepsItsOwnMemoryAndAPageKnowsItsBacklinks
@@ -99,7 +100,7 @@ func TestCoworkStore_AMeetingPlansAWakeForWhomItNamesWhenItStarts(t *testing.T) 
 		Properties: document.Properties{"when": whenOf(t, later), "attendees": attendeesOf(t, bot)},
 	})
 	require.NoError(t, err)
-	due, err := store.TakeWakes(ctx, 10)
+	due, err := store.TakeWakes(ctx, 10, everyWake)
 	require.NoError(t, err)
 	assert.Empty(t, due, "a wake waits for its meeting")
 
@@ -109,14 +110,14 @@ func TestCoworkStore_AMeetingPlansAWakeForWhomItNamesWhenItStarts(t *testing.T) 
 	})
 	require.NoError(t, err)
 	time.Sleep(time.Until(soon) + 100*time.Millisecond)
-	due, err = store.TakeWakes(ctx, 10)
+	due, err = store.TakeWakes(ctx, 10, everyWake)
 	require.NoError(t, err)
 	require.Len(t, due, 1, "the change replanned the one wake")
 	assert.Equal(t, meeting.ID, due[0].Node)
 	assert.Equal(t, bot, due[0].Who)
 	assert.True(t, due[0].At.Equal(soon))
 	assert.Equal(t, w.org.String(), due[0].Org.String())
-	again, err := store.TakeWakes(ctx, 10)
+	again, err := store.TakeWakes(ctx, 10, everyWake)
 	require.NoError(t, err)
 	assert.Empty(t, again, "a wake is taken once")
 }
@@ -130,3 +131,6 @@ func attendeesOf(t *testing.T, who ...string) json.RawMessage {
 	t.Helper()
 	return value(t, cowork.People(who...))
 }
+
+// everyWake takes the wakes of every organization.
+func everyWake(context.Context, grn.GRN) error { return nil }

@@ -449,7 +449,10 @@ func (s *Store) Published(ctx context.Context, token string) (document.Published
 	if err != nil {
 		return document.PublishedPage{}, pgxerr.Classify(err, "read the published page", document.ErrUnpublished, nil)
 	}
-	org, _ := grn.Parse(row.OrgGrn)
+	org, err := grn.Parse(row.OrgGrn)
+	if err != nil {
+		return document.PublishedPage{}, pgxerr.Classify(err, "read the published page", nil, nil)
+	}
 	memory, err := underMemory(ctx, q, org, row.PageID)
 	if err != nil {
 		return document.PublishedPage{}, err
@@ -468,7 +471,7 @@ func (s *Store) Published(ctx context.Context, token string) (document.Published
 	if err != nil {
 		return document.PublishedPage{}, err
 	}
-	return document.PublishedPage{Name: name, Body: body, OrgName: row.OrgName, ChangedAt: row.ChangedAt.Time}, nil
+	return document.PublishedPage{Org: org, Name: name, Body: body, OrgName: row.OrgName, ChangedAt: row.ChangedAt.Time}, nil
 }
 
 // copyRow is a copy as every query of one answers it.

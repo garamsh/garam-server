@@ -32,6 +32,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
@@ -204,6 +205,9 @@ type Server struct {
 	// skills keeps organizations' skills (ADR-0429); nil answers their
 	// routes unavailable.
 	skills skill.Store
+	// services keeps which services an organization has off; nil has
+	// every one on.
+	services orgservice.Store
 	// catalog is garam's list of public skills; nil answers its routes
 	// as unavailable.
 	catalog *skill.Catalog
