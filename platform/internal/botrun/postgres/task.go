@@ -39,7 +39,8 @@ type Writing struct {
 // AskOnTask adds, in tx, the askers of w to every run in hand on its
 // task (garam ADR-0481 decision 8). A run is told to stop where that
 // makes more than [botrun.MaxAskers] or one of them may not start its
-// bot, and is over at once where who wrote is not known.
+// bot, and is over at once where who wrote is not known. What it waits
+// for goes with it, and is otherwise for who wrote too.
 //
 // The caller holds the task's row for update, so that two writes of one
 // task do not count a run's askers at once.
@@ -58,6 +59,9 @@ func AskOnTask(ctx context.Context, tx pgx.Tx, w Writing) error {
 			}
 			if err := q.StopRun(ctx, db.StopRunParams{ID: run.ID, Since: interval(botrun.StopGrace)}); err != nil {
 				return pgxerr.Classify(err, "end a bot run", nil, nil)
+			}
+			if err := dropWaits(ctx, q, run.ID); err != nil {
+				return err
 			}
 			continue
 		}
@@ -91,6 +95,9 @@ func AskOnTask(ctx context.Context, tx pgx.Tx, w Writing) error {
 			}
 			if err := q.StopRun(ctx, db.StopRunParams{ID: run.ID, Since: interval(0)}); err != nil {
 				return pgxerr.Classify(err, "stop a bot run", nil, nil)
+			}
+			if err := dropWaits(ctx, q, run.ID); err != nil {
+				return err
 			}
 		}
 	}
