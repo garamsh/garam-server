@@ -1,3 +1,4 @@
+SET LOCAL lock_timeout = '5s';
 DROP TRIGGER direct_messages_clear_declaration ON bot_declarations;
 DROP TRIGGER direct_messages_clear_seat ON bot_seats;
 DROP TRIGGER direct_messages_clear_registration ON registered_bots;

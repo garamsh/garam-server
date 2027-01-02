@@ -46,9 +46,11 @@ the four actions.
 
 - An organization's forbid of `iam:message.send` that names no resource
   stops people writing to people as well.
-- A policy trial still refuses a person on `iam:message.send`, on an
-  organization too, as it reads the action alone
-  (`policy/crates/server/src/policy_trial.rs`).
+- A policy trial and the explanation of a person's permissions still
+  refuse `iam:message.send`, on an organization too, as both read the
+  action alone (`only_through_a_bot` in
+  `policy/crates/decision/src/engine.rs`, used by `policy_trial.rs` and
+  `policy_permissions.rs` of `policy/crates/server/src`).
 - Built so far: a person's messages to a person. What a bot sends and is
   sent, the list of recipients and the Inbox rows are unbuilt.
 

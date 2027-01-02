@@ -10,7 +10,26 @@
 --   (ADR-0498 decisions 9 and 10).
 --
 -- What this does to stored rows: nothing.
+--
+-- The tables it changes are locked first. A lock that is not had in 5
+-- seconds is given up, and asked for again, 12 times in all, as
+-- migration 000276 does.
 SET LOCAL lock_timeout = '5s';
+DO $$
+BEGIN
+    FOR v_try IN 1..12 LOOP
+        BEGIN
+            LOCK TABLE orgs, registered_bots, bot_seats, bot_declarations IN SHARE ROW EXCLUSIVE MODE;
+            RETURN;
+        EXCEPTION WHEN lock_not_available THEN
+            IF v_try = 12 THEN
+                RAISE;
+            END IF;
+        END;
+        PERFORM pg_sleep(1);
+    END LOOP;
+END
+$$;
 
 CREATE TABLE direct_messages (
     id            uuid        PRIMARY KEY,
@@ -55,10 +74,11 @@ BEGIN
                 PERFORM direct_messages_clear(v_bot);
             END IF;
         END IF;
+    ELSIF TG_TABLE_NAME = 'registered_bots' THEN
+        -- A member's bot is at its seat's address, whoever opened it.
+        PERFORM direct_messages_clear(OLD.seat_grn);
     ELSE
         PERFORM direct_messages_clear(OLD.grn);
-        -- A member's bot is at its seat's address.
-        PERFORM direct_messages_clear(replace(OLD.grn, '/iam/bot/reg-', '/iam/seat/'));
     END IF;
     RETURN NULL;
 END

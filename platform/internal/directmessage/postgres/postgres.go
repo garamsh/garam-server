@@ -61,6 +61,11 @@ func (s *Store) Send(ctx context.Context, org grn.GRN, d directmessage.Draft) (d
 			if err != nil {
 				return err
 			}
+			// No kept body is empty, so this one did not open, and
+			// what it said cannot be compared.
+			if opened[0].Body == "" {
+				return errorx.New(errorx.KindInternal, "a stored direct message does not open")
+			}
 			if out = opened[0]; out.To != to || out.Body != d.Body {
 				return directmessage.ErrRequestReused
 			}

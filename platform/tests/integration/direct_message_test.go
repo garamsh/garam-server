@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,11 +17,16 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/directmessage"
 	directmessagepg "github.com/garamsh/garam-server/platform/internal/directmessage/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/seat"
+	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 const (
@@ -177,6 +183,13 @@ func TestDirectMessage_KeepsWhatWasSaidToOneWhoCannotBeWrittenTo(t *testing.T) {
 			require.Equal(t, http.StatusConflict, status, "%v", out)
 			assert.Equal(t, "message.recipient_unavailable", out["reason"])
 			assert.Equal(t, 1, h.kept())
+
+			if name == "suspended" {
+				status, out = h.talk("bob", adaAt)
+				assert.Equal(t, http.StatusForbidden, status, "%v", out)
+				status, out = h.say("bob", adaAt, "r-9", "from outside")
+				assert.Equal(t, http.StatusForbidden, status, "%v", out)
+			}
 
 			status, out = h.talk("ada", bobAt)
 			require.Equal(t, http.StatusOK, status)
@@ -354,4 +367,145 @@ func TestDirectMessage_GoesWithItsOrganization(t *testing.T) {
 	never, _, _ := h.do("ada", http.MethodGet, "/v1/orgs/nowhere/direct-messages?with="+bobAt, nil)
 	assert.Equal(t, never, gone)
 	assert.NotEqual(t, http.StatusOK, gone)
+}
+
+// Who sent to whom is recorded once, as the organization's.
+func TestDirectMessage_IsRecordedOnceInItsOrganization(t *testing.T) {
+	h := newDirectHTTP(t)
+	for range 2 {
+		status, out := h.say("ada", bobAt, "r-1", directWord)
+		require.Equal(t, http.StatusCreated, status, "%v", out)
+	}
+
+	var all, ofAcme int
+	require.NoError(t, h.db.QueryRow(context.Background(), `SELECT count(*), count(*) FILTER (
+			WHERE sender_grn = $1 AND recipient_grn = $2 AND sender_org = $3 AND recipient_org = $3
+				AND decision = 'authorized') FROM audit_send_events`,
+		adaAt, bobAt, h.acme.String()).Scan(&all, &ofAcme))
+	assert.Equal(t, 1, all)
+	assert.Equal(t, 1, ofAcme)
+}
+
+// atOnce sends n messages together and answers how many of each status
+// and reason came back.
+func (h *coworkHTTP) atOnce(n int, send func(i int) (int, map[string]any)) map[string]int {
+	h.t.Helper()
+	answers := make([]string, n)
+	var wait sync.WaitGroup
+	for i := range n {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			status, out := send(i)
+			reason, _ := out["reason"].(string)
+			answers[i] = strings.TrimSpace(fmt.Sprint(status, " ", reason))
+		}()
+	}
+	wait.Wait()
+	got := map[string]int{}
+	for _, a := range answers {
+		got[a]++
+	}
+	return got
+}
+
+// Sends that arrive together are still one send each, and no more than
+// the hour holds.
+func TestDirectMessage_KeepsItsPromisesToSendsAtOnce(t *testing.T) {
+	h := newDirectHTTP(t)
+	got := h.atOnce(20, func(int) (int, map[string]any) { return h.say("ada", bobAt, "same", "x") })
+	assert.Equal(t, map[string]int{"201": 20}, got)
+	assert.Equal(t, 1, h.kept())
+
+	for i := range directmessage.HourlyLimit - 6 {
+		status, out := h.say("ada", bobAt, fmt.Sprint("r-", i), "x")
+		require.Equal(t, http.StatusCreated, status, "%d: %v", i, out)
+	}
+	got = h.atOnce(20, func(i int) (int, map[string]any) { return h.say("ada", bobAt, fmt.Sprint("at-", i), "x") })
+	assert.Equal(t, map[string]int{"201": 5, "429 message.limit": 15}, got)
+	assert.Equal(t, directmessage.HourlyLimit, h.kept())
+}
+
+// A send made again whose kept words do not open is not answered as
+// another message under the same name.
+func TestDirectMessage_SaysNothingFalseOfOneThatDoesNotOpen(t *testing.T) {
+	h := newDirectHTTP(t)
+	status, _ := h.say("ada", bobAt, "r-1", "x")
+	require.Equal(t, http.StatusCreated, status)
+	h.exec(`UPDATE direct_messages SET body_sealed = set_byte(body_sealed, octet_length(body_sealed) - 1,
+		get_byte(body_sealed, octet_length(body_sealed) - 1) # 1)`)
+
+	status, out := h.say("ada", bobAt, "r-1", "x")
+	assert.Equal(t, http.StatusInternalServerError, status, "%v", out)
+}
+
+// keep stores a row from one address to another, as a bot's send will,
+// with a body nothing here opens.
+func (h *coworkHTTP) keep(from, to string) {
+	h.t.Helper()
+	h.exec(`INSERT INTO direct_messages (id, org_grn, sender_grn, recipient_grn, request_id, body_sealed, key_version)
+		VALUES (gen_random_uuid(), $1, $2, $3, gen_random_uuid()::text,
+			'\x01'::bytea || int4send(1) || decode(repeat('00', 40), 'hex'), 1)`, h.acme.String(), from, to)
+}
+
+// A bot's messages go with it, at whichever address they were kept, and
+// those between two people stay.
+func TestDirectMessage_GoesWithABotThatGoes(t *testing.T) {
+	for name, gone := range map[string]struct {
+		setUp func(h *coworkHTTP) (address string)
+		end   func(h *coworkHTTP)
+	}{
+		"its registration, at a seat of its own name": {
+			func(h *coworkHTTP) string { return h.seatOf(h.credentialedBot()) },
+			func(h *coworkHTTP) { h.exec(`DELETE FROM registered_bots`) },
+		},
+		"its registration, at a seat somebody else opened": {
+			func(h *coworkHTTP) string {
+				bot := h.credentialedBot()
+				other, err := seatpg.New(h.db, keySpace(h.t, h.db)).Create(context.Background(), h.acme, personGRN("ada"),
+					seat.Draft{Terms: seat.Terms{Name: "Opened", Instructions: "x"}})
+				require.NoError(h.t, err)
+				h.exec(`UPDATE registered_bots SET seat_grn = $1 WHERE grn = $2`, other.GRN.String(), bot.String())
+				return other.GRN.String()
+			},
+			func(h *coworkHTTP) { h.exec(`DELETE FROM registered_bots`) },
+		},
+		"its seat": {
+			func(h *coworkHTTP) string {
+				made, err := seatpg.New(h.db, keySpace(h.t, h.db)).Create(context.Background(), h.acme, personGRN("ada"),
+					seat.Draft{Terms: seat.Terms{Name: "Empty", Instructions: "x"}})
+				require.NoError(h.t, err)
+				return made.GRN.String()
+			},
+			func(h *coworkHTTP) { h.exec(`DELETE FROM bot_seats`) },
+		},
+		"its declaration": {
+			func(h *coworkHTTP) string {
+				b := grn.New("acme", "bot", "declared-one")
+				placeBot(h.t, h.db, instancesOf(h.t, h.db, connectorIn(h.t, h.db, "acme"), 1)[0], b, false)
+				return b.String()
+			},
+			func(h *coworkHTTP) { h.exec(`UPDATE bot_declarations SET tombstoned = true, object = NULL`) },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newDirectHTTP(t)
+			status, _ := h.say("ada", bobAt, "r-1", "between people")
+			require.Equal(t, http.StatusCreated, status)
+			address := gone.setUp(h)
+			h.keep(address, adaAt)
+			h.keep(address, bobAt)
+			require.Equal(t, 3, h.kept())
+
+			gone.end(h)
+
+			assert.Equal(t, 1, h.kept())
+		})
+	}
+}
+
+// seatOf is the address of the seat a bot of the name of bot would sit
+// in.
+func (h *coworkHTTP) seatOf(bot grn.GRN) string {
+	return grn.New(bot.Organization, "seat", strings.TrimPrefix(bot.Identifier, registration.IdentifierPrefix)).String()
 }

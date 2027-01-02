@@ -33,8 +33,23 @@ func (s *Server) directCall(r *http.Request, orgSlug apigen.Org) (*caller, error
 	if s.directMessages == nil {
 		return nil, errNoDirectMessages
 	}
-	return s.reachingCaller(r, orgSlug, u)
+	c, err := s.reachingCaller(r, orgSlug, u)
+	if err != nil {
+		return nil, err
+	}
+	// A suspended member reads nothing of the organization either
+	// (ADR-0366 decision 2).
+	m, err := s.orgs.GetMember(r.Context(), c.org, c.user.GRN)
+	if err != nil {
+		return nil, err
+	}
+	if m.SuspendedAt != nil {
+		return nil, errSuspendedReader
+	}
+	return c, nil
 }
+
+var errSuspendedReader = errorx.New(errorx.KindPermissionDenied, "your access to this organization is suspended")
 
 // personAt is the person at address, and ErrNotFound where it is no
 // person's: one answer for whoever cannot be told of.

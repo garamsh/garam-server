@@ -377,6 +377,9 @@ the list of recipients and the Inbox rows are unbuilt.
   sends 120 an hour.
 - **The messages stay** with whoever stays when the other leaves, is
   suspended or deletes their account, and go with the organization.
+  A suspended member neither sends nor reads
+  ([ADR-0366](./adr/0366-a-suspended-members-access-is-a-fact-of-the-policy-engine-that-a-system-forbid-denies-and-nothing-given-to-them-is-removed.md)
+  decision 2).
 
 ## A bot's mailbox
 
