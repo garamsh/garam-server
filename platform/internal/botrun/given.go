@@ -75,7 +75,8 @@ var (
 		"words from outside the organization are in it")
 	ErrNoAsker = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: "bot.no_asker"},
 		"who asked for it may not start the bot, or is not known")
-	ErrTooDeep = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: "bot.too_deep"},
+	ErrMixedRows = errorx.New(errorx.KindInvalidArgument, "rows of calls are every one that waits of one run that asked")
+	ErrTooDeep   = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: "bot.too_deep"},
 		"the chain of work starting work is too long")
 )
 
@@ -91,9 +92,20 @@ func (l *Limited) Error() string { return l.Err.Error() }
 // Unwrap answers which limit it is.
 func (l *Limited) Unwrap() error { return l.Err }
 
+// Answered is a run whose asks were answered, which another is to
+// begin for.
+type Answered struct {
+	Run    string
+	Askers []string
+	// Task is the task the run that asked was on, empty for none.
+	Task string
+}
+
 // Before is a run of given work that another goes on in place of.
 type Before struct {
 	Kind         Kind
 	Task         string
 	Rows, Askers []string
+	// OfCall is a run begun for rows of calls.
+	OfCall bool
 }

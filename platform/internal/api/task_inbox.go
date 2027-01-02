@@ -51,6 +51,9 @@ type inboxAsk struct {
 	// and empty for every link.
 	link string
 	size int
+	// ofBot is a list of a bot's own Inbox, whose rows of calls say that
+	// it was answered.
+	ofBot bool
 }
 
 func inboxAskOf(done, unread *bool, link *apigen.ResourceLink, size *apigen.PageSize) (inboxAsk, error) {
@@ -133,7 +136,8 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 		part.yours = page.Waiting
 	}
 	var calls []botCalls
-	if !a.unstarted() {
+	// A person's rows of calls start nothing. A bot's may.
+	if !a.unstarted() || a.ofBot {
 		if calls, err = s.listedCalls(r, c, a, after); err != nil {
 			return part, err
 		}
@@ -624,7 +628,7 @@ func (s *Server) botInbox(r *http.Request, orgSlug apigen.Org, slug apigen.BotSl
 	if err != nil {
 		return out, err
 	}
-	ask.started = params.Started
+	ask.started, ask.ofBot = params.Started, true
 	part, err := s.inboxIn(r, c, o.Name, ask, after)
 	if err != nil {
 		return out, err
