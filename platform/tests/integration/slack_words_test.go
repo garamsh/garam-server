@@ -220,6 +220,8 @@ func TestSlackWords_WhatIsDeletedGoesWhereTheChannelHasNoBotAnyMore(t *testing.T
 	w.tells(t, map[string]any{"text": "<@UT1> what is left?", "ts": w.at(0)})
 	gone := w.given(t, w.run)
 	execSQL(t, w.pool, `DELETE FROM slack_channel_bots`)
+	w.tells(t, map[string]any{"text": "the deck", "ts": w.at(1), "thread_ts": w.at(0)})
+	assert.Equal(t, []string{"<@UT1> what is left?"}, w.kept(t), "nothing more is kept")
 	w.tells(t, map[string]any{"subtype": "message_deleted", "deleted_ts": w.at(0), "user": nil, "text": nil})
 	assert.Empty(t, w.kept(t))
 	assert.Equal(t, []string{gone}, w.forgotten(t))
