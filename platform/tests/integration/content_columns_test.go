@@ -19,7 +19,7 @@ import (
 // sealedOfTheBase are columns of the base that hold sealed values
 // themselves, beside those sealedInPlace names.
 var sealedOfTheBase = []string{
-	"bot_automations.words", "bot_waits.words", "bot_chat_cards.sealed", "bot_chat_steps.output", "bot_chat_steps.words", "bot_chat_works.name", "connection_calls.answered", "connection_calls.asked", "kept_secrets.answer", "org_exports.file_key", "staff_grants.reason", "user_photos.photo_key", "slack_words.said",
+	"bot_automations.words", "bot_waits.words", "bot_chat_cards.sealed", "bot_chat_steps.output", "bot_chat_steps.words", "bot_chat_works.name", "connection_calls.answered", "connection_calls.asked", "kept_secrets.answer", "org_exports.file_key", "staff_grants.reason", "user_photos.photo_key", "slack_words.said", "slack_answers.said",
 }
 
 // sealedOfTheirOwn are the tables with a sealed column that sealedTables
@@ -222,11 +222,14 @@ sessions: token_hash user_grn kind name refresh_hash cnf_jkt device_name signed_
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
 sign_up_attempts: attempt_id client network
+slack_answers: org_grn bot_grn thread
 slack_calls: org_grn user_grn bot_grn team_id channel ts
 slack_channel_bots: bot_grn
 slack_channels: team_id channel unnamed_bot
 slack_events: event_id
 slack_link_tries: org_grn user_grn session_id state_hash nonce_hash ended
+slack_lines: thread answer says ts
+slack_notices: team_id channel slack_user thread says
 slack_people: team_id slack_user org_grn user_grn name rooms
 slack_pictures: id team_id look
 slack_threads: thread bot_grn

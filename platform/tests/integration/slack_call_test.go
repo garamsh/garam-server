@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -585,4 +586,33 @@ func TestSlackCall_IsReadByItsRunAndWhoCalled(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]uuid.UUID{first.Run: calls[1].Channel}, channels)
 	assert.NotEqual(t, uuid.Nil, calls[1].Channel)
+}
+
+// Four days after a call nothing of what was written for it is anywhere: not
+// in a table, not in a log and not in the conversation of the bot, which its
+// process is told to forget (ADR-0478 decision 13).
+func TestSlackCall_NothingWrittenIsLeftAfterFourDays(t *testing.T) {
+	w := newSlackCallWorld(t, botrun.Limits{})
+	w.says(t, "UCAL", "<@UT1> the quarterly figures", 0, "")
+	w.says(t, "UBEA", "the quarterly deck", 1, w.at(0))
+	turn := w.begun(t)
+	w.answered(t, turn, "Here they are.")
+	require.NoError(t, w.answers.Post(t.Context()))
+	w.writes(t)
+	conversation := texts(t, w.pool, `SELECT conversation FROM bot_runs WHERE id = $1`, turn.Run)
+	_, unread := w.read(t, slackcall.Listing{Reader: w.cal})
+	require.Equal(t, 1, unread)
+	require.Len(t, w.kept(t), 2)
+
+	require.NoError(t, w.words.SweepWords(t.Context(), w.now.Add(4*24*time.Hour)))
+	for _, table := range []string{"slack_words", "slack_words_given", "slack_answers", "slack_lines"} {
+		assert.Equal(t, []string{"0"}, texts(t, w.pool, `SELECT count(*)::text FROM `+table), table)
+	}
+	assert.Empty(t, rowsWith(t, w.slackPostWorld, "quarterly"))
+	assert.NotContains(t, w.logs.String(), "quarterly")
+	assert.Equal(t, conversation, w.forgotten(t))
+	for _, l := range []slackcall.Listing{{Reader: w.cal}, {Run: turn.Run}} {
+		got, _ := w.read(t, l)
+		assert.Equal(t, []string{w.cal.Identifier + ": "}, got, "that there was a call is told still")
+	}
 }

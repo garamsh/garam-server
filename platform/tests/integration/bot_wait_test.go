@@ -431,6 +431,8 @@ func TestBotWait_TheBotAloneReachesThemAtItsRun(t *testing.T) {
 	// A wait outlives the three days that words of Slack are kept.
 	called := w.run("slack", w.bot)
 	w.asked(called, w.owner)
+	w.turnOf(called)
+	execSQL(t, w.pool, `UPDATE bot_runs SET instance_grn = $2 WHERE id = $1`, called, w.instance.String())
 	status, body = w.asBot(called, http.MethodPost, path, draft(), nil)
 	assert.Equal(t, http.StatusForbidden, status, body)
 	assert.Contains(t, body, "bot.run_restricted")
