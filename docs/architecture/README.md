@@ -3615,7 +3615,7 @@ ADRs:
 - [0500](./adr/0500-an-automation-of-a-clusters-bot-is-one-sealed-row-that-the-bot-makes-off-and-its-maker-turns-on-in-the-press-of-its-card.md)
   — an automation of a cluster's bot is one sealed row its maker alone
   reads; the bot makes it off at a turn of theirs and the press of its
-  card turns it on; accepted, built in part
+  card turns it on; accepted, built
 - [0501](./adr/0501-a-person-writes-to-another-by-themself-where-message-send-is-asked-on-the-organization.md)
   — the system policy lets a person with no actor send
   `message.send` on the organization, to write to one of its people;

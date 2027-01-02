@@ -576,8 +576,9 @@ decides the target and garam ADR-0367 the client's side.
 
 ## The run a bot's token is for
 
-**Built in part: a run of a chat turn or of the owner's own, the claim
-and its checks. A run for a row of the Inbox is not built** ([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md) decisions 1 to 3 and 11).
+**Built in part: a run of a chat turn, of the owner's own or of given
+work, the claim and its checks. A run for a connection call's answer is
+not built** ([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md) decisions 1 to 3 and 11).
 `platform/internal/botrun` holds the rows, and `identity.Issuer` reads
 them.
 
@@ -691,9 +692,39 @@ them.
   and `updateBotWork` leaves it. A choice names at most forty members
   and teams together, and one is made for a bot at a time, from what was
   last read of it.
+- **A registered bot starts on what was given to it when its computer
+  asks** (`beginBotRun` with `rows`, from the owner's session;
+  `givenwork.Desk`). It finds them by `listBotInbox`. The rows are weighed
+  and who asked is asked as for a cluster's bot, and the limits are the
+  same. Whose work the owner takes is the computer's to judge: a run it
+  ends `not_chosen` or `not_begun` leaves its rows waiting, and
+  `not_chosen` counts in no limit of the organization or the bot unless
+  the run is marked. One garam had told to stop is set aside instead, for
+  who asked to restart. The organization's switch is of clusters' bots and
+  does not hold it; the computer has its own.
+- **A run of given work is split from another for a worker**
+  (`beginBotRun` with `splitFrom`, garam ADR-0505 decision 22). Who
+  asked, the mark, the depth and the conversation are those kept of the
+  run named, and a mark on any run of that conversation marks it. The run
+  named is of the same bot and session, was not split itself, and stands
+  or ended as `done`, `failed` or `stopped`. A write of the task reaches
+  such an ended run for the hour of given work: who wrote is among its
+  askers, and one told to stop is split from no more. A stop of it, ended
+  or not, stops every run split from it, and a stop of a split run stops
+  that one. A split run takes no row, counts in no limit of starts and in
+  the open runs of its session, and counts the hour from the first run.
+  A transaction that stops several holds the run before those split from
+  it.
 - **A bot's Inbox says what may still start it** (`listBotInbox`): each
   row says `started` and `outside`, and `started=false` is read before
   the list is paged. A row whose words garam cannot read is `outside`.
+- **A task says how a bot's start on it stands** (`Task.start`), to
+  whoever reads the task. It is a run nobody typed that stands on it,
+  and else what waits in the Inbox of the bot the task is with. Of why it
+  waits, a reader is told `starting`, `turn` and `limit` with when; what
+  holds it for another reason is answered to nobody by this value. A
+  refusal at a limit is kept on the row it refused. It says nothing of
+  who asked or of what a run does.
 - **A person sees and stops a bot's runs** (ADR-0475 decision 11):
   `listBotRuns`, `getBotRun` and `stopBotRun` take a session alone. Who
   asked for a run, and who may configure the bot of one nobody's turn
@@ -720,8 +751,7 @@ them.
 - **An automation of a cluster's bot is its maker's**
   ([ADR-0500](./adr/0500-an-automation-of-a-clusters-bot-is-one-sealed-row-that-the-bot-makes-off-and-its-maker-turns-on-in-the-press-of-its-card.md)):
   `platform/internal/automation`, served by
-  `platform/internal/api/bot_automation.go`. Nothing starts one at its
-  time yet. Its words are sealed and answered to its maker alone. Who may
+  `platform/internal/api/bot_automation.go`. Its words are sealed and answered to its maker alone. Who may
   configure the bot is told that it is there, and turns it off or deletes
   it, which is a line of the access log. The bot makes and changes one
   only at a chat turn that one person wrote with no outside words in it
@@ -729,6 +759,20 @@ them.
   press its card. One goes with its bot, its maker's account and the
   organization, and is not in the file of the organization's data. Its
   maker deletes it also once they may chat with the bot no more.
+- **`serve machine` starts an automation at its time**
+  (`platform/internal/automation/start.go`, every 10 seconds). The
+  policy service is asked of its maker first, and then one transaction
+  holds the row, writes the instruction into the maker's chat with the
+  bot and sets the next time, so that any number of processes start it
+  once. Times it missed are one. It is turned off in place of started,
+  with why, where its maker left, is suspended or may not chat with the
+  bot, or the bot is on a subscription. A switch that is off leaves it
+  due. Where no process began its last turn, none is written.
+- **Its run is made as its turn is handed out**, of the kind
+  `automation`, asked for by its maker. It begins with the mark of every
+  run there was of that chat, and counts toward the limits of an hour.
+  `getBotRunState` says of it what the automation allows as it stands
+  then, and nothing where it was deleted or is off.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose

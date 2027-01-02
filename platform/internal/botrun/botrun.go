@@ -104,8 +104,14 @@ var (
 	// ErrState is a run that does not stand as the request needs it to.
 	ErrState = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "bot.run_state"},
 		"the bot's run is not in a state for this")
-	// ErrTooMany is a run past [MaxOpen].
-	ErrTooMany = errorx.New(errorx.KindResourceExhausted, "the bot has as many open runs as it may; end one first")
+	// ErrTooMany is a run past [MaxOpen] or past a limit of the bot or
+	// its organization, and ErrTooManyAsked one past the limit of who
+	// asked for it. A computer rests its bot for the first and the work
+	// of that person for the second.
+	ErrTooMany = errorx.NewWithReason(errorx.KindResourceExhausted, errorx.Reason{Code: "bot.limit"},
+		"the bot has as many runs as it may for now")
+	ErrTooManyAsked = errorx.NewWithReason(errorx.KindResourceExhausted, errorx.Reason{Code: "bot.asker_limit"},
+		"somebody who asked has started the bot as often as they may for now")
 	// ErrTyped is a person's turn where one nobody typed is asked for.
 	ErrTyped = errorx.New(errorx.KindInvalidArgument, "a person's turn is not begun")
 	// ErrNotFound is a run its caller has none of.
@@ -135,6 +141,19 @@ type Standing struct {
 	// Stopping is that it was told to stop. It stands until StopGrace
 	// has passed.
 	Stopping bool
+	// Rows, Askers and Conversation are of given work at a desktop, and
+	// answered as it is begun: the rows it took, who asked, and what it
+	// goes on in.
+	Rows, Askers []string
+	Conversation string
+}
+
+// ByAPerson reports whether a person's own words began the run: a chat
+// turn, or a turn of a computer's that the desktop says its owner sent.
+// An owner's turn with no such word may be an automation, a wait or a
+// notice of the Inbox.
+func (s Standing) ByAPerson() bool {
+	return s.Kind == KindChat || s.Kind == KindOwner && s.ByPerson
 }
 
 // Beginning is a desktop's request for a run of its owner's bot.
@@ -150,11 +169,18 @@ type Beginning struct {
 	// where it was cut off, and empty for a new turn of the owner's own.
 	// Its mark and its ByPerson are taken.
 	After string
+	// SplitFrom is the run of given work of the session that this one is
+	// split from, whose askers, mark, depth and conversation it takes
+	// (garam ADR-0505 decision 22).
+	SplitFrom string
 	// Outside is that the desktop knows of outside words in it. False
 	// says nothing.
 	Outside bool
 	// ByPerson is that the owner themselves sent the words of this turn.
 	ByPerson bool
+	// Rows are those of the bot's Inbox that a run of given work is asked
+	// for.
+	Rows []string
 }
 
 // Runs is what the issuer of the bots' tokens reads the runs through.

@@ -81,10 +81,12 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 		return
 	}
 	turn := machinegen.BotChatTurn{Id: t.ID, Body: t.Body, SentAt: t.SentAt}
+	if t.Kind != "" {
+		kind := machinegen.BotChatTurnKind(t.Kind)
+		turn.Kind, turn.Outside = &kind, &t.Outside
+	}
 	if t.Kind == chat.KindGiven {
-		// Given work never begins with the mark (ADR-0481 decision 9).
-		kind, outside := machinegen.BotChatTurnGiven, false
-		turn.Kind, turn.Outside, turn.On = &kind, &outside, &t.On
+		turn.On = &t.On
 	} else {
 		turn.Conversation, turn.Sender, turn.Message = &t.Sender, &t.Sender, &t.Message
 	}

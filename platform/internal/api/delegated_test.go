@@ -416,6 +416,21 @@ func TestRegisteredBotRoutes_ADelegatedTokenIsHeldToTheActionOfTheRoute(t *testi
 	}
 }
 
+// TestSendBotEmail_ATokenSendsAsItsOwnBotWithTheActionAlone holds a
+// delegated token to the bot it names and to iam:email.send. The fixture
+// sends no email, so a request that passes both is answered 503.
+func TestSendBotEmail_ATokenSendsAsItsOwnBotWithTheActionAlone(t *testing.T) {
+	d := newDelegatedRead(t, deskSession{})
+	own := d.f.path("/bots/" + d.slug + "/email/sends")
+	send := func(path, action string) int {
+		return d.send(t, http.MethodPost, path, `{}`, d.issueFor(t, d.bot, action), d.proving).Code
+	}
+
+	assert.Equal(t, http.StatusServiceUnavailable, send(own, "iam:email.send"), "control: its own bot")
+	assert.Equal(t, http.StatusForbidden, send(own, "iam:message.send"), "a scope without the action")
+	assert.Equal(t, http.StatusNotFound, send(d.f.path("/bots/theirs/email/sends"), "iam:email.send"), "another bot's")
+}
+
 // TestRegisteredBotRoutes_ATokenWithoutARunOpensWhatTheHubAsks holds
 // ADR-0475 decision 3 for a desktop that names its runs: its hub reads,
 // takes and answers the bot's mail, reports its presence and records who

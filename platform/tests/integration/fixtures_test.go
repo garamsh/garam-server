@@ -203,8 +203,8 @@ func truncate(t testing.TB, p *pgxpool.Pool) {
 // them, empty or not, and a suite resets thousands of times. The replica
 // role holds back the foreign keys and triggers, as TRUNCATE passes them.
 //
-// email_domains, email_connects, cowork_errands and slack_events keep no
-// key to orgs, so they are named too.
+// email_domains, email_connects, email_object_deletions, cowork_errands
+// and slack_events keep no key to orgs, so they are named too.
 // bot_declaration_ids outlives every organization by design (ADR-0187),
 // so no cascade from orgs empties it. The platform's apps, whose rows
 // have no organization, stay as migration 000088 seeded them.

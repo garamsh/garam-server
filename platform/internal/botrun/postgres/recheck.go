@@ -66,9 +66,9 @@ func StopAskedBy(ctx context.Context, tx pgx.Tx, org, who grn.GRN) error {
 	return nil
 }
 
-// stopAsked stops the run id for who asked in it. Given work that no
-// process began is taken back instead, so that its rows wait and are
-// weighed by who asked in them as things stand. The turn is locked
+// stopAsked stops the run id for who asked in it. What no process began
+// waits again instead, given work as its rows, and is weighed by who
+// asked in it as things stand. The turn is locked
 // first, then the run, then its calls, as every stop locks them.
 func stopAsked(ctx context.Context, tx pgx.Tx, id pgtype.UUID) error {
 	q := db.New(tx)
@@ -87,13 +87,16 @@ func stopAsked(ctx context.Context, tx pgx.Tx, id pgtype.UUID) error {
 		case err != nil:
 			return pgxerr.Classify(err, "read the turn of a bot run", nil, nil)
 		case turn.Kind != string(botrun.KindChat) && !turn.Begun && !turn.Completed && !turn.Stopped:
-			return takeBack(ctx, q, of)
+			return waitAgain(ctx, q, botrun.Kind(turn.Kind), of)
 		}
 	}
 	if _, err := q.LockRunToStop(ctx, id); errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	} else if err != nil {
 		return pgxerr.Classify(err, "hold a bot run", nil, nil)
+	}
+	if _, err := q.HoldSplitRuns(ctx, id); err != nil {
+		return pgxerr.Classify(err, "hold the runs split from a bot run", nil, nil)
 	}
 	if err := connectionpg.CancelOfRunAskerGone(ctx, tx, uuid.UUID(id.Bytes)); err != nil {
 		return err

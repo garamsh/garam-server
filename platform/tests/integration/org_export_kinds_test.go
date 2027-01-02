@@ -64,7 +64,11 @@ var companyRows = map[string]map[string]string{
 	"connection_bots":         {"name": "WORD", "bot_grn": "grn:NAME/iam/bot/WORD-given", "value": "ask"},
 	"connections":             {"name": "WORD", "status": "connected"},
 	"contact_intros":          {},
-	"email_domains":           {"state": "connected"},
+	"bot_answerers":           {},
+	"email_address_holders":   {},
+	"email_domains":           {"state": "connected", "org_gone": "false"},
+	"email_readers":           {},
+	"email_settings":          {"value": "ask"},
 	"group_grants":            {"group_grn": "grn:NAME/iam/group/WORD", "project_grn": "grn:NAME/iam/project/WORD", "resource_grn": "grn:NAME/iam/project/WORD", "role": "member"},
 	"group_members":           {"group_grn": "grn:NAME/iam/group/WORD"},
 	"groups":                  {"grn": "grn:NAME/iam/group/WORD"},
@@ -208,21 +212,8 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 	for n, kind := range companyKinds() {
 		writeCompanyRows(t, w, kind, n, 1)
 	}
+	keepCompanyEmail(t, w)
 	return w
-}
-
-// companyAwaited are the tables that are in a company's file by their
-// line, whose part is still to be written, and what writes it.
-var companyAwaited = map[string]string{
-	"bot_answerers":         "garam-server#618, with the rest of email",
-	"email_address_holders": "garam-server#618, with the rest of email",
-	"email_addresses":       "garam-server#618, with the rest of email",
-	"email_attachments":     "garam-server#618, with the rest of email",
-	"email_domains":         "garam-server#618, with the rest of email",
-	"email_readers":         "garam-server#618, with the rest of email",
-	"email_settings":        "garam-server#618, with the rest of email",
-	"email_threads":         "garam-server#618, with the rest of email",
-	"emails":                "garam-server#618, with the rest of email",
 }
 
 // companyUnsaid are the columns of the tables in a company's file that
@@ -250,6 +241,21 @@ var companyUnsaid = map[string]string{
 	"bot_seats.pc_name":                     "the member's own computer, which the API tells them alone",
 	"bot_seats.unread_bot":                  "what a person has read",
 	"bots.provisioning_since":               "the state of a process",
+	"email_domains.found":                   "what garam's last look at the domain saw",
+	"email_domains.gone_since":              looks,
+	"email_domains.looked_at":               looks,
+	"email_domains.lost_since":              looks,
+	"email_domains.next_look_at":            looks,
+	"email_domains.pressed_at":              looks,
+	"email_domains.renewed_at":              "when garam had the name made again at the mail service",
+	"email_domains.proof":                   "what proves the name to garam; the records have what is written at the name",
+	"email_domains.rival_id":                "names another organization's row",
+	"email_domains.rival_since":             looks,
+	"email_domains.unanswered_since":        looks,
+	"email_send_attachments.copy":           "names the file in the store",
+	"email_sends.service_id":                "the mail service's ID",
+	"emails.kept_at":                        "when garam wrote it",
+	"emails.source_id":                      "the mail service's name of the delivery",
 	"bots.runtime_since":                    "the state of a process",
 	"connections.access_expires_at":         "of the token, which is out",
 	"connections.number":                    "garam's own count of the times a service was connected",
@@ -297,12 +303,19 @@ var companyUnsaid = map[string]string{
 	"users.updated_at":                      "of the account, not of its place in the organization",
 }
 
+// looks is why the times of garam's looks at a domain are out.
+const looks = "of garam's looks at the domain"
+
 // emptied is why a column beside a sealed one says nothing.
 const emptied = "plain text that the sealing left empty"
 
 // companySealed is what the world says in each sealed column that is in
 // a company's file, behind the word everything of it begins with.
 var companySealed = map[string][]string{
+	"email_addresses.name_sealed":        {"-mailbox"},
+	"email_send_attachments.what_sealed": {" enclosure"},
+	"email_sends.content_sealed":         {" posted", " title", " sender"},
+	"emails.content_sealed":              {" letter", " heading", " writer", " paper"},
 	"bot_declarations.object_sealed":     {" role"},
 	"bot_seat_terms.instructions_sealed": {" instructs", " soul"},
 	"registered_bots.soul_sealed":        {" soul"},
@@ -339,7 +352,7 @@ var companySealed = map[string][]string{
 // every kind of message.
 var companyUntold = []string{
 	" memory", " copy", " diary", " reply", " renamed", " name", " reason", " message", " chat", " left", " mail", " to a team", " subject",
-	" to everybody", " asked", " answered", " typed", " again",
+	" to everybody", " asked", " answered", " typed", " again", " junk", " parked",
 }
 
 // companyValues are the values each column of tables holds, of the rows
@@ -354,7 +367,10 @@ func companyValues(t *testing.T, w sealedWorld, tables map[string]companyData) m
 		"cowork_nodes": `id NOT IN (WITH RECURSIVE m AS (SELECT id FROM cowork_nodes WHERE reserved = 'memory'
 			UNION SELECT c.id FROM cowork_nodes c JOIN m ON c.parent_id = m.id) SELECT id FROM m)`,
 		"cowork_shares": `copy_id IS NULL`,
-		"users":         `grn IN (SELECT user_grn FROM org_members)`,
+		// Spam and held email are out.
+		"emails":            `NOT spam AND NOT held`,
+		"email_attachments": `email_id IN (SELECT id FROM emails WHERE NOT spam AND NOT held)`,
+		"users":             `grn IN (SELECT user_grn FROM org_members)`,
 	}
 	out := map[string][]string{}
 	for table := range tables {
@@ -403,7 +419,8 @@ func leaves(v any) []string {
 }
 
 // says reports whether a file of JSON and Markdown holds v, a time in
-// either of the forms a server writes.
+// any of the forms a server writes: as its database says it, in UTC, or
+// in the zone the server runs in.
 func says(file, v string) bool {
 	if strings.Contains(file, v) {
 		return true
@@ -487,7 +504,7 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 	store := memory.New()
 	export := e.prepare(t)
 	seedWhatIsOut(t, w, outside, columns)
-	e.serve(t, store, cli.CompanyParts(w.pool, w.store, companyRules{w.org.String(): w.word, other.org.String(): other.word})...)
+	e.serve(t, store, cli.CompanyParts(w.pool, w.store, w.files.Store, companyRules{w.org.String(): w.word, other.org.String(): other.word})...)
 	e.becomes(t, export.ID, orgexport.Ready)
 	unpacked := e.unpack(t, store, export.ID)
 	keepsCompanyForm(t, unpacked)
@@ -504,10 +521,6 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 	}
 
 	for table, d := range in {
-		if companyAwaited[table] != "" {
-			assert.NotContains(t, file, companyWord(w, table, ""), "the part of %s is written, so its line in companyAwaited goes", table)
-			continue
-		}
 		for _, c := range columns[table] {
 			at := table + "." + c.name
 			_, left := d.left[c.name]
@@ -655,7 +668,7 @@ func TestOrgExport_GoesOnPastEachPageOfRows(t *testing.T) {
 	e := exportWorldOf(t, w.registrationWorld)
 	store := memory.New()
 	export := e.prepare(t)
-	e.serve(t, store, cli.CompanyParts(w.pool, w.store, companyRules{})...)
+	e.serve(t, store, cli.CompanyParts(w.pool, w.store, w.files.Store, companyRules{})...)
 	e.becomes(t, export.ID, orgexport.Ready)
 	found := map[string]map[string]bool{}
 	numbered := regexp.MustCompile(`\b(row-[a-z0-9-]*[a-z])-([0-9]+)\b`)

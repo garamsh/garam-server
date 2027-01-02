@@ -45,12 +45,17 @@ type Writing struct {
 // task do not count a run's askers at once.
 func AskOnTask(ctx context.Context, tx pgx.Tx, w Writing) error {
 	q := db.New(tx)
-	runs, err := q.RunsOnTask(ctx, db.RunsOnTaskParams{OrgGrn: w.Org, TaskID: pgtype.UUID{Bytes: w.Task, Valid: true}})
+	runs, err := q.RunsOnTask(ctx, db.RunsOnTaskParams{
+		OrgGrn: w.Org, TaskID: pgtype.UUID{Bytes: w.Task, Valid: true}, GivenFor: interval(botrun.GivenFor),
+	})
 	if err != nil {
 		return pgxerr.Classify(err, "read the runs on a task", nil, nil)
 	}
 	for _, run := range runs {
 		if len(w.Askers) == 0 {
+			if err := hold(ctx, q, run.ID); err != nil {
+				return err
+			}
 			if err := q.StopRun(ctx, db.StopRunParams{ID: run.ID, Since: interval(botrun.StopGrace)}); err != nil {
 				return pgxerr.Classify(err, "end a bot run", nil, nil)
 			}
@@ -81,12 +86,24 @@ func AskOnTask(ctx context.Context, tx pgx.Tx, w Writing) error {
 			}
 		}
 		if !may {
+			if err := hold(ctx, q, run.ID); err != nil {
+				return err
+			}
 			if err := q.StopRun(ctx, db.StopRunParams{ID: run.ID, Since: interval(0)}); err != nil {
 				return pgxerr.Classify(err, "stop a bot run", nil, nil)
 			}
 		}
 	}
 	return nil
+}
+
+// hold locks a run and then those split from it, before a stop of them.
+func hold(ctx context.Context, q *db.Queries, run pgtype.UUID) error {
+	if _, err := q.HoldRun(ctx, run); err != nil {
+		return pgxerr.Classify(err, "hold a bot run", nil, nil)
+	}
+	_, err := q.HoldSplitRuns(ctx, run)
+	return pgxerr.Classify(err, "hold the runs split from a bot run", nil, nil)
 }
 
 // Restart has the rows of the run id wait to start again, once: a run
@@ -102,7 +119,13 @@ func Restart(ctx context.Context, tx pgx.Tx, id string) error {
 	if err != nil {
 		return pgxerr.Classify(err, "read bot run", botrun.ErrNotFound, nil)
 	}
-	if !before.May {
+	// Read under the lock RunForRestart took, so that one gone on with
+	// meanwhile is seen.
+	goneOn, err := q.RunGoneOn(ctx, run)
+	if err != nil {
+		return pgxerr.Classify(err, "read bot run", nil, nil)
+	}
+	if !before.May || goneOn {
 		return botrun.ErrState
 	}
 	if before.Again {

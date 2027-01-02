@@ -44,6 +44,8 @@ func (w *written) Create(name string, _ bool) (io.Writer, error) {
 
 func (w *written) Pass(orgexport.Item) { panic("nothing of the policy service is passed") }
 
+func (w *written) LeaveOutOlder(int) { panic("the policy service has no email") }
+
 // holding is a policy service that has these rows of acme.
 type holding struct {
 	versions []policyrelay.ExportedVersion

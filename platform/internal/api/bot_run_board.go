@@ -181,7 +181,8 @@ func (s *Server) StopBotRun(
 	if err == nil && !run.Asked {
 		err = s.stopsOthers(r, &a, run)
 	}
-	if err == nil && !run.Over {
+	// One that is over is told too: the store stops what was split from it.
+	if err == nil {
 		err = s.runs.Stop(r.Context(), id.String())
 	}
 	if err != nil {

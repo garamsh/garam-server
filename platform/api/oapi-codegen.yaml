@@ -9,7 +9,6 @@ output-options:
   # Described by the contract and not built yet: left out of the server
   # until each one's handler lands.
   exclude-operation-ids:
-    - answerBotEmailSend
     - askForEmailDomain
     - confirmEmailAddress
     - createBotWait
@@ -20,22 +19,17 @@ output-options:
     - getBotAutomationPages
     - getBotEmailAttachment
     - getBotEmailRunPage
-    - getBotEmailSend
-    - getBotEmailSendAttachment
     - getBotEmailThread
     - getEmailAddress
     - giveBotSlackChannel
     - giveEmailAddress
     - listBotEmailRunPages
-    - listBotEmailSends
     - listBotEmailThreads
     - listBotWaits
     - listEmailAddresses
     - listMyDirectMessageRecipients
     - listSlackChannels
-    - removeEmailReturn
     - restoreBotEmail
-    - sendBotEmail
     - setBotAutomationPages
     - setSlackChannelUnnamed
     - takeBotSlackChannel

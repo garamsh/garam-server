@@ -177,17 +177,18 @@ func (q *Queries) BeginRun(ctx context.Context, arg BeginRunParams) (pgtype.UUID
 }
 
 const beginTurnRun = `-- name: BeginTurnRun :one
-INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id)
-SELECT p.org_grn, p.grn, $1, p.instance_grn, $2::uuid
-FROM placed_bots p WHERE p.org_grn = $3 AND p.grn = $4 AND p.id = grn_id($4)
+INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id, outside)
+SELECT p.org_grn, p.grn, $1, p.instance_grn, $2::uuid, $3::boolean
+FROM placed_bots p WHERE p.org_grn = $4 AND p.grn = $5 AND p.id = grn_id($5)
 RETURNING id
 `
 
 type BeginTurnRunParams struct {
-	Kind   string
-	TurnID pgtype.UUID
-	OrgGrn string
-	BotGrn string
+	Kind    string
+	TurnID  pgtype.UUID
+	Outside bool
+	OrgGrn  string
+	BotGrn  string
 }
 
 // No row for a bot that is placed on no instance any more.
@@ -195,6 +196,7 @@ func (q *Queries) BeginTurnRun(ctx context.Context, arg BeginTurnRunParams) (pgt
 	row := q.db.QueryRow(ctx, beginTurnRun,
 		arg.Kind,
 		arg.TurnID,
+		arg.Outside,
 		arg.OrgGrn,
 		arg.BotGrn,
 	)
@@ -229,12 +231,30 @@ func (q *Queries) BotsInstanceNamesRuns(ctx context.Context, botGrn string) (boo
 	return column_1, err
 }
 
+const chainBegunAt = `-- name: ChainBegunAt :one
+WITH RECURSIVE chain AS (
+    SELECT s.begun_at, coalesce(s.after_id, s.split_from) AS before_id FROM bot_runs s WHERE s.id = $1
+    UNION ALL
+    SELECT r.begun_at, coalesce(r.after_id, r.split_from) FROM bot_runs r JOIN chain c ON r.id = c.before_id
+)
+SELECT min(begun_at)::timestamptz FROM chain
+`
+
+// When the first of the runs that id goes on in place of, or is split
+// from, began.
+func (q *Queries) ChainBegunAt(ctx context.Context, id pgtype.UUID) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, chainBegunAt, id)
+	var column_1 pgtype.Timestamptz
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const claimGivenTurn = `-- name: ClaimGivenTurn :one
 UPDATE bot_chat_turns t SET
     claim_id = $1, claim_holder = $2, claim_expires_at = now() + $3::interval, attempts = t.attempts + 1
 WHERE t.id = (
     SELECT r.id FROM bot_chat_turns r
-    WHERE r.bot_grn = $4 AND r.kind <> 'chat' AND r.completed_at IS NULL AND r.stopped_at IS NULL
+    WHERE r.bot_grn = $4 AND r.kind = 'given' AND r.completed_at IS NULL AND r.stopped_at IS NULL
       AND r.begun_at IS NULL AND r.attempts < $5
       AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
       AND r.created_at <= now() - $6::interval
@@ -263,7 +283,7 @@ type ClaimGivenTurnRow struct {
 	CreatedAt pgtype.Timestamptz
 }
 
-// Hands the oldest turn nobody typed that waited since before and did
+// Hands the oldest turn of given work that waited since before and did
 // not begin, spending one of its attempts.
 func (q *Queries) ClaimGivenTurn(ctx context.Context, arg ClaimGivenTurnParams) (ClaimGivenTurnRow, error) {
 	row := q.db.QueryRow(ctx, claimGivenTurn,
@@ -284,6 +304,19 @@ func (q *Queries) ClaimGivenTurn(ctx context.Context, arg ClaimGivenTurnParams) 
 	return i, err
 }
 
+const closeToRestart = `-- name: CloseToRestart :exec
+UPDATE bot_runs SET restarted_at = ended_at WHERE id = $1
+`
+
+// The rows of a run the sweep ended as cut off wait again, as it did not
+// begin, so it is not one to restart or to go on from. Its restarted_at
+// is its ended_at, which no press of a person's is: CountNotBegun tells
+// the two apart by that.
+func (q *Queries) CloseToRestart(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, closeToRestart, id)
+	return err
+}
+
 const completeGivenTurn = `-- name: CompleteGivenTurn :exec
 UPDATE bot_chat_turns SET completed_at = coalesce(completed_at, now()) WHERE id = $1
 `
@@ -297,9 +330,11 @@ const conversationRuns = `-- name: ConversationRuns :many
 SELECT r.conversation, r.outside,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id AND NOT a.added_midway)::text[] AS askers
 FROM bot_runs r
-WHERE r.bot_grn = $1 AND r.conversation = (
+WHERE r.bot_grn = $1 AND (coalesce(r.ended, '') NOT IN ('not_begun', 'not_chosen') OR r.outside)
+  AND r.conversation = (
     SELECT l.conversation FROM bot_runs l
     WHERE l.org_grn = $2 AND l.bot_grn = $1 AND l.task_id = $3::uuid AND l.conversation IS NOT NULL
+        AND (coalesce(l.ended, '') NOT IN ('not_begun', 'not_chosen') OR l.outside)
     ORDER BY l.begun_at DESC
     LIMIT 1
 )
@@ -372,10 +407,29 @@ func (q *Queries) CopyRunRows(ctx context.Context, arg CopyRunRowsParams) error 
 	return err
 }
 
+const countNotBegun = `-- name: CountNotBegun :one
+SELECT count(DISTINCT r.id) FROM bot_run_rows mine
+JOIN bot_run_rows w ON w.row_id = mine.row_id AND w.run_id <> mine.run_id
+JOIN bot_runs r ON r.id = w.run_id
+    AND (r.ended = 'not_begun' OR r.ended = 'cut_off' AND r.restarted_at = r.ended_at)
+WHERE mine.run_id = $1 AND NOT EXISTS (
+    SELECT 1 FROM bot_run_rows o JOIN bot_runs p ON p.id = o.run_id
+    WHERE o.row_id = mine.row_id AND p.restarted_at >= r.begun_at AND p.restarted_at <> p.ended_at)
+`
+
+// The other runs of any row of this one that did not begin since a person
+// last restarted that row.
+func (q *Queries) CountNotBegun(ctx context.Context, runID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countNotBegun, runID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countRunsByThemselves = `-- name: CountRunsByThemselves :one
 SELECT count(*) FROM bot_runs
 WHERE org_grn = $1 AND ($2::text IS NULL OR bot_grn = $2::text)
-  AND kind NOT IN ('chat', 'owner') AND ended_at IS NULL AND stop_at IS NULL
+  AND kind NOT IN ('chat', 'owner') AND session_id IS NULL AND ended_at IS NULL AND stop_at IS NULL
 `
 
 type CountRunsByThemselvesParams struct {
@@ -393,7 +447,7 @@ func (q *Queries) CountRunsByThemselves(ctx context.Context, arg CountRunsByThem
 const cutOffGivenTurns = `-- name: CutOffGivenTurns :many
 WITH cut AS (
     SELECT id FROM bot_chat_turns
-    WHERE bot_grn = $1 AND kind <> 'chat' AND begun_at IS NOT NULL AND completed_at IS NULL
+    WHERE bot_grn = $1 AND kind = 'given' AND begun_at IS NOT NULL AND completed_at IS NULL
     FOR UPDATE SKIP LOCKED
 )
 SELECT id FROM cut
@@ -431,7 +485,7 @@ func (q *Queries) CutOffRun(ctx context.Context, id pgtype.UUID) error {
 }
 
 const deleteGivenTurn = `-- name: DeleteGivenTurn :exec
-DELETE FROM bot_chat_turns WHERE id = $1 AND kind <> 'chat' AND begun_at IS NULL
+DELETE FROM bot_chat_turns WHERE id = $1 AND kind = 'given' AND begun_at IS NULL
 `
 
 func (q *Queries) DeleteGivenTurn(ctx context.Context, id pgtype.UUID) error {
@@ -458,7 +512,11 @@ func (q *Queries) DropTurnRun(ctx context.Context, turnID pgtype.UUID) error {
 }
 
 const endQuietRuns = `-- name: EndQuietRuns :exec
-UPDATE bot_runs SET ended_at = now(), ended = CASE WHEN stop_at IS NULL THEN 'cut_off' ELSE 'stopped' END
+UPDATE bot_runs SET ended_at = now(), ended = CASE
+        WHEN stop_at IS NULL THEN 'cut_off'
+        WHEN kind = 'given' AND turn_id IS NULL THEN 'set_aside'
+        ELSE 'stopped'
+    END
 WHERE id IN (
     SELECT q.id FROM bot_runs q
     WHERE q.ended_at IS NULL AND (
@@ -476,42 +534,26 @@ type EndQuietRunsParams struct {
 	Max         int32
 }
 
-// A row another transaction holds is left to the next pass.
+// A row another transaction holds is left to the next pass. Of given work at
+// a desktop that was told to stop and said nothing, garam does not know
+// whether it began, so it is set aside for who asked to restart.
 func (q *Queries) EndQuietRuns(ctx context.Context, arg EndQuietRunsParams) error {
 	_, err := q.db.Exec(ctx, endQuietRuns, arg.Grace, arg.RenewWithin, arg.Max)
 	return err
 }
 
-const endRun = `-- name: EndRun :one
-WITH held AS (
-    SELECT o.id FROM bot_runs o
-    WHERE o.id = $1 AND o.bot_grn = $2 AND o.session_id = $3::uuid
-    FOR UPDATE
-), over AS (
-    UPDATE bot_runs r SET ended_at = now(), ended = $4::text
-    FROM held WHERE r.id = held.id AND r.ended_at IS NULL
-)
-SELECT held.id FROM held
+const endRun = `-- name: EndRun :exec
+UPDATE bot_runs SET ended_at = now(), ended = $1::text WHERE id = $2 AND ended_at IS NULL
 `
 
 type EndRunParams struct {
-	ID        pgtype.UUID
-	BotGrn    string
-	SessionID pgtype.UUID
-	Ended     string
+	Ended string
+	ID    pgtype.UUID
 }
 
-// Ends the run where it is still open, and answers it either way.
-func (q *Queries) EndRun(ctx context.Context, arg EndRunParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, endRun,
-		arg.ID,
-		arg.BotGrn,
-		arg.SessionID,
-		arg.Ended,
-	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+func (q *Queries) EndRun(ctx context.Context, arg EndRunParams) error {
+	_, err := q.db.Exec(ctx, endRun, arg.Ended, arg.ID)
+	return err
 }
 
 const endTurnRuns = `-- name: EndTurnRuns :exec
@@ -584,7 +626,7 @@ func (q *Queries) ForgetRuns(ctx context.Context, arg ForgetRunsParams) error {
 const hasUnbegunTurn = `-- name: HasUnbegunTurn :one
 SELECT EXISTS (
     SELECT 1 FROM bot_chat_turns
-    WHERE bot_grn = $1 AND kind <> 'chat' AND completed_at IS NULL AND begun_at IS NULL
+    WHERE bot_grn = $1 AND kind = 'given' AND completed_at IS NULL AND begun_at IS NULL
 )::boolean
 `
 
@@ -593,6 +635,70 @@ func (q *Queries) HasUnbegunTurn(ctx context.Context, botGrn string) (bool, erro
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const heldRun = `-- name: HeldRun :one
+SELECT kind, outside, by_person FROM bot_runs
+WHERE id = $1 AND bot_grn = $2 AND ended_at IS NULL
+FOR SHARE
+`
+
+type HeldRunParams struct {
+	ID     pgtype.UUID
+	BotGrn string
+}
+
+type HeldRunRow struct {
+	Kind     string
+	Outside  bool
+	ByPerson bool
+}
+
+// The run a write is made in, held so that its mark does not change
+// before that write is committed.
+func (q *Queries) HeldRun(ctx context.Context, arg HeldRunParams) (HeldRunRow, error) {
+	row := q.db.QueryRow(ctx, heldRun, arg.ID, arg.BotGrn)
+	var i HeldRunRow
+	err := row.Scan(&i.Kind, &i.Outside, &i.ByPerson)
+	return i, err
+}
+
+const holdRun = `-- name: HoldRun :one
+SELECT id FROM bot_runs WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// A run that is about to be stopped, before what is split from it, as
+// every transaction that holds both takes them.
+func (q *Queries) HoldRun(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, holdRun, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const holdSplitRuns = `-- name: HoldSplitRuns :many
+SELECT id FROM bot_runs WHERE split_from = $1::uuid ORDER BY id FOR NO KEY UPDATE
+`
+
+// Read after HoldRun, so that one split while that waited is among them.
+func (q *Queries) HoldSplitRuns(ctx context.Context, id pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, holdSplitRuns, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const keepBot = `-- name: KeepBot :exec
@@ -670,6 +776,39 @@ func (q *Queries) LockGivenTurn(ctx context.Context, arg LockGivenTurnParams) (L
 		&i.Begun,
 		&i.Completed,
 		&i.Stopped,
+	)
+	return i, err
+}
+
+const lockRunToEnd = `-- name: LockRunToEnd :one
+SELECT kind, coalesce(ended, '')::text AS ended, (stop_at IS NOT NULL)::boolean AS told,
+    (restarted_at IS NOT NULL OR EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS gone_on
+FROM bot_runs r
+WHERE r.id = $1 AND r.bot_grn = $2 AND r.session_id = $3::uuid
+FOR UPDATE
+`
+
+type LockRunToEndParams struct {
+	ID        pgtype.UUID
+	BotGrn    string
+	SessionID pgtype.UUID
+}
+
+type LockRunToEndRow struct {
+	Kind   string
+	Ended  string
+	Told   bool
+	GoneOn bool
+}
+
+func (q *Queries) LockRunToEnd(ctx context.Context, arg LockRunToEndParams) (LockRunToEndRow, error) {
+	row := q.db.QueryRow(ctx, lockRunToEnd, arg.ID, arg.BotGrn, arg.SessionID)
+	var i LockRunToEndRow
+	err := row.Scan(
+		&i.Kind,
+		&i.Ended,
+		&i.Told,
+		&i.GoneOn,
 	)
 	return i, err
 }
@@ -753,7 +892,7 @@ func (q *Queries) LockTurnToStop(ctx context.Context, id pgtype.UUID) (LockTurnT
 }
 
 const lockUnbegunByThemselves = `-- name: LockUnbegunByThemselves :many
-SELECT id, bot_grn FROM bot_chat_turns
+SELECT id, kind FROM bot_chat_turns
 WHERE org_grn = $1 AND ($2::text IS NULL OR bot_grn = $2::text)
   AND kind <> 'chat' AND begun_at IS NULL AND completed_at IS NULL AND stopped_at IS NULL
 ORDER BY id
@@ -766,8 +905,8 @@ type LockUnbegunByThemselvesParams struct {
 }
 
 type LockUnbegunByThemselvesRow struct {
-	ID     pgtype.UUID
-	BotGrn string
+	ID   pgtype.UUID
+	Kind string
 }
 
 // The turns nobody typed that no process began and no person stopped:
@@ -781,7 +920,7 @@ func (q *Queries) LockUnbegunByThemselves(ctx context.Context, arg LockUnbegunBy
 	var items []LockUnbegunByThemselvesRow
 	for rows.Next() {
 		var i LockUnbegunByThemselvesRow
-		if err := rows.Scan(&i.ID, &i.BotGrn); err != nil {
+		if err := rows.Scan(&i.ID, &i.Kind); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -834,6 +973,45 @@ func (q *Queries) NameSince(ctx context.Context, of []string) ([]NameSinceRow, e
 	return items, nil
 }
 
+const newDeskRun = `-- name: NewDeskRun :one
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, task_id, conversation, depth,
+    task_version, renewed_at)
+SELECT $1, $2, 'given', $3::uuid, $4::uuid, $5, $6, $7::uuid,
+    $8::text, $9::integer, t.version, now()
+FROM tasks t WHERE t.org_grn = $1 AND t.id = $7::uuid
+RETURNING id
+`
+
+type NewDeskRunParams struct {
+	OrgGrn       string
+	BotGrn       string
+	SessionID    pgtype.UUID
+	RequestID    pgtype.UUID
+	AfterID      pgtype.UUID
+	Outside      bool
+	TaskID       pgtype.UUID
+	Conversation string
+	Depth        int32
+}
+
+// Given work at a desktop: a run of its session, and no turn.
+func (q *Queries) NewDeskRun(ctx context.Context, arg NewDeskRunParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, newDeskRun,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.SessionID,
+		arg.RequestID,
+		arg.AfterID,
+		arg.Outside,
+		arg.TaskID,
+		arg.Conversation,
+		arg.Depth,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const newGivenRun = `-- name: NewGivenRun :one
 INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id, task_id, conversation, depth, outside, task_version)
 SELECT p.org_grn, p.grn, 'given', p.instance_grn, $1::uuid, $2::uuid, $3::text, $4::integer, false,
@@ -881,6 +1059,32 @@ type NewGivenTurnParams struct {
 // in the order of messages is past them all.
 func (q *Queries) NewGivenTurn(ctx context.Context, arg NewGivenTurnParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, newGivenTurn, arg.OrgGrn, arg.BotGrn)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const newSplitRun = `-- name: NewSplitRun :one
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, split_from, outside, task_id, conversation, depth,
+    task_version, renewed_at)
+SELECT s.org_grn, s.bot_grn, s.kind, s.session_id, $1::uuid, s.id, s.outside OR $2::boolean
+        OR EXISTS (SELECT 1 FROM bot_runs c WHERE c.bot_grn = s.bot_grn AND c.conversation = s.conversation AND c.outside),
+    s.task_id,
+    s.conversation, s.depth, s.task_version, now()
+FROM bot_runs s WHERE s.id = $3::uuid
+RETURNING id
+`
+
+type NewSplitRunParams struct {
+	RequestID pgtype.UUID
+	Outside   bool
+	Source    pgtype.UUID
+}
+
+// A run split from source: everything of who it is for is what is kept of
+// source. It is marked where any run of the conversation is.
+func (q *Queries) NewSplitRun(ctx context.Context, arg NewSplitRunParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, newSplitRun, arg.RequestID, arg.Outside, arg.Source)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -1007,8 +1211,9 @@ func (q *Queries) RunAskers(ctx context.Context, runID pgtype.UUID) ([]string, e
 
 const runBefore = `-- name: RunBefore :one
 SELECT r.kind, r.outside, r.by_person, r.task_id, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - $1::interval)
-    AND r.stop_at IS NULL
-    AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may
+    AND r.stop_at IS NULL AND r.restarted_at IS NULL AND r.split_from IS NULL
+    AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may,
+    coalesce(r.conversation, '')::text AS conversation, r.depth
 FROM bot_runs r
 WHERE r.id = $2 AND r.bot_grn = $3 AND r.session_id = $4::uuid
 FOR UPDATE
@@ -1022,11 +1227,13 @@ type RunBeforeParams struct {
 }
 
 type RunBeforeRow struct {
-	Kind     string
-	Outside  bool
-	ByPerson bool
-	TaskID   pgtype.UUID
-	May      bool
+	Kind         string
+	Outside      bool
+	ByPerson     bool
+	TaskID       pgtype.UUID
+	May          bool
+	Conversation string
+	Depth        int32
 }
 
 // A run of the session, for another to go on in place of, and whether it
@@ -1047,6 +1254,8 @@ func (q *Queries) RunBefore(ctx context.Context, arg RunBeforeParams) (RunBefore
 		&i.ByPerson,
 		&i.TaskID,
 		&i.May,
+		&i.Conversation,
+		&i.Depth,
 	)
 	return i, err
 }
@@ -1092,6 +1301,17 @@ func (q *Queries) RunForRestart(ctx context.Context, id pgtype.UUID) (RunForRest
 	return i, err
 }
 
+const runGoneOn = `-- name: RunGoneOn :one
+SELECT EXISTS (SELECT 1 FROM bot_runs WHERE after_id = $1::uuid)
+`
+
+func (q *Queries) RunGoneOn(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, runGoneOn, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const runHasRows = `-- name: RunHasRows :one
 SELECT EXISTS (SELECT 1 FROM bot_run_rows WHERE run_id = $1)
 `
@@ -1123,7 +1343,7 @@ func (q *Queries) RunHeld(ctx context.Context, arg RunHeldParams) (bool, error) 
 }
 
 const runOfRequest = `-- name: RunOfRequest :one
-SELECT id, kind, after_id, outside, by_person FROM bot_runs
+SELECT id, kind, after_id, split_from, outside, by_person, task_id, conversation FROM bot_runs
 WHERE session_id = $1::uuid AND bot_grn = $2 AND request_id = $3::uuid
 `
 
@@ -1134,11 +1354,14 @@ type RunOfRequestParams struct {
 }
 
 type RunOfRequestRow struct {
-	ID       pgtype.UUID
-	Kind     string
-	AfterID  pgtype.UUID
-	Outside  bool
-	ByPerson bool
+	ID           pgtype.UUID
+	Kind         string
+	AfterID      pgtype.UUID
+	SplitFrom    pgtype.UUID
+	Outside      bool
+	ByPerson     bool
+	TaskID       pgtype.UUID
+	Conversation pgtype.Text
 }
 
 func (q *Queries) RunOfRequest(ctx context.Context, arg RunOfRequestParams) (RunOfRequestRow, error) {
@@ -1148,8 +1371,11 @@ func (q *Queries) RunOfRequest(ctx context.Context, arg RunOfRequestParams) (Run
 		&i.ID,
 		&i.Kind,
 		&i.AfterID,
+		&i.SplitFrom,
 		&i.Outside,
 		&i.ByPerson,
+		&i.TaskID,
+		&i.Conversation,
 	)
 	return i, err
 }
@@ -1178,6 +1404,30 @@ func (q *Queries) RunRowKinds(ctx context.Context, runID pgtype.UUID) ([]RunRowK
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const runRows = `-- name: RunRows :many
+SELECT row_id FROM bot_run_rows WHERE run_id = $1 ORDER BY row_id
+`
+
+func (q *Queries) RunRows(ctx context.Context, runID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, runRows, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var row_id pgtype.UUID
+		if err := rows.Scan(&row_id); err != nil {
+			return nil, err
+		}
+		items = append(items, row_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1244,7 +1494,7 @@ func (q *Queries) RunToStop(ctx context.Context, arg RunToStopParams) (RunToStop
 const runsAskedBy = `-- name: RunsAskedBy :many
 SELECT r.id FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
 WHERE r.org_grn = $1 AND a.who_grn = $2 AND r.ended_at IS NULL AND r.stop_at IS NULL AND r.kind <> 'owner'
-ORDER BY r.id
+ORDER BY r.split_from IS NOT NULL, r.id
 `
 
 type RunsAskedByParams struct {
@@ -1278,13 +1528,16 @@ const runsOnTask = `-- name: RunsOnTask :many
 SELECT id, bot_grn FROM bot_runs r
 WHERE r.org_grn = $1 AND r.task_id = $2::uuid
     AND (r.ended_at IS NULL OR r.ended = 'cut_off' AND r.stop_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))
-ORDER BY r.id
+        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id)
+        OR r.kind = 'given' AND r.split_from IS NULL AND r.stop_at IS NULL AND r.session_id IS NOT NULL
+        AND r.ended IN ('done', 'failed', 'stopped') AND r.begun_at > now() - $3::interval)
+ORDER BY r.split_from IS NOT NULL, r.id
 `
 
 type RunsOnTaskParams struct {
-	OrgGrn string
-	TaskID pgtype.UUID
+	OrgGrn   string
+	TaskID   pgtype.UUID
+	GivenFor pgtype.Interval
 }
 
 type RunsOnTaskRow struct {
@@ -1294,9 +1547,10 @@ type RunsOnTaskRow struct {
 
 // The runs in hand on a task. One told to stop still stands for a while,
 // so it is among them, and so is one cut off that another may yet go on
-// in place of.
+// in place of, and one that ended and may still be split from. Those
+// split from another come after it.
 func (q *Queries) RunsOnTask(ctx context.Context, arg RunsOnTaskParams) ([]RunsOnTaskRow, error) {
-	rows, err := q.db.Query(ctx, runsOnTask, arg.OrgGrn, arg.TaskID)
+	rows, err := q.db.Query(ctx, runsOnTask, arg.OrgGrn, arg.TaskID, arg.GivenFor)
 	if err != nil {
 		return nil, err
 	}
@@ -1355,17 +1609,26 @@ func (q *Queries) RunsToRecheck(ctx context.Context, arg RunsToRecheckParams) ([
 	return items, nil
 }
 
+const shareOrg = `-- name: ShareOrg :exec
+SELECT 1 FROM orgs WHERE grn = $1 FOR SHARE
+`
+
+func (q *Queries) ShareOrg(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, shareOrg, orgGrn)
+	return err
+}
+
 const shareWaitingTasks = `-- name: ShareWaitingTasks :exec
 SELECT 1 FROM tasks t
 WHERE (t.org_grn, t.id) IN (
     SELECT r.org_grn, r.task_id FROM bot_chat_turns c JOIN bot_runs r ON r.turn_id = c.id
-    WHERE c.bot_grn = $1 AND c.kind <> 'chat' AND c.completed_at IS NULL AND c.begun_at IS NULL
+    WHERE c.bot_grn = $1 AND c.kind = 'given' AND c.completed_at IS NULL AND c.begun_at IS NULL
 )
 ORDER BY t.id
 FOR SHARE
 `
 
-// The tasks of the turns nobody typed that did not begin.
+// The tasks of the turns of given work that did not begin.
 func (q *Queries) ShareWaitingTasks(ctx context.Context, botGrn string) error {
 	_, err := q.db.Exec(ctx, shareWaitingTasks, botGrn)
 	return err
@@ -1376,7 +1639,8 @@ SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
     EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked,
     (r.ended IS NOT NULL AND r.ended IN ('cut_off', 'set_aside') AND r.restarted_at IS NULL
-        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id))::boolean AS restartable
+        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id)
+        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS restartable
 FROM bot_runs r
 WHERE r.id = $2 AND r.org_grn = $3 AND r.bot_grn = $4
     AND (r.ended_at IS NULL OR r.ended_at > now() - $5::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
@@ -1438,7 +1702,8 @@ SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
     EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked,
     (r.ended IS NOT NULL AND r.ended IN ('cut_off', 'set_aside') AND r.restarted_at IS NULL
-        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id))::boolean AS restartable
+        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id)
+        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS restartable
 FROM bot_runs r
 WHERE r.org_grn = $2 AND r.bot_grn = $3
     AND (r.ended_at IS NULL OR r.ended_at > now() - $4::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
@@ -1523,7 +1788,7 @@ func (q *Queries) ShownRuns(ctx context.Context, arg ShownRunsParams) ([]ShownRu
 
 const spentGivenTurns = `-- name: SpentGivenTurns :many
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = $1 AND kind <> 'chat' AND begun_at IS NULL AND completed_at IS NULL
+WHERE bot_grn = $1 AND kind = 'given' AND begun_at IS NULL AND completed_at IS NULL
   AND attempts >= $2 AND (claim_expires_at IS NULL OR claim_expires_at <= now())
 FOR UPDATE SKIP LOCKED
 `
@@ -1551,6 +1816,43 @@ func (q *Queries) SpentGivenTurns(ctx context.Context, arg SpentGivenTurnsParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const splitSource = `-- name: SplitSource :one
+SELECT r.task_id, (r.kind = 'given' AND r.split_from IS NULL AND r.stop_at IS NULL
+    AND (r.ended_at IS NULL AND r.renewed_at > now() - $1::interval
+        OR r.ended IS NOT NULL AND r.ended IN ('done', 'failed', 'stopped')))::boolean AS may
+FROM bot_runs r
+WHERE r.id = $2 AND r.bot_grn = $3 AND r.session_id = $4::uuid
+FOR UPDATE
+`
+
+type SplitSourceParams struct {
+	RenewWithin pgtype.Interval
+	ID          pgtype.UUID
+	BotGrn      string
+	SessionID   pgtype.UUID
+}
+
+type SplitSourceRow struct {
+	TaskID pgtype.UUID
+	May    bool
+}
+
+// A run of the session, for another to be split from, and whether it
+// may: one of given work that was not split itself, that stands or whose
+// work went on, and that was not told to stop. It is locked, so that a
+// stop of it reaches what is split from it.
+func (q *Queries) SplitSource(ctx context.Context, arg SplitSourceParams) (SplitSourceRow, error) {
+	row := q.db.QueryRow(ctx, splitSource,
+		arg.RenewWithin,
+		arg.ID,
+		arg.BotGrn,
+		arg.SessionID,
+	)
+	var i SplitSourceRow
+	err := row.Scan(&i.TaskID, &i.May)
+	return i, err
 }
 
 const standingRun = `-- name: StandingRun :one
@@ -1613,9 +1915,11 @@ func (q *Queries) StartRunRows(ctx context.Context, runID pgtype.UUID) error {
 }
 
 const startsOfAsker = `-- name: StartsOfAsker :one
-SELECT count(*) FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
+SELECT count(*) AS many, coalesce(min(r.begun_at), now())::timestamptz AS oldest
+FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
 WHERE r.bot_grn = $1 AND a.who_grn = $2
   AND r.kind IN ('given', 'automation', 'wait') AND r.begun_at > now() - interval '1 hour'
+  AND r.split_from IS NULL
 `
 
 type StartsOfAskerParams struct {
@@ -1623,35 +1927,88 @@ type StartsOfAskerParams struct {
 	WhoGrn string
 }
 
-func (q *Queries) StartsOfAsker(ctx context.Context, arg StartsOfAskerParams) (int64, error) {
+type StartsOfAskerRow struct {
+	Many   int64
+	Oldest pgtype.Timestamptz
+}
+
+func (q *Queries) StartsOfAsker(ctx context.Context, arg StartsOfAskerParams) (StartsOfAskerRow, error) {
 	row := q.db.QueryRow(ctx, startsOfAsker, arg.BotGrn, arg.WhoGrn)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var i StartsOfAskerRow
+	err := row.Scan(&i.Many, &i.Oldest)
+	return i, err
 }
 
 const startsOfBot = `-- name: StartsOfBot :one
-SELECT count(*) FROM bot_runs
+SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
 WHERE bot_grn = $1 AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
+  AND split_from IS NULL
+  AND (ended IS DISTINCT FROM 'not_chosen' OR outside)
 `
 
-func (q *Queries) StartsOfBot(ctx context.Context, botGrn string) (int64, error) {
+type StartsOfBotRow struct {
+	Many   int64
+	Oldest pgtype.Timestamptz
+}
+
+func (q *Queries) StartsOfBot(ctx context.Context, botGrn string) (StartsOfBotRow, error) {
 	row := q.db.QueryRow(ctx, startsOfBot, botGrn)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var i StartsOfBotRow
+	err := row.Scan(&i.Many, &i.Oldest)
+	return i, err
 }
 
 const startsOfOrg = `-- name: StartsOfOrg :one
-SELECT count(*) FROM bot_runs
+SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
 WHERE org_grn = $1 AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
+  AND split_from IS NULL
+  AND (ended IS DISTINCT FROM 'not_chosen' OR outside)
 `
 
-func (q *Queries) StartsOfOrg(ctx context.Context, orgGrn string) (int64, error) {
+type StartsOfOrgRow struct {
+	Many   int64
+	Oldest pgtype.Timestamptz
+}
+
+// A run that a desktop did not choose to make counts for who asked alone,
+// so that nobody its owner passes over uses up the bot's starts. A marked
+// one was read from, and counts.
+func (q *Queries) StartsOfOrg(ctx context.Context, orgGrn string) (StartsOfOrgRow, error) {
 	row := q.db.QueryRow(ctx, startsOfOrg, orgGrn)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var i StartsOfOrgRow
+	err := row.Scan(&i.Many, &i.Oldest)
+	return i, err
+}
+
+const stopLongDeskRuns = `-- name: StopLongDeskRuns :exec
+WITH RECURSIVE chain AS (
+    SELECT s.id, s.begun_at, coalesce(s.after_id, s.split_from) AS before_id FROM bot_runs s
+    WHERE s.kind = 'given' AND s.session_id IS NOT NULL AND s.ended_at IS NULL AND s.stop_at IS NULL
+    UNION ALL
+    SELECT c.id, r.begun_at, coalesce(r.after_id, r.split_from) FROM bot_runs r JOIN chain c ON r.id = c.before_id
+)
+UPDATE bot_runs SET stop_at = now()
+WHERE id IN (
+    SELECT q.id FROM bot_runs q
+    WHERE q.id IN (SELECT c.id FROM chain c GROUP BY c.id HAVING min(c.begun_at) <= now() - $1::interval)
+      AND q.ended_at IS NULL AND q.stop_at IS NULL
+    ORDER BY q.begun_at
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
+`
+
+type StopLongDeskRunsParams struct {
+	Lasts pgtype.Interval
+	Max   int32
+}
+
+// Given work at a desktop lasts as long as a turn of it does, from the
+// first of the runs that went on in each other's place or were split
+// off.
+func (q *Queries) StopLongDeskRuns(ctx context.Context, arg StopLongDeskRunsParams) error {
+	_, err := q.db.Exec(ctx, stopLongDeskRuns, arg.Lasts, arg.Max)
+	return err
 }
 
 const stopLongGivenTurns = `-- name: StopLongGivenTurns :exec
@@ -1669,7 +2026,9 @@ func (q *Queries) StopLongGivenTurns(ctx context.Context, lasts pgtype.Interval)
 
 const stopRun = `-- name: StopRun :exec
 UPDATE bot_runs SET stop_at = least(coalesce(stop_at, now() - $1::interval), now() - $1::interval)
-WHERE id = $2 AND (ended_at IS NULL OR ended = 'cut_off')
+WHERE (id = $2::uuid OR split_from = $2::uuid)
+    AND (ended_at IS NULL OR ended = 'cut_off' OR id = $2::uuid AND kind = 'given' AND session_id IS NOT NULL
+        AND split_from IS NULL AND ended IN ('done', 'failed', 'stopped'))
 `
 
 type StopRunParams struct {
@@ -1677,8 +2036,9 @@ type StopRunParams struct {
 	ID    pgtype.UUID
 }
 
-// Tells the run to stop as of since, unless it was told before then. One
-// cut off is told too, so that nothing goes on in its place.
+// Tells the run, and those split from it, to stop as of since, unless it
+// was told before then. One cut off is told too, so that nothing goes on
+// in its place.
 func (q *Queries) StopRun(ctx context.Context, arg StopRunParams) error {
 	_, err := q.db.Exec(ctx, stopRun, arg.Since, arg.ID)
 	return err
@@ -1687,7 +2047,7 @@ func (q *Queries) StopRun(ctx context.Context, arg StopRunParams) error {
 const stopRunsByThemselves = `-- name: StopRunsByThemselves :exec
 UPDATE bot_runs SET stop_at = now()
 WHERE org_grn = $1 AND ($2::text IS NULL OR bot_grn = $2::text)
-  AND kind NOT IN ('chat', 'owner') AND ended_at IS NULL AND stop_at IS NULL
+  AND kind NOT IN ('chat', 'owner') AND session_id IS NULL AND ended_at IS NULL AND stop_at IS NULL
 `
 
 type StopRunsByThemselvesParams struct {
@@ -1751,10 +2111,111 @@ func (q *Queries) TaskMovedOn(ctx context.Context, id pgtype.UUID) (bool, error)
 	return column_1, err
 }
 
-const tellRunToStop = `-- name: TellRunToStop :exec
-UPDATE bot_runs SET stop_at = now() WHERE id = $1 AND ended_at IS NULL AND stop_at IS NULL
+const taskRowStarts = `-- name: TaskRowStarts :many
+SELECT i.task_id, i.owner_grn, min(i.at)::timestamptz AS since,
+    (max(i.limit_until) FILTER (WHERE i.limit_until > now()))::timestamptz AS until,
+    EXISTS (SELECT 1 FROM bot_runs r
+        WHERE r.bot_grn = i.owner_grn AND r.instance_grn IS NOT NULL AND r.ended_at IS NULL)::boolean AS busy
+FROM inbox_rows i
+WHERE i.org_grn = $1::text AND i.task_id = ANY($2::uuid[]) AND i.kind = 'task'
+    AND NOT i.started AND i.gone_at IS NULL AND i.done_at IS NULL
+    AND (EXISTS (SELECT 1 FROM placed_bots p WHERE p.org_grn = i.org_grn AND p.grn = i.owner_grn)
+        OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.owner_grn))
+GROUP BY i.task_id, i.owner_grn
 `
 
+type TaskRowStartsParams struct {
+	OrgGrn string
+	Tasks  []pgtype.UUID
+}
+
+type TaskRowStartsRow struct {
+	TaskID   pgtype.UUID
+	OwnerGrn string
+	Since    pgtype.Timestamptz
+	Until    pgtype.Timestamptz
+	Busy     bool
+}
+
+// What waits to start a bot of the organization on the tasks: since
+// when, until when a limit holds it, and whether a bot of a cluster,
+// which takes one turn at a time, is at other work.
+func (q *Queries) TaskRowStarts(ctx context.Context, arg TaskRowStartsParams) ([]TaskRowStartsRow, error) {
+	rows, err := q.db.Query(ctx, taskRowStarts, arg.OrgGrn, arg.Tasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskRowStartsRow
+	for rows.Next() {
+		var i TaskRowStartsRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.OwnerGrn,
+			&i.Since,
+			&i.Until,
+			&i.Busy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const taskRunStarts = `-- name: TaskRunStarts :many
+SELECT r.task_id, (r.turn_id IS NOT NULL AND t.begun_at IS NULL)::boolean AS starting,
+    coalesce(t.begun_at, r.begun_at)::timestamptz AS since
+FROM bot_runs r LEFT JOIN bot_chat_turns t ON t.id = r.turn_id
+WHERE r.org_grn = $1 AND r.task_id = ANY($2::uuid[]) AND r.ended_at IS NULL
+    AND r.kind IN ('given', 'automation', 'wait')
+`
+
+type TaskRunStartsParams struct {
+	OrgGrn string
+	Tasks  []pgtype.UUID
+}
+
+type TaskRunStartsRow struct {
+	TaskID   pgtype.UUID
+	Starting bool
+	Since    pgtype.Timestamptz
+}
+
+// The runs that stand on the tasks and that nobody typed. One handed to
+// a bot of a cluster is starting until its process begins on the turn.
+func (q *Queries) TaskRunStarts(ctx context.Context, arg TaskRunStartsParams) ([]TaskRunStartsRow, error) {
+	rows, err := q.db.Query(ctx, taskRunStarts, arg.OrgGrn, arg.Tasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskRunStartsRow
+	for rows.Next() {
+		var i TaskRunStartsRow
+		if err := rows.Scan(&i.TaskID, &i.Starting, &i.Since); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tellRunToStop = `-- name: TellRunToStop :exec
+UPDATE bot_runs SET stop_at = now()
+WHERE (id = $1::uuid OR split_from = $1::uuid) AND stop_at IS NULL
+    AND (ended_at IS NULL OR id = $1::uuid AND kind = 'given' AND session_id IS NOT NULL
+        AND split_from IS NULL AND ended IN ('done', 'failed', 'stopped'))
+`
+
+// And the runs split from it. One that ended and could be split from is
+// told too, so that no more is split from it.
 func (q *Queries) TellRunToStop(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, tellRunToStop, id)
 	return err
@@ -1839,6 +2300,27 @@ func (q *Queries) TurnToStop(ctx context.Context, id pgtype.UUID) (pgtype.UUID, 
 	var turn_id pgtype.UUID
 	err := row.Scan(&turn_id)
 	return turn_id, err
+}
+
+const unclaimTurn = `-- name: UnclaimTurn :exec
+UPDATE bot_chat_turns SET claim_id = NULL, claim_holder = NULL, claim_expires_at = NULL,
+    attempts = greatest(attempts - CASE WHEN claim_id IS NULL THEN 0 ELSE 1 END, 0)
+WHERE id = $1
+`
+
+// Has a turn wait as though it was not handed out the last time.
+func (q *Queries) UnclaimTurn(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, unclaimTurn, id)
+	return err
+}
+
+const unstartRunRows = `-- name: UnstartRunRows :exec
+UPDATE inbox_rows SET started = false WHERE id IN (SELECT row_id FROM bot_run_rows WHERE run_id = $1)
+`
+
+func (q *Queries) UnstartRunRows(ctx context.Context, runID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, unstartRunRows, runID)
+	return err
 }
 
 const unstartTurnRows = `-- name: UnstartTurnRows :exec

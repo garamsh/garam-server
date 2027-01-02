@@ -8,19 +8,22 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam/lib/errorx"
 )
+
+// maxRunRows is how many rows one run is asked for, as the contract says.
+const maxRunRows = 100
 
 // The refusals of a run's routes beside [botrun]'s own.
 var (
 	// errRunOver is a run that ended, to its own desktop, which asks how
 	// the run stands and presents no token of it.
 	errRunOver   = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "bot.run_over"}, "the bot's run is over")
-	errRunOf     = errorx.New(errorx.KindInvalidArgument, "a run is for exactly one of owner, rows and after")
+	errRunOf     = errorx.New(errorx.KindInvalidArgument, "a run is for exactly one of owner, rows, after and splitFrom")
 	errByPerson  = errorx.New(errorx.KindInvalidArgument, "byPerson is of owner alone")
-	errNoRow     = errorx.New(errorx.KindNotFound, "the bot's Inbox has no such row")
 	errNoBotRuns = errorx.New(errorx.KindUnavailable, "the runs of bots are not configured")
 	errRunEnd    = errorx.New(errorx.KindInvalidArgument, "how is done, failed, stopped, cut_off, not_begun or not_chosen")
 )
@@ -34,10 +37,18 @@ func (s *Server) WithBotRuns(runs botrun.Holder) *Server {
 	return s
 }
 
+// WithDeskWork gives the server the start of a registered bot on what
+// was given to it. Without it no run is begun of rows.
+func (s *Server) WithDeskWork(desk *givenwork.Desk) *Server {
+	s.desk = desk
+	return s
+}
+
 // ownBot is a registered bot the request's session is the owner of, and
 // that session.
 type ownBot struct {
 	bot     *registration.Bot
+	caller  *caller
 	session string
 }
 
@@ -62,7 +73,7 @@ func (s *Server) ownBotOf(r *http.Request, orgSlug apigen.Org, slug apigen.Regis
 	if b.Owner != current.user.GRN {
 		return ownBot{}, registration.ErrBotNotFound
 	}
-	return ownBot{bot: b, session: current.session.ID}, nil
+	return ownBot{bot: b, caller: c, session: current.session.ID}, nil
 }
 
 // workingBotOf is ownBotOf for a bot that a token would be issued for
@@ -77,6 +88,17 @@ func (s *Server) workingBotOf(r *http.Request, orgSlug apigen.Org, slug apigen.R
 		return ownBot{}, registration.ErrNotActive
 	}
 	return own, err
+}
+
+// one reports whether exactly one of of is true.
+func one(of ...bool) bool {
+	n := 0
+	for _, is := range of {
+		if is {
+			n++
+		}
+	}
+	return n == 1
 }
 
 // BeginBotRun makes a run of the caller's own bot, or answers the one
@@ -102,26 +124,45 @@ func (s *Server) BeginBotRun(w http.ResponseWriter, r *http.Request, orgSlug api
 		err = errorx.New(errorx.KindInvalidArgument, "id is a UUID the caller drew")
 	case body.ByPerson != nil && !owner:
 		err = errByPerson
-	case owner && body.Rows == nil && body.After == nil:
-	case !owner && body.Rows == nil && body.After != nil:
-		b.After = body.After.String()
-	case !owner && body.Rows != nil && body.After == nil:
-		if err = errRunOf; len(*body.Rows) > 0 {
-			err = errNoRow
-		}
-	default:
+	case !one(owner, body.Rows != nil, body.After != nil, body.SplitFrom != nil):
 		err = errRunOf
+	case body.After != nil:
+		b.After = body.After.String()
+	case body.SplitFrom != nil:
+		b.SplitFrom = body.SplitFrom.String()
+	case body.Rows != nil:
+		if b.Rows = *body.Rows; len(b.Rows) == 0 || len(b.Rows) > maxRunRows {
+			err = errRunOf
+		}
 	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	run, err := s.runs.Begin(r.Context(), b)
+	var run botrun.Standing
+	switch {
+	case owner || b.After != "" && s.desk == nil:
+		run, err = s.runs.Begin(r.Context(), b)
+	case s.desk == nil || s.decisions == nil || s.cowork == nil || s.tasks == nil:
+		err = errNoBotRuns
+	default:
+		run, err = s.desk.Begin(r.Context(), b, givenwork.MayGive(s.decisions), givenwork.MayStill(s.decisions))
+	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeRunHeld(w, run)
+	var askers *[]apigen.TaskPerson
+	if run.Askers != nil {
+		v, err := s.taskViewing(r, own.caller, run.Askers)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		people := v.people(run.Askers)
+		askers = &people
+	}
+	writeRunHeld(w, run, askers)
 }
 
 // RenewBotRun says that a run of the caller's own bot goes on, and
@@ -146,7 +187,7 @@ func (s *Server) RenewBotRun(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
-	writeRunHeld(w, run)
+	writeRunHeld(w, run, nil)
 }
 
 // EndBotRun says that a run of the caller's own bot ended. A bot
@@ -176,16 +217,21 @@ func (s *Server) EndBotRun(w http.ResponseWriter, r *http.Request, orgSlug apige
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func writeRunHeld(w http.ResponseWriter, run botrun.Standing) {
+func writeRunHeld(w http.ResponseWriter, run botrun.Standing, askers *[]apigen.TaskPerson) {
 	id, err := uuid.Parse(run.ID)
 	if err != nil {
 		writeError(w, errorx.Wrap(err, "a run's ID", errorx.KindInternal))
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, apigen.BotRunHeld{
-		Run: id, Kind: apigen.BotRunKind(run.Kind), Outside: run.Outside, Stop: run.Stopping,
-	})
+	out := apigen.BotRunHeld{
+		Run: id, Kind: apigen.BotRunKind(run.Kind), Outside: run.Outside, Stop: run.Stopping, Askers: askers,
+		Conversation: optional(run.Conversation),
+	}
+	if len(run.Rows) > 0 {
+		out.Rows = &run.Rows
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // ForgetRegisteredBotRuns has the caller's own bot be one whose owner

@@ -410,7 +410,7 @@ func (q *Queries) CountDone(ctx context.Context, arg CountDoneParams) (int64, er
 
 const countInboxUnread = `-- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND kind <> 'mail' AND read_at IS NULL AND done_at IS NULL
+WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND read_at IS NULL AND done_at IS NULL
     AND ($3::boolean OR kind <> 'company') AND (later IS NULL OR later <= now())
     AND (NOT $4::boolean OR task_id = ANY($5::uuid[]) OR task_id IS NULL AND $6::boolean)
 `
@@ -450,7 +450,8 @@ func (q *Queries) CountLiveTaskErrands(ctx context.Context, ownerGrn string) (in
 }
 
 const deferRows = `-- name: DeferRows :exec
-UPDATE inbox_rows SET weigh_after = now() + interval '1 minute' WHERE id = ANY($1::uuid[]) AND NOT started
+UPDATE inbox_rows SET weigh_after = now() + interval '1 minute', limit_until = NULL
+WHERE id = ANY($1::uuid[]) AND NOT started
 `
 
 func (q *Queries) DeferRows(ctx context.Context, ids []pgtype.UUID) error {
@@ -1216,7 +1217,7 @@ func (q *Queries) HoldsMessageOrigin(ctx context.Context, arg HoldsMessageOrigin
 
 const inboxOrgs = `-- name: InboxOrgs :many
 SELECT DISTINCT org_grn::text AS org_grn FROM inbox_rows
-WHERE owner_grn = $1 AND kind <> 'mail' AND id = ANY($2::uuid[]) AND org_grn IS NOT NULL
+WHERE owner_grn = $1 AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY($2::uuid[]) AND org_grn IS NOT NULL
 `
 
 type InboxOrgsParams struct {
@@ -1238,6 +1239,59 @@ func (q *Queries) InboxOrgs(ctx context.Context, arg InboxOrgsParams) ([]string,
 			return nil, err
 		}
 		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inboxRowsByID = `-- name: InboxRowsByID :many
+SELECT id, task_id, of_type, of_id, (done_at IS NOT NULL)::boolean AS put_away,
+    started, (gone_at IS NOT NULL)::boolean AS gone
+FROM inbox_rows
+WHERE owner_grn = $1 AND org_grn = $2::text AND kind = 'task' AND id = ANY($3::uuid[])
+`
+
+type InboxRowsByIDParams struct {
+	Who    string
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type InboxRowsByIDRow struct {
+	ID      pgtype.UUID
+	TaskID  pgtype.UUID
+	OfType  string
+	OfID    pgtype.UUID
+	PutAway bool
+	Started bool
+	Gone    bool
+}
+
+// The rows of tasks in a bot's Inbox that ids names, whether or not they
+// still wait.
+func (q *Queries) InboxRowsByID(ctx context.Context, arg InboxRowsByIDParams) ([]InboxRowsByIDRow, error) {
+	rows, err := q.db.Query(ctx, inboxRowsByID, arg.Who, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxRowsByIDRow
+	for rows.Next() {
+		var i InboxRowsByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.OfType,
+			&i.OfID,
+			&i.PutAway,
+			&i.Started,
+			&i.Gone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1860,7 +1914,7 @@ func (q *Queries) ListInboxLatest(ctx context.Context, arg ListInboxLatestParams
 const listInboxLinkLatest = `-- name: ListInboxLinkLatest :many
 SELECT l.id, l.link, l.of_type, l.of_id, l.locator, l.event, l.event_kind, l.company,
     coalesce(e.asked_by, CASE WHEN l.company = 'staff_ended' THEN g.ended_by ELSE g.allowed_by END, '')::text AS company_by, l.at, l.read_at, l.done_at, l.later FROM (
-    SELECT i.id, i.seq, i.owner_grn, i.org_grn, i.kind, i.link, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later, i.company, i.notice, i.subject, i.service, i.event, i.event_kind, i.locator, i.gone_at, i.thread_id, i.started, i.weigh_after, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
+    SELECT i.id, i.seq, i.owner_grn, i.org_grn, i.kind, i.link, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later, i.company, i.notice, i.subject, i.service, i.event, i.event_kind, i.locator, i.gone_at, i.thread_id, i.started, i.weigh_after, i.limit_until, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
     WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
         AND (i.of_type = 'event' OR $3::boolean AND i.of_type = 'company')
@@ -2824,7 +2878,7 @@ func (q *Queries) LiveTaskErrandsOfOwner(ctx context.Context, ownerGrn string) (
 
 const lockInboxRows = `-- name: LockInboxRows :many
 SELECT id, coalesce(org_grn, '')::text AS org_grn, task_id, of_type, of_id FROM inbox_rows
-WHERE owner_grn = $1 AND kind <> 'mail' AND id = ANY($2::uuid[]) AND gone_at IS NULL
+WHERE owner_grn = $1 AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY($2::uuid[]) AND gone_at IS NULL
     AND ($3::text = '' OR org_grn = $3::text OR org_grn IS NULL)
 ORDER BY id
 FOR UPDATE
@@ -3115,6 +3169,20 @@ func (q *Queries) MergeChange(ctx context.Context, arg MergeChangeParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const noteRowsLimit = `-- name: NoteRowsLimit :exec
+UPDATE inbox_rows SET limit_until = now() + $1::interval WHERE id = ANY($2::uuid[]) AND NOT started
+`
+
+type NoteRowsLimitParams struct {
+	After pgtype.Interval
+	Ids   []pgtype.UUID
+}
+
+func (q *Queries) NoteRowsLimit(ctx context.Context, arg NoteRowsLimitParams) error {
+	_, err := q.db.Exec(ctx, noteRowsLimit, arg.After, arg.Ids)
+	return err
 }
 
 const openAskers = `-- name: OpenAskers :many

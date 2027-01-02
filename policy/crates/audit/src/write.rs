@@ -18,6 +18,9 @@ pub struct Origin {
     /// The number of the change the platform records itself, where the
     /// write is part of one. The access log leaves such a write out.
     pub part_of_change: Option<i64>,
+    /// The record this write undoes, which the write's record is tied
+    /// to.
+    pub undoes: Option<i64>,
 }
 
 /// What a write did to its policy.
@@ -72,6 +75,9 @@ pub struct Write<'a> {
     /// The names before and after, on a rename alone. Each is at most
     /// [`NAME_MAX`] characters.
     pub renamed: Option<(&'a str, &'a str)>,
+    /// Whether the policy was active before and after, on a write that
+    /// is undone.
+    pub active: Option<(bool, bool)>,
 }
 
 /// The most characters of a policy's name, which a rename may give and
@@ -112,13 +118,14 @@ pub async fn record_write(
     if held.is_none() {
         return Ok(Written::Omitted);
     }
-    sqlx::query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO audit_records
              (org_grn, kind, service, subject, action, resource, outcome,
               policy_ids, version_from, version_to, name_from, name_to,
-              actor, askers, part_of_change)
+              actor, askers, part_of_change, was_active, is_active, undoes)
          VALUES ($1, 'write', $2, $3, $4, $5, $6, ARRAY[$5], $7, $8, $9, $10,
-                 $11, $12, $13)",
+                 $11, $12, $13, $14, $15, $16)
+         RETURNING id",
     )
     .bind(write.org)
     .bind(&origin.service)
@@ -133,8 +140,20 @@ pub async fn record_write(
     .bind(origin.actor.as_deref())
     .bind(&origin.askers)
     .bind(origin.part_of_change)
-    .execute(&mut **transaction)
+    .bind(write.active.map(|(was, _)| was))
+    .bind(write.active.map(|(_, is)| is))
+    .bind(origin.undoes)
+    .fetch_one(&mut **transaction)
     .await
     .map_err(Error::Store)?;
+    if let Some(undone) = origin.undoes {
+        sqlx::query("UPDATE audit_records SET undone_by = $3 WHERE org_grn = $1 AND id = $2")
+            .bind(write.org)
+            .bind(undone)
+            .bind(id)
+            .execute(&mut **transaction)
+            .await
+            .map_err(Error::Store)?;
+    }
     Ok(Written::Recorded)
 }

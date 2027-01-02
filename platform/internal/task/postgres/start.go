@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -28,6 +29,8 @@ const waitingPage = 50
 type weighed struct {
 	work          []botrun.Candidate
 	closed, waits []pgtype.UUID
+	// why is what each row that waits waits for.
+	why map[pgtype.UUID]error
 }
 
 // WithHolds answers the store with the switches it reads.
@@ -127,6 +130,18 @@ func (s *Store) Waiting(ctx context.Context, org, bot grn.GRN) ([]botrun.Candida
 // stands as it was read or held answers true, and botrun.ErrTooMany past
 // a limit of l.
 func (s *Store) Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate, l botrun.Limits) error {
+	return s.start(ctx, org, bot, c, nil, func(tx pgx.Tx, g botrunpg.Given) error {
+		return botrunpg.BeginGiven(ctx, tx, g, l)
+	})
+}
+
+// start weighs the rows of c again under the task's lock and hands what
+// they still come to to begin. first, where set, is done before that lock
+// is taken.
+func (s *Store) start(
+	ctx context.Context, org, bot grn.GRN, c botrun.Candidate, first func(pgx.Tx) error,
+	begin func(pgx.Tx, botrunpg.Given) error,
+) error {
 	id, err := uuid.Parse(c.Task)
 	if err != nil {
 		return botrun.ErrNotFound
@@ -148,6 +163,11 @@ func (s *Store) Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate,
 				return err
 			} else if held {
 				return botrun.ErrState
+			}
+		}
+		if first != nil {
+			if err := first(tx); err != nil {
+				return err
 			}
 		}
 		if _, err := t.q.LockTask(ctx, db.LockTaskParams{OrgGrn: t.org(), ID: t.id()}); err != nil {
@@ -178,7 +198,7 @@ func (s *Store) Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate,
 		for _, row := range ids {
 			g.Rows = append(g.Rows, row.Bytes)
 		}
-		return botrunpg.BeginGiven(ctx, t.tx, g, l)
+		return begin(t.tx, g)
 	})
 }
 
@@ -193,6 +213,24 @@ func (s *Store) PutOff(ctx context.Context, rows []string) error {
 		ids = append(ids, uid(parsed))
 	}
 	return s.putOff(ctx, ids)
+}
+
+// NoteLimit keeps that the limits on starts hold rows for after.
+func (s *Store) NoteLimit(ctx context.Context, rows []string, after time.Duration) error {
+	ids := make([]pgtype.UUID, 0, len(rows))
+	for _, row := range rows {
+		parsed, err := uuid.Parse(row)
+		if err != nil {
+			return botrun.ErrNotFound
+		}
+		ids = append(ids, uid(parsed))
+	}
+	return s.keys.WithPages(ctx, "keep that a limit holds rows", func(tx pgx.Tx, _ seal.PageKeys) error {
+		err := db.New(tx).NoteRowsLimit(ctx, db.NoteRowsLimitParams{
+			After: pgtype.Interval{Microseconds: after.Microseconds(), Valid: true}, Ids: ids,
+		})
+		return pgxerr.Classify(err, "keep that a limit holds rows", nil, nil)
+	})
 }
 
 func (s *Store) putOff(ctx context.Context, ids []pgtype.UUID) error {
@@ -254,8 +292,21 @@ func (t onTask) weigh(ctx context.Context, bot grn.GRN, rows []db.WaitingRowsRow
 		if err != nil {
 			return out, err
 		}
-		if said.marked || askers == nil || depth > botrun.MaxDepth {
+		var why error
+		switch {
+		case said.marked:
+			why = botrun.ErrOutsideWords
+		case askers == nil:
+			why = botrun.ErrNoAsker
+		case depth > botrun.MaxDepth:
+			why = botrun.ErrTooDeep
+		}
+		if why != nil {
 			out.waits = append(out.waits, r.ID)
+			if out.why == nil {
+				out.why = map[pgtype.UUID]error{}
+			}
+			out.why[r.ID] = why
 			continue
 		}
 		row := uuid.UUID(r.ID.Bytes).String()

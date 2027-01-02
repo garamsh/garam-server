@@ -26,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/directmessage"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/lapsing"
@@ -264,7 +265,10 @@ type Server struct {
 	// emailDomains connects domains at the mail service, nil where the
 	// deployment has none (ADR-0476).
 	emailRecipients *agentemail.Recipients
-	emailDomains    *agentemail.Service
+	// emailOutbound takes what bots send, nil where the deployment
+	// sends none.
+	emailOutbound *agentemail.Outbound
+	emailDomains  *agentemail.Service
 	// devices keeps device sign-ins (ADR-0120); nil answers the device
 	// grant unavailable.
 	devices authn.DeviceStore
@@ -275,6 +279,8 @@ type Server struct {
 	// answers their routes unavailable and keeps a registered bot's own
 	// credential accepted, as before there were runs.
 	runs botrun.Holder
+	// desk starts a registered bot on what was given to it.
+	desk *givenwork.Desk
 	// switches turn off what clusters' bots start by themselves.
 	switches botswitch.Store
 	// automations are what people have clusters' bots do at set times.
