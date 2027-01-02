@@ -322,7 +322,12 @@ on hosted runners.
   selected for it. On a pull request every suite and every image waits
   for the merge queue (`AFFECTED_DEFER` in `ci.yml`), whatever the
   change touches, and runs there only with the `full-ci` label, those
-  the change reaches. The queue's run selects every module for a change
+  the change reaches. The rule tests do not wait: where a changed path
+  reaches a module whose `rules-parts` names a target, a `rules` job
+  brings up its database and runs it, the platform's `test-rules` being
+  the integration tests `platform/tests/rule-tests.txt` names, which go
+  over the whole schema or source tree in seconds and which its suite
+  runs too. The queue's run selects every module for a change
   outside `docs/` (`AFFECTED_QUEUE`), on the squashed commit `dev` then
   moves to, so the push that follows looks that pass up and runs nothing
   (`tooling/ci/passed.mjs`). A draft runs

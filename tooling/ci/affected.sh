@@ -32,6 +32,9 @@
 # and after a merge). AFFECTED_FULL, when set too, has those the change
 # reaches run with it: the `full-ci` label.
 #
+# The one test run a deferring pull request keeps is a module's rule
+# tests: those its `rules-parts` names, where the changed paths reach it.
+#
 # AFFECTED_OUTPUT, when set, names a file the selection is appended to
 # in the form GitHub Actions reads from $GITHUB_OUTPUT, each a JSON list:
 #   ci            the jobs that run the selected modules' gates, each the
@@ -52,6 +55,9 @@
 #                 the Dockerfiles leave docs/ out, and `go build` and
 #                 `next build` the tests)
 #   sharded       the modules whose shards shards-check reads
+#   rules         {"module", "target", "stack"} for each line a reached
+#                 module's `rules-parts` prints, where the suites wait;
+#                 elsewhere the suites run those tests and it is empty
 # and `whole`, true or false: whether every module was selected, which
 # tooling/ci/passed.mjs reads off the step ci.yml runs for it.
 
@@ -122,7 +128,7 @@ done
 if test -n "${AFFECTED_PASSED:-}"; then
 	echo "affected: nothing — $AFFECTED_PASSED"
 	test -z "${AFFECTED_OUTPUT:-}" \
-		|| printf 'ci=[]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nwhole=false\n' >>"$AFFECTED_OUTPUT"
+		|| printf 'ci=[]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nrules=[]\nwhole=false\n' >>"$AFFECTED_OUTPUT"
 	exit 0
 fi
 
@@ -262,7 +268,7 @@ for m in $modules; do
 done
 n="$(printf '%s\n' "$selected$gates" | grep -c . || true)"
 echo "affected: $n of $count modules"
-ci='' shared='' suites='' stack_suites='' sharded='' skipped=''
+ci='' shared='' suites='' stack_suites='' sharded='' rules='' skipped=''
 for m in $modules; do
 	reason="$(printf '%s\n' "$selected$gates" | awk -F "$tab" -v m="$m" '$1 == m {print $2}')"
 	if test -z "$reason"; then
@@ -275,6 +281,18 @@ for m in $modules; do
 		*" $m "*) ci="$ci,\"$m\"" ;;
 		*) shared="$shared $m" ;;
 		esac
+	fi
+	if test -n "$defer" && is_selected "$m" && grep -q '^rules-parts:' "$m/Makefile" \
+		&& ! { test -n "$locked" && test -f "$m/go.mod" \
+			&& ! printf '%s\n' "$unlocked" | cut -f1 | grep -qxF "$m"; }; then
+		parts="$(make -s --no-print-directory -C "$m" rules-parts)" || fail "make -C $m rules-parts failed"
+		test -n "$parts" || fail "make -C $m rules-parts named no target"
+		while read -r target stack; do
+			test -n "$stack" || fail "make -C $m rules-parts names no stack for $target"
+			rules="$rules,{\"module\":\"$m\",\"target\":\"$target\",\"stack\":\"$stack\"}"
+		done <<PARTS
+$parts
+PARTS
 	fi
 	test -z "$defer" || continue
 	is_selected "$m" && grep -q '^suites:' "$m/Makefile" || continue
@@ -331,8 +349,8 @@ test -n "$images$defer" || echo 'affected: no image is built: none is made from 
 if test -n "${AFFECTED_OUTPUT:-}"; then
 	whole=false
 	test -z "$every" || whole=true
-	printf 'ci=[%s]\nsuites=[%s]\nstack-suites=[%s]\nimages=[%s]\nsharded=[%s]\nwhole=%s\n' \
-		"${ci#,}" "${suites#,}" "${stack_suites#,}" "${images#,}" "${sharded#,}" "$whole" >"$scratch_output"
+	printf 'ci=[%s]\nsuites=[%s]\nstack-suites=[%s]\nimages=[%s]\nsharded=[%s]\nrules=[%s]\nwhole=%s\n' \
+		"${ci#,}" "${suites#,}" "${stack_suites#,}" "${images#,}" "${sharded#,}" "${rules#,}" "$whole" >"$scratch_output"
 	cat "$scratch_output" >>"$AFFECTED_OUTPUT"
 	echo "affected: written to $AFFECTED_OUTPUT:"
 	sed 's/^/  /' "$scratch_output"

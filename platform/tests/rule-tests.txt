@@ -1,0 +1,23 @@
+# The tests of ./tests/integration that hold one rule over the whole
+# schema or source, so that a change anywhere can break them: a table, a
+# column, a trigger, a migration, an import. `make test-rules` runs these
+# alone, on a pull request, and `make integration` runs them with the
+# rest. One name a line. TestRuleTests_EachScanIsListed fails on a test
+# that reads the catalog or the sources and is in neither this file nor
+# notRuleTests (integration/rule_list_test.go).
+TestRuleTests_EachScanIsListed
+TestAccountErasing_AnswersForEveryColumn
+TestContentColumns_EachIsSealedOrNamed
+TestContentColumns_EveryTableWithASealedColumnIsSealedOver
+TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable
+TestCoworkSealing_GoesOverEveryTableWithASealedColumn
+TestErasing_CoworksDeclarationAloneLeavesNoRowOfTheOrganization
+TestEveryTableHasOneOwner
+TestEveryTableSaysWhetherACompanysDataHasIt
+TestMigrations_EachAppliesInsideOneTransaction
+TestNoQueryCrossesTheLineBetweenBaseAndService
+TestOrgChanges_AReferenceToALineIsIndexed
+TestOrgExport_HasOneOfEachKindAndNothingElse
+TestOutsideWords_EveryTableAPageIsMadeOfMarksIt
+TestOutsideWords_EveryTableWithAMarkSetsItAndHoldsIt
+TestTheBaseImportsNoService
