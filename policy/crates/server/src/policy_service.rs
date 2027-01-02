@@ -810,6 +810,17 @@ where
         Ok(Response::new(done))
     }
 
+    async fn undo_write(
+        &self,
+        request: Request<proto::UndoWriteRequest>,
+    ) -> Result<Response<proto::UndoWriteResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::undo_write(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
     async fn deactivate_policy(
         &self,
         request: Request<proto::DeactivatePolicyRequest>,
