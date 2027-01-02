@@ -98,6 +98,9 @@ type Store interface {
 	// Conversation answers the messages between me and other, the latest
 	// first, from before on.
 	Conversation(ctx context.Context, org, me, other grn.GRN, f listfilter.Filter) ([]Message, error)
+	// Latest answers, by their address, when me and each other one of a
+	// message kept here last wrote.
+	Latest(ctx context.Context, org, me grn.GRN) (map[string]time.Time, error)
 }
 
 // BodyAt is where the body of the message id of an organization is kept.

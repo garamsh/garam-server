@@ -35,3 +35,11 @@ WHERE org_grn = @org_grn
   AND (sqlc.narg('before')::timestamptz IS NULL OR (created_at, id) < (sqlc.narg('before')::timestamptz, sqlc.narg('before_id')::uuid))
 ORDER BY created_at DESC, id DESC
 LIMIT @max;
+
+-- name: Latest :many
+-- When the caller and each other one last wrote to one another.
+SELECT CASE WHEN sender_grn = @me::text THEN recipient_grn ELSE sender_grn END::text AS other_grn,
+       max(created_at)::timestamptz AS at
+FROM direct_messages
+WHERE org_grn = @org_grn AND (sender_grn = @me OR recipient_grn = @me)
+GROUP BY 1;

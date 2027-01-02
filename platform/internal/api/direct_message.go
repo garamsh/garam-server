@@ -1,10 +1,16 @@
 package api
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/audit"
+	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/directmessage"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -159,4 +165,185 @@ func (s *Server) listDirect(r *http.Request, orgSlug apigen.Org, params apigen.L
 
 func directToAPI(m directmessage.Message) apigen.DirectMessage {
 	return apigen.DirectMessage{Id: m.ID, From: m.From, To: m.To, Body: m.Body, Outside: m.Outside, CreatedAt: m.CreatedAt}
+}
+
+// ListMyDirectMessageRecipients answers whom the caller may send a
+// message, in every organization (garam ADR-0498 decision 7).
+func (s *Server) ListMyDirectMessageRecipients(w http.ResponseWriter, r *http.Request, params apigen.ListMyDirectMessageRecipientsParams) {
+	out, err := s.myRecipients(r, params)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// maxNamed is the most characters a search of the recipients holds.
+const maxNamed = 100
+
+var errNamed = errorx.New(errorx.KindInvalidArgument, "q is at most 100 characters")
+
+func (s *Server) myRecipients(r *http.Request, params apigen.ListMyDirectMessageRecipientsParams) (apigen.DirectMessageRecipientList, error) {
+	var out apigen.DirectMessageRecipientList
+	u, err := s.currentUser(r)
+	if err != nil {
+		return out, err
+	}
+	if s.directMessages == nil || s.contacts == nil {
+		return out, errNoDirectMessages
+	}
+	named := ""
+	if params.Q != nil {
+		named = *params.Q
+	}
+	if utf8.RuneCountInString(named) > maxNamed {
+		return out, errNamed
+	}
+	page, err := listfilter.ParsePage(params.PageSize, nil, listfilter.MaxPageSize)
+	if err != nil {
+		return out, err
+	}
+	at, err := placesOf(params.PageToken)
+	if err != nil {
+		return out, err
+	}
+	// A search by name is bounded as one of the contacts is, once for
+	// however many organizations it reads.
+	if named != "" && s.contactSearches != nil {
+		if err := s.contactSearches.Check(u.GRN.String()); err != nil {
+			return out, err
+		}
+	}
+	for _, c := range at.held {
+		if _, err := recipientPlaceOf(c); err != nil {
+			return out, err
+		}
+	}
+	r, cancel, orgs, err := s.listOf(r, u.GRN, params.OnlyOrg, at)
+	if err != nil {
+		return out, err
+	}
+	defer cancel()
+	read, err := eachOrg(s, r, orgs, params.OnlyOrg != nil, func(r *http.Request, o ownOrg) ([]listedRecipient, error) {
+		q := contact.Recipients{Named: named, Limit: page.Size + 1}
+		if from := at.after(o.grn.String()); !from.IsZero() {
+			after, err := recipientPlaceOf(from)
+			if err != nil {
+				return nil, err
+			}
+			q.After = &after
+		}
+		return s.recipientsIn(r, &caller{org: o.grn, user: u}, o, q)
+	}, nil)
+	if err != nil {
+		return out, err
+	}
+	out.Orgs = *read.orgs
+	taken, next := mergeParts(read.values, page.Size, at,
+		func(a, b listedRecipient) int { return a.found.Place().Compare(b.found.Place()) },
+		func(e listedRecipient) listfilter.Cursor { return recipientCursor(e.found.Place()) })
+	out.Recipients, out.NextPageToken = directRecipientsToAPI(r.Context(), taken), next
+	return out, nil
+}
+
+// listedRecipient is one read of an organization, before what else may
+// be told of it is read.
+type listedRecipient struct {
+	org   ownOrg
+	from  *contact.Reachable
+	found contact.Recipient
+}
+
+// recipientsIn reads whom c may write to in one organization.
+func (s *Server) recipientsIn(r *http.Request, c *caller, org ownOrg, q contact.Recipients) ([]listedRecipient, error) {
+	ctx := r.Context()
+	latest, err := s.directMessages.Latest(ctx, c.org, c.user.GRN)
+	if err != nil {
+		return nil, err
+	}
+	q.Latest = latest
+	found, err := s.contacts.Recipients(ctx, c.org, s.contactCaller(c), q)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]listedRecipient, len(found.Recipients))
+	for i, f := range found.Recipients {
+		out[i] = listedRecipient{org: org, from: &found, found: f}
+	}
+	return out, nil
+}
+
+// directRecipientsToAPI answers the recipients of a page, with their teams
+// where two of an organization look alike. One organization whose teams
+// cannot be read is answered without them.
+func directRecipientsToAPI(ctx context.Context, page []listedRecipient) []apigen.DirectMessageRecipient {
+	of := map[*contact.Reachable][]int{}
+	for i, one := range page {
+		of[one.from] = append(of[one.from], i)
+	}
+	for from, at := range of {
+		some := make([]contact.Recipient, len(at))
+		for i, j := range at {
+			some[i] = page[j].found
+		}
+		if err := from.Detail(ctx, some); err != nil {
+			slog.WarnContext(ctx, "recipients answered without their teams",
+				slog.String("org", page[at[0]].org.grn.Identifier), slog.Any("err", err))
+			continue
+		}
+		for i, j := range at {
+			page[j].found = some[i]
+		}
+	}
+	out := make([]apigen.DirectMessageRecipient, len(page))
+	for i, one := range page {
+		f := one.found
+		e := apigen.DirectMessageRecipient{
+			Org: one.org.grn.Identifier, OrgName: one.org.name, Id: f.ID, Name: given(f.Name),
+			Kind: apigen.DirectMessageRecipientKind(f.Kind), Look: lookToAPI(f.Look),
+		}
+		if !f.LastAt.IsZero() {
+			e.LastAt = &page[i].found.LastAt
+		}
+		if f.Alike && len(f.Teams) > 0 {
+			teams := make([]apigen.ContactGroup, len(f.Teams))
+			for j, t := range f.Teams {
+				teams[j] = apigen.ContactGroup{Id: t.ID, Name: t.Name, Path: t.Path}
+			}
+			e.Teams = &teams
+		}
+		out[i] = e
+	}
+	return out
+}
+
+// personPrefix begins the address of a person, which a page token leaves
+// off so that it stays short.
+const personPrefix = "grn:root/iam/user/"
+
+// recipientCursor is p as a page token keeps it: the time and the
+// address. The name is read again from the entry.
+func recipientCursor(p contact.Place) listfilter.Cursor {
+	at := ""
+	if !p.At.IsZero() {
+		at = p.At.UTC().Format(time.RFC3339Nano)
+	}
+	return listfilter.Cursor{Key: at, ID: strings.TrimPrefix(p.ID, personPrefix)}
+}
+
+func recipientPlaceOf(c listfilter.Cursor) (contact.Place, error) {
+	if c.ID == "" {
+		return contact.Place{}, listfilter.ErrToken
+	}
+	p := contact.Place{ID: c.ID}
+	if !strings.HasPrefix(p.ID, "grn:") {
+		p.ID = personPrefix + p.ID
+	}
+	if c.Key != "" {
+		var err error
+		if p.At, err = time.Parse(time.RFC3339Nano, c.Key); err != nil {
+			return contact.Place{}, listfilter.ErrToken
+		}
+	}
+	return p, nil
 }

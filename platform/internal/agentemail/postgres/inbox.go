@@ -504,6 +504,11 @@ func (m mailbox) keep(ctx context.Context, email uuid.UUID, to agentemail.Recipi
 	if to.Held || a.Spam {
 		return nil
 	}
+	return m.tellCame(ctx, email, thread)
+}
+
+// tellCame puts the email's row in each Inbox that has one.
+func (m mailbox) tellCame(ctx context.Context, email, thread uuid.UUID) error {
 	rowOwners, err := m.owners(ctx)
 	if err != nil {
 		return err
