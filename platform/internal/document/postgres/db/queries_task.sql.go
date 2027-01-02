@@ -572,31 +572,6 @@ func (q *Queries) OpenTasksNaming(ctx context.Context, arg OpenTasksNamingParams
 	return items, nil
 }
 
-const putPageOnlyShare = `-- name: PutPageOnlyShare :exec
-INSERT INTO cowork_shares AS s (node_id, recipient_grn, role, shared_by, page_only) VALUES ($1, $2, $3, $4, true)
-ON CONFLICT (node_id, recipient_grn, page_only)
-DO UPDATE SET role = CASE WHEN s.role = 'edit' OR EXCLUDED.role = 'view' THEN s.role ELSE EXCLUDED.role END
-`
-
-type PutPageOnlyShareParams struct {
-	NodeID       pgtype.UUID
-	RecipientGrn string
-	Role         string
-	SharedBy     string
-}
-
-// Shares the page alone, for the task on it. The role held before stands
-// where it lets them do as much.
-func (q *Queries) PutPageOnlyShare(ctx context.Context, arg PutPageOnlyShareParams) error {
-	_, err := q.db.Exec(ctx, putPageOnlyShare,
-		arg.NodeID,
-		arg.RecipientGrn,
-		arg.Role,
-		arg.SharedBy,
-	)
-	return err
-}
-
 const putTask = `-- name: PutTask :exec
 INSERT INTO cowork_tasks AS t (node_id, moved_at, done_at)
 VALUES ($1, now(), CASE WHEN $2::boolean THEN now() END)

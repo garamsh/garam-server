@@ -276,7 +276,7 @@ func (r *revert) content(ctx context.Context, cur document.Node, was document.No
 	return cur.Version + 1, r.store.putBack(ctx, r.q, r.org, cur, &next, write{
 		kind: kindRevert, why: r.why, status: true, loses: func(id string) bool { return r.may(id) == nil },
 		back: func(cur document.Node, to string) error {
-			return giveBack(ctx, r.q, r.org, r.editor, cur, to, r.grant, r.unasked)
+			return giveBack(ctx, r.q, r.org, cur, to, r.grant, r.unasked)
 		},
 	})
 }

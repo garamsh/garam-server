@@ -825,7 +825,7 @@ func (s *Store) takeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 		w.loses = func(id string) bool { return may(id) == nil }
 		unasked := map[string]string{}
 		w.back = func(cur document.Node, to string) error {
-			return giveBack(ctx, q, org, editor, cur, to, of.Grant, unasked)
+			return giveBack(ctx, q, org, cur, to, of.Grant, unasked)
 		}
 		version = cur.Version + 1
 		if err := s.putBack(ctx, q, org, cur, &next, w); err != nil {

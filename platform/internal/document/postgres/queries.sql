@@ -137,50 +137,82 @@ WITH RECURSIVE up AS (
 )
 SELECT id, reserved, title, title_sealed, key_version FROM up ORDER BY depth;
 
--- name: ListedAncestorShares :many
--- The principals on the list of each page above a page that is shared only
--- to those listed: one row for each, the ancestor's ID beside it. Whom the
--- ancestor alone is shared with is not on it for what is under it. Who is in
--- a team on the list is on it, a registered bot where its owner is in the
--- team too, as the policy feed says it (policy_entity_state).
+-- name: DecidingList :one
+-- The page whose list decides who reads a page, where it is a list: the
+-- nearest scope, the page's own or that of a page above it.
+SELECT n.id FROM cowork_nodes c JOIN cowork_nodes n ON n.id = cowork_deciding_page(c.id)
+WHERE c.org_grn = @org_grn AND c.id = @id AND n.scope = 'listed';
+
+-- name: PageMaker :one
+-- Who made a page, as a person, and whether it has a list of its own.
+SELECT coalesce(cowork_author_person(n.author_grn), '')::text AS maker,
+       (n.scope IS NOT NULL AND (n.scope = 'listed' OR EXISTS (
+           SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id AND NOT s.page_only)))::boolean AS own
+FROM cowork_nodes n WHERE n.org_grn = @org_grn AND n.id = @id;
+
+-- name: ScopeChain :many
+-- A page and the pages above it, the nearest first, each with its scope,
+-- empty for one that follows.
 WITH RECURSIVE up AS (
-    SELECT p.id, p.parent_id FROM cowork_nodes c JOIN cowork_nodes p ON p.id = c.parent_id
-    WHERE c.org_grn = @org_grn AND c.id = @id
+    SELECT c.id, c.parent_id, c.scope, 1 AS depth FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
     UNION ALL
-    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+    SELECT p.id, p.parent_id, p.scope, up.depth + 1 FROM up JOIN cowork_nodes p ON p.id = up.parent_id
 )
-SELECT u.id AS ancestor, coalesce(s.recipient_grn, '')::text AS recipient_grn
-FROM up u JOIN cowork_nodes n ON n.id = u.id AND n.listed_only
-LEFT JOIN cowork_shares s ON s.node_id = u.id AND NOT s.page_only
-UNION
-SELECT u.id, m.member_grn
-FROM up u JOIN cowork_nodes n ON n.id = u.id AND n.listed_only
-JOIN cowork_shares s ON s.node_id = u.id AND NOT s.page_only
-JOIN group_members m ON m.group_grn = s.recipient_grn
+SELECT id, coalesce(scope, '')::text AS scope FROM up ORDER BY depth;
+
+-- name: ScopeShares :many
+-- The lists of pages.
+SELECT node_id, recipient_grn, role, from_author FROM cowork_shares
+WHERE node_id = ANY(@ids::uuid[]) AND NOT page_only ORDER BY node_id, shared_at, recipient_grn;
+
+-- name: ScopeParties :many
+-- The members of an organization who are not suspended, and its active
+-- bots.
+SELECT DISTINCT grn, bot FROM cowork_parties WHERE org_grn = @org_grn AND active ORDER BY grn;
+
+-- name: ScopeTeams :many
+-- Who is in each team of an organization, a registered bot where its
+-- owner is in the team too, as the policy feed says it
+-- (policy_entity_state).
+SELECT m.group_grn, m.member_grn FROM group_members m JOIN groups g ON g.grn = m.group_grn
 LEFT JOIN registered_bots b ON b.grn = m.member_grn
-WHERE b.grn IS NULL
-   OR EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.group_grn AND o.member_grn = b.owner_grn);
+WHERE g.org_grn = @org_grn AND (b.grn IS NULL
+   OR EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.group_grn AND o.member_grn = b.owner_grn))
+ORDER BY m.group_grn, m.member_grn;
 
--- name: ListedChain :many
--- The pages shared only to those listed among a page and the pages
--- above it, the nearest first.
-WITH RECURSIVE up AS (
-    SELECT c.id, c.parent_id, c.listed_only, 1 AS depth FROM cowork_nodes c
-    WHERE c.org_grn = @org_grn AND c.id = @id
+-- name: ScopeFollowers :many
+-- A page and the pages under it that follow it, in the trash or not: who
+-- wrote each, whether they read it for that now, whom a share of the page
+-- alone names, and its public link with the list it was published under.
+WITH RECURSIVE down AS (
+    SELECT c.id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
     UNION ALL
-    SELECT p.id, p.parent_id, p.listed_only, up.depth + 1 FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+    SELECT c.id FROM down JOIN cowork_nodes c ON c.org_grn = @org_grn AND c.parent_id = down.id WHERE c.scope IS NULL
 )
-SELECT id FROM up WHERE listed_only ORDER BY depth;
+SELECT n.id, (n.trashed_at IS NOT NULL)::boolean AS trashed, n.author_keeps, coalesce(cowork_author_person(n.author_grn), '')::text AS author,
+       coalesce(cowork_page_author(n.id), '')::text AS keeps,
+       ARRAY(SELECT s.recipient_grn FROM cowork_shares s WHERE s.node_id = n.id AND s.page_only ORDER BY 1)::text[] AS alone,
+       (p.node_id IS NOT NULL)::boolean AS published, coalesce(p.restricted, '{}')::uuid[] AS restricted
+FROM down JOIN cowork_nodes n ON n.id = down.id LEFT JOIN cowork_publications p ON p.node_id = n.id ORDER BY n.id;
 
--- name: SharesReaching :many
--- The shares of a page and of the pages above it that give what is under
--- each: one of a page alone reaches nothing below.
-WITH RECURSIVE up AS (
-    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
-    UNION ALL
-    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
-)
-SELECT s.recipient_grn, s.role FROM up JOIN cowork_shares s ON s.node_id = up.id AND NOT s.page_only;
+-- name: SetNodeScope :exec
+-- Gives a page a scope, or has it follow the one above where scope is
+-- empty.
+UPDATE cowork_nodes SET scope = nullif(@scope::text, '') WHERE id = @id AND org_grn = @org_grn;
+
+-- name: SetAuthorKeeps :exec
+UPDATE cowork_nodes SET author_keeps = @keeps WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]) AND author_keeps <> @keeps;
+
+-- name: EndPublications :exec
+DELETE FROM cowork_publications WHERE org_grn = @org_grn AND node_id = ANY(@ids::uuid[]);
+
+-- name: KeepPublications :exec
+-- Has the public links of pages hold under the list that decides them
+-- now.
+UPDATE cowork_publications SET restricted = @restricted::uuid[] WHERE org_grn = @org_grn AND node_id = ANY(@ids::uuid[]);
+
+-- name: StampKey :one
+SELECT key FROM cowork_stamp_key;
 
 -- name: CoworkDefaultRole :one
 -- The role every member of an organization holds on its pages.
@@ -199,16 +231,6 @@ SELECT id FROM sub WHERE listed_only ORDER BY id;
 -- name: PageManaged :one
 -- Whether a member manages the page (cowork.no_manager).
 SELECT EXISTS (SELECT 1 FROM cowork_managers(@id::uuid));
-
--- name: UnmanagedWithin :many
--- The pages shared only to those listed among a page and the pages under
--- it that nobody manages (cowork.no_manager).
-WITH RECURSIVE sub AS (
-    SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
-    UNION ALL
-    SELECT c.id, c.listed_only FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
-)
-SELECT id FROM sub WHERE listed_only AND NOT EXISTS (SELECT 1 FROM cowork_managers(sub.id)) ORDER BY id;
 
 -- name: RevokeSubtreePublications :exec
 -- Takes a page and every page under it off their public links.
@@ -344,7 +366,7 @@ WITH RECURSIVE up AS (
     UNION ALL
     SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
 )
-SELECT coalesce(md5(string_agg(concat_ws(' ', n.id, coalesce(n.parent_id::text, '-'), n.listed_only,
+SELECT coalesce(md5(string_agg(concat_ws(' ', n.id, coalesce(n.parent_id::text, '-'), coalesce(n.scope, '-'), n.author_keeps,
            (SELECT string_agg(s.recipient_grn || '=' || s.role || CASE WHEN s.page_only THEN '=page' ELSE '' END, ',' ORDER BY s.recipient_grn, s.page_only) FROM cowork_shares s WHERE s.node_id = n.id)),
            ';' ORDER BY n.id)), '')::text AS stamp
 FROM cowork_nodes n WHERE n.org_grn = @org_grn AND (n.id = ANY(@ids::uuid[]) OR n.id IN (SELECT id FROM up));
@@ -890,7 +912,7 @@ UPDATE cowork_meetings SET ended_at = now() WHERE id = @id RETURNING ended_at;
 
 -- name: ListNodeShares :many
 SELECT s.id, s.recipient_grn, coalesce(g.name, cowork_name(s.recipient_grn), '')::text AS name,
-       (grn_type(s.recipient_grn) = 'bot')::boolean AS bot, s.role, s.shared_by, s.shared_at, s.page_only
+       (grn_type(s.recipient_grn) = 'bot')::boolean AS bot, s.role, s.shared_by, s.shared_at, s.page_only, s.from_author
 FROM cowork_shares s
 LEFT JOIN groups g ON g.grn = s.recipient_grn
 WHERE s.node_id = @node_id
@@ -924,9 +946,6 @@ LIMIT @max;
 -- name: NodeListedOnly :one
 SELECT listed_only FROM cowork_nodes WHERE id = @id AND org_grn = @org_grn;
 
--- name: SetNodeListedOnly :exec
-UPDATE cowork_nodes SET listed_only = @listed_only WHERE id = @id AND org_grn = @org_grn;
-
 -- name: OwnNodes :many
 -- Which of ids hold access of their own, shared with someone or shared
 -- only to those listed, and whether someone other than caller is among
@@ -936,17 +955,15 @@ SELECT n.id,
                WHERE s.node_id = n.id AND s.recipient_grn <> @caller::text) AS shared
 FROM cowork_nodes n
 WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[])
-  AND (n.listed_only OR EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id));
+  AND (n.scope IS NOT NULL OR EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id));
 
 -- name: ManagerCandidates :many
 -- The members who may manage a page: the owners and admins of its
--- organization, and whoever the shares of the page or of a page above it
--- give manage, by name or through a team. Those named by a share come
+-- organization, and whoever the scope that decides the page gives
+-- manage, by name or through a team. Those named by a share come
 -- first, so a bound on the answer drops the roles' before them.
-WITH RECURSIVE up AS (
-    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
-    UNION ALL
-    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+WITH up AS (
+    SELECT cowork_deciding_page(c.id) AS id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
 ), named AS (
     SELECT s.recipient_grn AS who FROM up JOIN cowork_shares s ON s.node_id = up.id AND s.role = 'manage'
     UNION
@@ -960,12 +977,18 @@ ORDER BY (named.who IS NULL), (o.role <> 'owner'), o.created_at, o.user_grn
 LIMIT @most::int;
 
 -- name: KeepNodeShares :exec
-DELETE FROM cowork_shares WHERE node_id = @node_id
-  AND NOT (recipient_grn = ANY(CASE WHEN page_only THEN @keep_page::text[] ELSE @keep::text[] END));
+DELETE FROM cowork_shares WHERE node_id = @node_id AND NOT page_only AND NOT (recipient_grn = ANY(@keep::text[]));
+
+-- name: KeepPageShares :exec
+DELETE FROM cowork_shares WHERE node_id = @node_id AND page_only AND NOT (recipient_grn = ANY(@keep::text[]));
 
 -- name: PutNodeShare :exec
-INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by, page_only) VALUES (@node_id, @recipient_grn, @role, @shared_by, @page_only)
-ON CONFLICT (node_id, recipient_grn, page_only) DO UPDATE SET role = EXCLUDED.role;
+INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by, from_author) VALUES (@node_id, @recipient_grn, @role, @shared_by, @from_author)
+ON CONFLICT (node_id, recipient_grn, page_only) DO UPDATE SET role = EXCLUDED.role, from_author = EXCLUDED.from_author;
+
+-- name: SetPageShare :exec
+-- Changes the role of a share of a page alone. None is made any more.
+UPDATE cowork_shares SET role = @role WHERE node_id = @node_id AND recipient_grn = @recipient_grn AND page_only;
 
 -- name: GetPublication :one
 SELECT token, published_by, published_at FROM cowork_publications WHERE node_id = @node_id;
@@ -1269,8 +1292,7 @@ WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[]) AND n.trashed_at IS NULL
 SELECT id, coalesce(outside, true)::boolean AS outside FROM cowork_nodes WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
 
 -- name: PageToGive :one
-SELECT n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
-       (SELECT count(*) FROM cowork_shares s WHERE s.node_id = n.id) AS shares
+SELECT n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed, (n.reserved IS NOT NULL)::boolean AS reserved
 FROM cowork_nodes n WHERE n.org_grn = @org_grn AND n.id = @id FOR UPDATE;
 
 -- name: GetDraftKey :one

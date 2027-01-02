@@ -162,52 +162,49 @@ ORDER BY page_id;
 
 -- name: ErrandPages :many
 -- Which of the pages ids are there, whether each is one of roots or
--- beneath one, and whether a public link opens it.
+-- beneath one, and whether a public link opens it: one that holds under
+-- the list that decides the page, where one does.
 WITH RECURSIVE up AS (
-    SELECT n.id AS page, n.id, n.parent_id, n.listed_only FROM cowork_nodes n
+    SELECT n.id AS page, n.id, n.parent_id FROM cowork_nodes n
     WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[]) AND n.trashed_at IS NULL
     UNION ALL
-    SELECT up.page, p.id, p.parent_id, p.listed_only FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+    SELECT up.page, p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
 )
 SELECT u.page, (array_agg(u.id) && @roots::uuid[])::boolean AS beneath,
-       (count(l.node_id) > 0 AND NOT bool_or(u.listed_only AND NOT u.id = ANY(coalesce(l.restricted, '{}'))))::boolean AS public
-FROM up u LEFT JOIN cowork_publications l ON l.node_id = u.page
-GROUP BY u.page;
+       EXISTS (SELECT 1 FROM cowork_publications l LEFT JOIN cowork_nodes d ON d.id = cowork_deciding_page(l.node_id)
+               WHERE l.node_id = u.page AND (d.listed_only IS NOT TRUE OR d.id = ANY(l.restricted)))::boolean AS public
+FROM up u GROUP BY u.page;
 
 -- name: ErrandLists :many
--- Whom each list that holds the pages ids names: the page's own, where
--- it is shared only to those listed, and that of each such page above
--- it. A share of a page alone counts on that page. through is a member
--- of a team on the list, a registered bot where its owner is in the
--- team too, as the policy feed says it (policy_entity_state).
-WITH RECURSIVE up AS (
-    SELECT n.id AS page, n.id, n.parent_id, n.listed_only FROM cowork_nodes n
+-- Whom the list that decides each of the pages ids names, where one
+-- does, whom a share of the page alone names, and who keeps it for having
+-- written it. through is a member of a team on the list, a registered bot
+-- where its owner is in the team too, as the policy feed says it
+-- (policy_entity_state).
+WITH decided AS (
+    SELECT n.id AS page, d.id AS list FROM cowork_nodes n JOIN cowork_nodes d ON d.id = cowork_deciding_page(n.id) AND d.scope = 'listed'
     WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[])
-    UNION ALL
-    SELECT up.page, p.id, p.parent_id, p.listed_only FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+), named AS (
+    SELECT u.page, u.list, s.recipient_grn FROM decided u LEFT JOIN cowork_shares s ON s.node_id = u.list AND (u.list = u.page OR NOT s.page_only)
 )
-SELECT u.page, u.id AS list, coalesce(s.recipient_grn, '')::text AS who, false::boolean AS through
-FROM up u LEFT JOIN cowork_shares s ON s.node_id = u.id AND (u.id = u.page OR NOT s.page_only)
-WHERE u.listed_only
+SELECT u.page, u.list, coalesce(u.recipient_grn, '')::text AS who, false::boolean AS through FROM named u
 UNION
-SELECT u.page, u.id, m.member_grn, true
-FROM up u JOIN cowork_shares s ON s.node_id = u.id AND (u.id = u.page OR NOT s.page_only)
-JOIN group_members m ON m.group_grn = s.recipient_grn
+SELECT u.page, u.list, cowork_page_author(u.page), false FROM decided u WHERE cowork_page_author(u.page) IS NOT NULL
+UNION
+SELECT u.page, u.list, m.member_grn, true
+FROM named u JOIN group_members m ON m.group_grn = u.recipient_grn
 LEFT JOIN registered_bots b ON b.grn = m.member_grn
-WHERE u.listed_only AND (b.grn IS NULL
-   OR EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.group_grn AND o.member_grn = b.owner_grn));
+WHERE b.grn IS NULL
+   OR EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.group_grn AND o.member_grn = b.owner_grn);
 
 -- name: ErrandBots :many
 -- The bots each of the pages ids is shared with, by themselves or by a
 -- team they are in. What every member reads a bot does not: it reads by
 -- a share (sendDocumentDefault).
-WITH RECURSIVE up AS (
-    SELECT n.id AS page, n.id, n.parent_id FROM cowork_nodes n
+WITH given AS (
+    SELECT n.id AS page, s.recipient_grn FROM cowork_nodes n
+    JOIN cowork_shares s ON s.node_id = n.id AND s.page_only OR s.node_id = cowork_deciding_page(n.id) AND NOT s.page_only
     WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[])
-    UNION ALL
-    SELECT up.page, p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
-), given AS (
-    SELECT u.page, s.recipient_grn FROM up u JOIN cowork_shares s ON s.node_id = u.id AND (u.id = u.page OR NOT s.page_only)
 )
 SELECT g.page, g.recipient_grn AS bot FROM given g
 WHERE NOT EXISTS (SELECT 1 FROM users p WHERE p.grn = g.recipient_grn)

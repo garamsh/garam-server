@@ -16,6 +16,15 @@ ALTER TABLE cowork_shares
     ADD COLUMN from_author boolean NOT NULL DEFAULT false,
     ADD CONSTRAINT cowork_shares_from_author_check CHECK (NOT from_author OR role = 'manage' AND node_id IS NOT NULL);
 
+-- The key a preview of a change of scope is stamped under, which every
+-- server reads, so the one that confirms need not be the one that
+-- previewed (ADR-0507 decision 9).
+CREATE TABLE cowork_stamp_key (
+    one boolean PRIMARY KEY DEFAULT true CHECK (one),
+    key bytea NOT NULL CHECK (octet_length(key) >= 32)
+);
+INSERT INTO cowork_stamp_key (key) VALUES (uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()));
+
 -- The person a page's author is: themselves, or who registered the bot
 -- that wrote it. A bot the organization declares is nobody's.
 CREATE FUNCTION cowork_author_person(p_author text) RETURNS text

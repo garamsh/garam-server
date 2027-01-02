@@ -750,11 +750,11 @@ func (s *Store) node(ctx context.Context, org grn.GRN, id, reach string) (docume
 func (s *Store) CreateNode(ctx context.Context, org grn.GRN, author string, d document.NodeDraft) (document.Node, error) {
 	var made document.Node
 	err := s.tx(ctx, org, "create page", func(q *queries) error {
-		if err := holdReach(ctx, q, org, d.Parent, d.Given); err != nil {
+		if err := holdGiven(ctx, q, org, d.Given); err != nil {
 			return err
 		}
 		var err error
-		drafted, err := draftFrom(ctx, q, org, d)
+		drafted, err := draftFrom(ctx, q, org, author, d)
 		if err != nil {
 			return err
 		}
@@ -762,15 +762,16 @@ func (s *Store) CreateNode(ctx context.Context, org grn.GRN, author string, d do
 			return err
 		}
 		// A template starts as its maker's, who shares it with whoever is
-		// to use it (garam ADR-0436 decision 3).
-		return list(ctx, q, org, author, made.ID, []document.ShareDraft{{Recipient: author, Role: document.RoleManage}})
+		// to use it (garam ADR-0436 decision 3). They manage it for having
+		// made it.
+		return list(ctx, q, org, author, made.ID, []document.ScopeShare{{Recipient: author, Role: document.RoleManage, FromAuthor: true}})
 	})
 	return made, err
 }
 
 // draftFrom is d, drafted from the page it names where it saves a
 // template or starts from one.
-func draftFrom(ctx context.Context, q *queries, org grn.GRN, d document.NodeDraft) (document.NodeDraft, error) {
+func draftFrom(ctx context.Context, q *queries, org grn.GRN, author string, d document.NodeDraft) (document.NodeDraft, error) {
 	source := cmp.Or(d.TemplateOf, d.FromTemplate)
 	if source == "" {
 		return d, nil
@@ -780,9 +781,29 @@ func draftFrom(ctx context.Context, q *queries, org grn.GRN, d document.NodeDraf
 		return d, err
 	}
 	if d.TemplateOf != "" {
+		if err := mayTemplate(ctx, q, org, author, src.ID); err != nil {
+			return d, err
+		}
 		return document.SaveAsTemplate(src)
 	}
 	return document.StartFrom(src, d.Parent, d.After)
+}
+
+// mayTemplate refuses a template of a page whose readers the caller does
+// not decide: a template is given to anybody its maker shares it with.
+func mayTemplate(ctx context.Context, q *queries, org grn.GRN, by, id string) error {
+	chain, err := scopeChain(ctx, q, org, mustID(id))
+	if err != nil {
+		return err
+	}
+	people, err := directory(ctx, q, org)
+	if err != nil {
+		return err
+	}
+	if len(document.Gate(by, []string{document.ReaderEveryone}, chain, people)) > 0 {
+		return document.ErrFolderHolds
+	}
+	return nil
 }
 
 // create makes a page in the transaction of q, in the bots' memory
@@ -857,9 +878,6 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 		return document.Node{}, err
 	}
 	if err := recordTask(ctx, q, org, made, task); err != nil {
-		return document.Node{}, err
-	}
-	if err := give(ctx, q, org, author, made, d.Given.Shares); err != nil {
 		return document.Node{}, err
 	}
 	memory, err := underMemory(ctx, q, org, row.ID)
@@ -965,7 +983,7 @@ func (s *Store) SetProperties(ctx context.Context, org grn.GRN, editor, id strin
 func (s *Store) AssignPage(ctx context.Context, org grn.GRN, editor, id string, over int, patch map[string]json.RawMessage, given document.Given) (document.Node, error) {
 	var next document.Node
 	err := s.tx(ctx, org, "set properties", func(q *queries) error {
-		if err := holdReach(ctx, q, org, id, given); err != nil {
+		if err := holdGiven(ctx, q, org, given); err != nil {
 			return err
 		}
 		cur, in, err := lockUnder(ctx, q, org, id)
@@ -984,9 +1002,6 @@ func (s *Store) AssignPage(ctx context.Context, org grn.GRN, editor, id string, 
 		}
 		_, status := patch[string(cowork.PropertyStatus)]
 		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties, status: status}); err != nil {
-			return err
-		}
-		if err := give(ctx, q, org, editor, cur, given.Shares); err != nil {
 			return err
 		}
 		memory, err := underMemory(ctx, q, org, mustID(cur.ID))
@@ -1010,7 +1025,7 @@ func mustID(id string) pgtype.UUID {
 func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string, c document.LegacyChange) (document.Node, error) {
 	var next document.Node
 	err := s.tx(ctx, org, "change page", func(q *queries) error {
-		if err := holdReach(ctx, q, org, id, c.Given); err != nil {
+		if err := holdGiven(ctx, q, org, c.Given); err != nil {
 			return err
 		}
 		if c.Sheet != nil {
@@ -1049,9 +1064,6 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 					return err
 				}
 				if err := s.keep(ctx, q, org, next, &set, write{kind: kindProperties}); err != nil {
-					return err
-				}
-				if err := give(ctx, q, org, editor, cur, c.Given.Shares); err != nil {
 					return err
 				}
 				next = set
@@ -1266,20 +1278,16 @@ func (s *Store) ParentSheets(ctx context.Context, org grn.GRN, ids []string) (ma
 	return out, nil
 }
 
-// sameChain refuses unless the pages shared only to those listed among
-// the page pid and the pages above it are the ones checked, none for the
-// top: what a caller was asked about is what the write holds to. The
-// organization's lock (LockMoves) is held, so they stay so.
-func sameChain(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, checked []string) error {
-	var held []string
-	if pid.Valid {
-		rows, err := q.ListedChain(ctx, db.ListedChainParams{OrgGrn: org.String(), ID: pid})
-		if err != nil {
-			return pgxerr.Classify(err, "read the restrictions above the page", nil, nil)
-		}
-		held = uuidStrings(rows)
+// sameList refuses unless the page whose list decides who reads the page
+// pid is the one the caller was asked about, empty for none: what they
+// were asked is what the write holds to. The organization's lock
+// (LockMoves) is held, so it stays so.
+func sameList(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, asked string) error {
+	list, err := decidingList(ctx, q, org, pid)
+	if err == nil && list != asked {
+		err = document.ErrSubtreeChanged
 	}
-	return sameIDs(held, checked)
+	return err
 }
 
 // sameIDs refuses unless held and checked name the same pages.
@@ -1293,72 +1301,27 @@ func sameIDs(held, checked []string) error {
 	return nil
 }
 
-// raisesNobody refuses with ErrMoveGains where the page pid, put under
-// parent, would give anybody a higher role on it than now. What is under
-// it takes what it gives, so it is asked for them too. A page shared only
-// to those listed gives what its list does wherever it is, and nothing is
-// shared at the top. The restrictions above both places are the same or
-// the caller was asked to manage the page (sameChain), so they hold a
-// role as low there as here. The organization's lock (LockMoves), which a
-// share takes too, is held.
-func raisesNobody(ctx context.Context, q *queries, org grn.GRN, pid, parent pgtype.UUID) error {
-	if !parent.Valid {
+// raisesNobody refuses with ErrMoveGains where a move would give anybody
+// a higher role on the page than the shares give them now. What follows
+// it takes what it gives, so it is asked for them too. A page with a
+// scope of its own gives what that does wherever it is.
+func (p *scopePlan) raisesNobody(ctx context.Context, q *queries) error {
+	if p.ownNow.Kind != "" {
 		return nil
 	}
-	listed, err := q.NodeListedOnly(ctx, db.NodeListedOnlyParams{ID: pid, OrgGrn: org.String()})
-	if err != nil || listed {
-		return pgxerr.Classify(err, "read the page's restriction", document.ErrUnknownNode, nil)
-	}
-	held, err := sharesReaching(ctx, q, org, pid)
-	if err != nil {
-		return err
-	}
-	joins, err := sharesReaching(ctx, q, org, parent)
-	if err != nil {
-		return err
-	}
-	everyone, err := q.CoworkDefaultRole(ctx, org.String())
+	everyone, err := q.CoworkDefaultRole(ctx, p.org.String())
 	if err != nil {
 		return pgxerr.Classify(err, "read the organization's default role", nil, nil)
 	}
-	if document.Raises(held, joins, document.ShareRole(everyone)) {
+	drafts := func(s document.Scope) []document.ShareDraft {
+		out := make([]document.ShareDraft, len(s.Shares))
+		for i, share := range s.Shares {
+			out[i] = document.ShareDraft{Recipient: share.Recipient, Role: share.Role}
+		}
+		return out
+	}
+	if document.Raises(drafts(document.Deciding(p.own, p.above)), drafts(document.Deciding(p.ownNow, p.aboveNow)), document.ShareRole(everyone)) {
 		return document.ErrMoveGains
-	}
-	return nil
-}
-
-// sharesReaching reads the shares that reach the page pid and what is
-// under it: its own and those of the pages above it.
-func sharesReaching(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) ([]document.ShareDraft, error) {
-	rows, err := q.SharesReaching(ctx, db.SharesReachingParams{OrgGrn: org.String(), ID: pid})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "read the shares that reach the page", nil, nil)
-	}
-	out := make([]document.ShareDraft, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, document.ShareDraft{Recipient: r.RecipientGrn, Role: document.ShareRole(r.Role)})
-	}
-	return out, nil
-}
-
-// keepsManagers runs change and refuses it with ErrNoManager where it
-// leaves a page shared only to those listed, pid or one under it, with
-// nobody to manage it that had somebody before (ADR-0373 decision 6).
-func keepsManagers(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, change func() error) error {
-	params := db.UnmanagedWithinParams{OrgGrn: org.String(), ID: pid}
-	before, err := q.UnmanagedWithin(ctx, params)
-	if err != nil {
-		return pgxerr.Classify(err, "read who manages the pages", nil, nil)
-	}
-	if err := change(); err != nil {
-		return err
-	}
-	after, err := q.UnmanagedWithin(ctx, params)
-	if err != nil {
-		return pgxerr.Classify(err, "read who manages the pages", nil, nil)
-	}
-	if slices.ContainsFunc(after, func(id pgtype.UUID) bool { return !slices.Contains(before, id) }) {
-		return document.ErrNoManager
 	}
 	return nil
 }
@@ -1400,7 +1363,7 @@ type movedPage struct {
 
 // move is the move itself, which MoveNode makes and PreviewMoveNode
 // makes and takes back.
-func (s *Store) move(ctx context.Context, q *queries, org grn.GRN, editor, id string, m document.NodeMove) (movedPage, error) {
+func (s *Store) move(ctx context.Context, q *queries, org grn.GRN, editor, id string, m document.NodeMove, preview bool) (movedPage, error) {
 	var none movedPage
 	if err := q.LockMoves(ctx, org.String()); err != nil {
 		return none, pgxerr.Classify(err, "lock moves", nil, nil)
@@ -1435,11 +1398,10 @@ func (s *Store) move(ctx context.Context, q *queries, org grn.GRN, editor, id st
 	if err != nil {
 		return none, err
 	}
-	was, _ := parentID(cur.Parent, document.ErrUnknownParent)
-	if err := sameChain(ctx, q, org, was, m.Left); err != nil {
+	if err := sameList(ctx, q, org, pid, m.List); err != nil {
 		return none, err
 	}
-	if err := sameChain(ctx, q, org, parent, m.Joined); err != nil {
+	if err := sameList(ctx, q, org, parent, m.ListNow); err != nil {
 		return none, err
 	}
 	if m.Parent != "" {
@@ -1461,11 +1423,6 @@ func (s *Store) move(ctx context.Context, q *queries, org grn.GRN, editor, id st
 		if err := holdsNoFolder(in, cur); err != nil {
 			return none, err
 		}
-		if !m.Manages {
-			if err := raisesNobody(ctx, q, org, pid, parent); err != nil {
-				return none, err
-			}
-		}
 		if err := roomFor(ctx, q, org, parent); err != nil {
 			return none, err
 		}
@@ -1477,60 +1434,71 @@ func (s *Store) move(ctx context.Context, q *queries, org grn.GRN, editor, id st
 	if m.Parent == cur.Parent && cur.Position > from && (to == "" || cur.Position < to) {
 		return none, document.ErrNoChange
 	}
-	before, err := accessOf(ctx, q, org, pid)
+	if m.Parent == cur.Parent {
+		moved, err := s.moveTo(ctx, q, org, editor, cur, parent, in, position, kindMove)
+		return movedPage{node: moved, effect: document.MoveEffect{Stamp: document.StayStamp}}, err
+	}
+	plan, err := planMove(ctx, q, org, editor, pid, parent, m)
 	if err != nil {
 		return none, err
 	}
-	everyone, err := q.CoworkDefaultRole(ctx, org.String())
-	if err != nil {
-		return none, pgxerr.Classify(err, "read the organization's default role", nil, nil)
-	}
-	var moved document.Node
-	err = keepsManagers(ctx, q, org, pid, func() error {
-		moved, err = s.moveTo(ctx, q, org, editor, cur, parent, in, position, kindMove)
-		return err
-	})
+	opening, stamp, err := plan.opening(ctx, q)
 	if err != nil {
 		return none, err
 	}
-	after, err := accessOf(ctx, q, org, pid)
-	if err != nil {
-		return none, err
-	}
-	effect := document.EffectOf(before, after, document.ShareRole(everyone))
-	if m.Confirmed != "" && m.Confirmed != effect.Stamp {
-		return none, document.ErrMoveChanged
-	}
-	// A page that goes under a restricted page is no longer open to
-	// whoever holds its link: the public links of it and of what is
-	// under it are taken back, as they are where the page above is
-	// restricted, and a manager publishes again what is to be public.
-	if m.Parent != cur.Parent && len(m.Joined) > 0 {
-		if err := q.RevokeSubtreePublications(ctx, db.RevokeSubtreePublicationsParams{OrgGrn: org.String(), ID: pid}); err != nil {
-			return none, pgxerr.Classify(err, "take back the public links", nil, nil)
-		}
-		if moved, err = readHeld(ctx, q, org, pid); err != nil {
+	if !preview {
+		if err := confirm(opening, stamp, m.Confirmed, document.ErrMoveChanged); err != nil {
 			return none, err
 		}
+		if m.Confirmed != "" && m.Confirmed != stamp {
+			return none, document.ErrMoveChanged
+		}
 	}
-	return movedPage{node: moved, effect: effect}, nil
+	if _, err := s.moveTo(ctx, q, org, editor, cur, parent, in, position, kindMove); err != nil {
+		return none, err
+	}
+	if err := plan.settle(ctx, q); err != nil {
+		return none, err
+	}
+	moved, err := readHeld(ctx, q, org, pid)
+	return movedPage{node: moved, effect: document.MoveEffect{ChangesAccess: plan.changesAccess(), Opening: opening, Stamp: stamp}}, err
 }
 
-// accessOf reads who reaches the page pid as the pages stand.
-func accessOf(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) (document.Access, error) {
-	listed, err := q.ListedChain(ctx, db.ListedChainParams{OrgGrn: org.String(), ID: pid})
+// planMove plans the page pid under parent, with the scope it has, and
+// refuses what the caller may not do by it.
+func planMove(ctx context.Context, q *queries, org grn.GRN, editor string, pid, parent pgtype.UUID, m document.NodeMove) (*scopePlan, error) {
+	plan, err := planScope(ctx, q, org, editor, pid, m.Right.Asker,
+		func(own document.Scope, _ []document.Above) (document.Scope, []document.Above, error) {
+			above, err := scopeChain(ctx, q, org, parent)
+			return own, above, err
+		})
 	if err != nil {
-		return document.Access{}, pgxerr.Classify(err, "read the restrictions above the page", nil, nil)
+		return nil, err
 	}
-	shares, err := sharesReaching(ctx, q, org, pid)
-	return document.Access{Listed: uuidStrings(listed), Shares: shares}, err
+	if m.Right.Author {
+		if err := plan.asAuthor(); err != nil {
+			return nil, err
+		}
+	}
+	if !m.Manages {
+		if plan.listOf(plan.own, plan.above) != plan.listOf(plan.ownNow, plan.aboveNow) {
+			return nil, document.ErrSubtreeChanged
+		}
+		if err := plan.raisesNobody(ctx, q); err != nil {
+			return nil, err
+		}
+	}
+	if err := plan.gate(); err != nil {
+		return nil, err
+	}
+	return plan, plan.ruled(ctx)
 }
 
 // MoveNode implements document.NodeStore.
 func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m document.NodeMove) (document.Node, error) {
 	var moved movedPage
 	err := s.tx(ctx, org, "move page", func(q *queries) (err error) {
-		moved, err = s.move(ctx, q, org, editor, id, m)
+		moved, err = s.move(ctx, q, org, editor, id, m, false)
 		return err
 	})
 	return moved.node, err
@@ -1542,10 +1510,9 @@ var errPreviewed = errors.New("a previewed move is taken back")
 // PreviewMoveNode implements document.NodeStore. It makes the move in a
 // transaction it rolls back, so it judges as the move does.
 func (s *Store) PreviewMoveNode(ctx context.Context, org grn.GRN, editor, id string, m document.NodeMove) (document.MoveEffect, error) {
-	m.Confirmed = ""
 	var effect document.MoveEffect
 	err := s.tx(ctx, org, "preview a page move", func(q *queries) error {
-		moved, err := s.move(ctx, q, org, editor, id, m)
+		moved, err := s.move(ctx, q, org, editor, id, m, true)
 		if err != nil {
 			return err
 		}
@@ -1630,10 +1597,7 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string,
 				if !asked.ToTop {
 					return document.ErrSubtreeChanged
 				}
-				if err := sameChain(ctx, q, org, mustID(cur.Parent), asked.Left); err != nil {
-					return err
-				}
-				return s.restoreAtTop(ctx, q, org, editor, cur, &restored)
+				return s.restoreAtTop(ctx, q, org, editor, cur, asked.Right, &restored)
 			}
 		}
 		if _, err := q.SetSubtreeTrashed(ctx, db.SetSubtreeTrashedParams{Trashed: false, OrgGrn: org.String(), ID: pid}); err != nil {
@@ -1649,9 +1613,20 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string,
 }
 
 // restoreAtTop takes cur and what it holds out of the trash and puts it
-// last at the top.
-func (s *Store) restoreAtTop(ctx context.Context, q *queries, org grn.GRN, editor string, cur document.Node, out *document.Node) error {
+// last at the top. A page that followed one left in the trash keeps the
+// scope it had from it, so nobody reads it at the top who did not under
+// that page.
+func (s *Store) restoreAtTop(ctx context.Context, q *queries, org grn.GRN, editor string, cur document.Node, right document.ScopeRight, out *document.Node) error {
 	pid, _ := nodeID(cur.ID)
+	plan, err := planTop(ctx, q, org, editor, pid, right)
+	if err != nil {
+		return err
+	}
+	if plan.ownNow.Kind != plan.own.Kind {
+		if err := writeScope(ctx, q, org, editor, pid, plan.ownNow); err != nil {
+			return err
+		}
+	}
 	if err := roomFor(ctx, q, org, pgtype.UUID{}); err != nil {
 		return err
 	}
@@ -1662,9 +1637,44 @@ func (s *Store) restoreAtTop(ctx context.Context, q *queries, org grn.GRN, edito
 	if _, err := q.SetSubtreeTrashed(ctx, db.SetSubtreeTrashedParams{Trashed: false, OrgGrn: org.String(), ID: pid}); err != nil {
 		return pgxerr.Classify(err, "restore page", nil, nil)
 	}
-	moved, err := s.moveTo(ctx, q, org, editor, cur, pgtype.UUID{}, nil, last, kindRestore)
-	*out = moved
-	return err
+	if *out, err = s.moveTo(ctx, q, org, editor, cur, pgtype.UUID{}, nil, last, kindRestore); err != nil {
+		return err
+	}
+	return plan.settle(ctx, q)
+}
+
+// planTop plans the page pid at the top with the scope that decides it
+// now as its own. Where that is the list of a page above, only who manages
+// that page brings it back, and who wrote it goes on editing it.
+func planTop(ctx context.Context, q *queries, org grn.GRN, by string, pid pgtype.UUID, right document.ScopeRight) (*scopePlan, error) {
+	plan, err := planScope(ctx, q, org, by, pid, right.Asker,
+		func(own document.Scope, above []document.Above) (document.Scope, []document.Above, error) {
+			held := document.Deciding(own, above)
+			if own.Kind != "" || held.Kind == document.ScopeEveryone && len(held.Shares) == 0 {
+				return own, nil, nil
+			}
+			return held, nil, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	above := plan.seen(plan.above)
+	if held := document.Deciding(plan.own, above); plan.own.Kind == "" && held.Kind == document.ScopeListed && !held.Manages(by, plan.people, false) {
+		return nil, document.ErrFolderHolds
+	}
+	if len(document.Gate(by, document.JoiningByMove(plan.ownNow, document.Scope{}), above, plan.people)) > 0 {
+		return nil, document.ErrFolderHolds
+	}
+	if plan.own.Kind == "" && plan.ownNow.Kind != "" {
+		for _, f := range plan.pages {
+			if f.ID == pid && f.Keeps != "" && !plan.ownNow.Edits(f.Keeps, plan.people) {
+				plan.ownNow.Shares = append(slices.DeleteFunc(slices.Clone(plan.ownNow.Shares),
+					func(s document.ScopeShare) bool { return s.Recipient == f.Keeps }),
+					document.ScopeShare{Recipient: f.Keeps, Role: document.RoleEdit})
+			}
+		}
+	}
+	return plan, plan.ruled(ctx)
 }
 
 // lastPosition answers a position after every child of parent.

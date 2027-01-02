@@ -263,13 +263,16 @@ type NodeChange struct {
 type NodeMove struct {
 	Parent string
 	After  string
-	// Left and Joined are the pages shared only to those listed that the
-	// caller was asked about: the ones the page is under where it is, and
-	// the ones it is under where it goes. Where they are others by the
-	// time it moves, the move refuses with ErrSubtreeChanged.
-	Left, Joined []string
-	// Manages is whether the caller manages the page, without which the
-	// move refuses with ErrMoveGains where it raises anybody's role.
+	// List and ListNow are the pages whose lists decided who reads the
+	// page moved and the one it goes under when the caller was asked, each
+	// empty for none. Where either is another by the time it moves, the
+	// move refuses with ErrSubtreeChanged.
+	List, ListNow string
+	// Right is by what the caller changes who the page is open to, and
+	// Manages whether they may: as one who manages it, or as who made it.
+	// Without it the move refuses where another list would decide, and
+	// with ErrMoveGains where it raises anybody's role.
+	Right   ScopeRight
 	Manages bool
 	// Confirmed is the stamp of the effect the person confirmed, '' for
 	// a move made without asking. Where the move's effect has another
@@ -278,13 +281,12 @@ type NodeMove struct {
 }
 
 // NodeRestore is what the caller of a restore was asked about: whether
-// the page comes back at the top, its parent being in the trash, and the
-// pages shared only to those listed that it leaves then. Where either is
-// another by the time it comes back, the restore refuses with
-// ErrSubtreeChanged.
+// the page comes back at the top, its parent being in the trash, and by
+// what they change who it is open to then. Where that is another by the
+// time it comes back, the restore refuses with ErrSubtreeChanged.
 type NodeRestore struct {
 	ToTop bool
-	Left  []string
+	Right ScopeRight
 }
 
 // Cursor is where a page of a list ended: the last page's position and

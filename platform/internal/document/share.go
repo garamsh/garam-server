@@ -286,15 +286,15 @@ type PublishedPage struct {
 // copies of shared personal pages and what is said about them.
 type ShareStore interface {
 	CommentStore
+	ScopeStore
 
 	// Sharing answers who an organization's page is shared with.
 	Sharing(ctx context.Context, org grn.GRN, id string) (Sharing, error)
 	// SetShares makes shares who the page is shared with, by is who
 	// shares it, and listedOnly, where it is given, whether only those
-	// listed reach it. A page left shared only to those listed with no
-	// person to manage it is ErrNoManager; one under it that is left so is
-	// not asked about, and keeps its list.
-	SetShares(ctx context.Context, org grn.GRN, by, id string, shares []ShareDraft, listedOnly *bool) (Sharing, error)
+	// listed reach it. It is SetScope for a client that knows no scope,
+	// and confirms nothing.
+	SetShares(ctx context.Context, org grn.GRN, by, id string, shares []ShareDraft, listedOnly *bool, right ScopeRight) (Sharing, error)
 	// Own answers which of the pages ids hold access of their own: the
 	// ones shared with someone or shared only to those listed, and of
 	// each whether anybody but caller is among those it is shared with.
@@ -304,18 +304,13 @@ type ShareStore interface {
 	// of the page or of one above it. Whether each does is the policy
 	// service's to say.
 	ManagerCandidates(ctx context.Context, org grn.GRN, id string, most int) ([]grn.GRN, error)
-	// ListedAbove answers the pages shared only to those listed among the
-	// page id and the pages above it, the nearest first: the restrictions
-	// that reach the page. The top, the empty ID, has none.
-	ListedAbove(ctx context.Context, org grn.GRN, id string) ([]string, error)
 	// ListedUnder answers the pages shared only to those listed among the
 	// page id and the pages under it.
 	ListedUnder(ctx context.Context, org grn.GRN, id string) ([]string, error)
-	// Publish publishes a page, or answers it as it was published. checked
-	// is what ListedAbove answered before the caller was asked; where the
-	// restrictions that reach the page are others by then, it refuses with
-	// ErrSubtreeChanged.
-	Publish(ctx context.Context, org grn.GRN, by, id string, checked []string) (Publication, error)
+	// Publish publishes a page, or answers it as it was published, for a
+	// caller who manages it. overOrg is whether they manage every page of
+	// the organization. It refuses with ErrLinkManager and ErrFolderHolds.
+	Publish(ctx context.Context, org grn.GRN, by, id string, overOrg bool) (Publication, error)
 	// Unpublish takes a page off its public link.
 	Unpublish(ctx context.Context, org grn.GRN, id string) error
 	// Published answers the page published at token, unless it is under a

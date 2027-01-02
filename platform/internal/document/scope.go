@@ -157,6 +157,45 @@ func (s Scope) Manages(person string, people Directory, toPublish bool) bool {
 	})
 }
 
+// With is s with who on its list at least as role. Everyone's bots edit
+// already, so one is named there for no role up to that.
+func (s Scope) With(who string, role ShareRole) Scope {
+	if s.Kind == ScopeEveryone && role.rank() <= RoleEdit.rank() && kindOf(who) == "bot" {
+		return s
+	}
+	out := s
+	out.Shares = slices.Clone(s.Shares)
+	for i, share := range out.Shares {
+		if share.Recipient == who {
+			if share.Role.rank() < role.rank() {
+				out.Shares[i].Role = role
+			}
+			return out
+		}
+	}
+	out.Shares = append(out.Shares, ScopeShare{Recipient: who, Role: role})
+	return out
+}
+
+// Same says whether s and t let in the same principals by the same roles.
+func (s Scope) Same(t Scope) bool {
+	return s.Kind == t.Kind && slices.Equal(s.lines(), t.lines())
+}
+
+func (s Scope) lines() []string {
+	out := make([]string, len(s.Shares))
+	for i, share := range s.Shares {
+		out[i] = share.Recipient + " " + string(share.Role)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Edits says whether the list gives who at least edit.
+func (s Scope) Edits(who string, people Directory) bool {
+	return s.role(who, people).rank() >= RoleEdit.rank()
+}
+
 // principals are whom s lets in, as it names them.
 func (s Scope) principals() []string {
 	switch {

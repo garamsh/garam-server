@@ -132,7 +132,7 @@ WITH RECURSIVE up AS (
     SELECT p.id, p.parent_id FROM cowork_nodes p JOIN up ON p.id = up.parent_id
 )
 SELECT n.id, n.parent_id, coalesce(n.reserved, '')::text AS reserved, n.title, n.title_sealed, n.key_version,
-       (n.trashed_at IS NOT NULL)::boolean AS trashed, n.listed_only
+       (n.trashed_at IS NOT NULL)::boolean AS trashed, n.listed_only, coalesce(n.scope, '')::text AS scope
 FROM up JOIN cowork_nodes n ON n.id = up.id
 `
 
@@ -150,6 +150,7 @@ type ExportPlacesRow struct {
 	KeyVersion  int32
 	Trashed     bool
 	ListedOnly  bool
+	Scope       string
 }
 
 // The pages ids and every page above one of them.
@@ -171,6 +172,7 @@ func (q *Queries) ExportPlaces(ctx context.Context, arg ExportPlacesParams) ([]E
 			&i.KeyVersion,
 			&i.Trashed,
 			&i.ListedOnly,
+			&i.Scope,
 		); err != nil {
 			return nil, err
 		}

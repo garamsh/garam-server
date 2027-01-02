@@ -355,34 +355,16 @@ func (s *Store) keepTask(ctx context.Context, q *queries, org grn.GRN, cur, next
 	return s.keep(ctx, q, org, cur, &next, write{kind: kind, task: w})
 }
 
-// here refuses to share a page for a task with anybody who is no longer
-// in the organization, or a bot that is not active. The caller holds
-// LockMoves, under which whoever leaves loses their shares.
-func here(ctx context.Context, q *queries, org grn.GRN, given []document.ShareDraft) error {
-	ids := uniq(recipientIDs(given))
-	found, err := q.SharePrincipals(ctx, db.SharePrincipalsParams{OrgGrn: org.String(), Ids: ids})
-	if err != nil {
-		return pgxerr.Classify(err, "read the organization's participants", nil, nil)
-	}
-	if len(found) != len(ids) {
-		return document.ErrTaskOrg
-	}
-	return nil
-}
-
 // giveBack gives cur to to, whom a revert or a take-back puts back as
 // its assignee, by the answer grant holds for that. One it does not hold
 // is put in unasked.
-func giveBack(ctx context.Context, q *queries, org grn.GRN, by string, cur document.Node, to string, grant document.Grant, unasked map[string]string) error {
+func giveBack(ctx context.Context, q *queries, org grn.GRN, cur document.Node, to string, grant document.Grant, unasked map[string]string) error {
 	back, ok := grant.Tasks[cur.ID]
 	if !ok || back.To != to {
 		unasked[cur.ID] = to
 		return nil
 	}
-	if err := holdReach(ctx, q, org, cur.ID, back.Given); err != nil {
-		return err
-	}
-	return give(ctx, q, org, by, cur, back.Shares)
+	return holdGiven(ctx, q, org, back.Given)
 }
 
 // allAsked refuses a call that met tasks it was not asked about.
@@ -393,61 +375,14 @@ func allAsked(unasked map[string]string) error {
 	return &document.UnaskedError{To: unasked}
 }
 
-// give shares the page pid by itself with whom a task on it goes to.
-func give(ctx context.Context, q *queries, org grn.GRN, by string, n document.Node, given []document.ShareDraft) error {
-	if len(given) == 0 {
+// holdGiven refuses with ErrGrant a task given to a seat where the bot in
+// it is not the one it was asked about as. Anybody else it goes to reads
+// its page already.
+func holdGiven(ctx context.Context, q *queries, org grn.GRN, given document.Given) error {
+	if given.Seat == "" {
 		return nil
 	}
-	if err := document.Shareable(n.Kind, n.TrashedAt != nil, false); err != nil {
-		return err
-	}
-	if err := here(ctx, q, org, given); err != nil {
-		return err
-	}
-	pid := mustID(n.ID)
-	if err := withinListedAncestors(ctx, q, org, pid, recipientIDs(given)); err != nil {
-		return err
-	}
-	for _, d := range given {
-		if err := q.PutPageOnlyShare(ctx, db.PutPageOnlyShareParams{NodeID: pid, RecipientGrn: d.Recipient, Role: string(d.Role), SharedBy: by}); err != nil {
-			return pgxerr.Classify(err, "share the page of a task", nil, nil)
-		}
-	}
-	shares, err := nodeShares(ctx, q, pid)
-	if err != nil {
-		return err
-	}
-	if len(shares) > document.MaxShares {
-		return document.ErrShares
-	}
-	return nil
-}
-
-// holdReach is what a transaction that shares a page by given does
-// first: it holds the organization's lock, which every change of who
-// reaches a page takes, and refuses with ErrGrant where who reaches the
-// page id is not what it was when that was asked about. One that names a
-// seat is refused so where the bot in it changed since.
-func holdReach(ctx context.Context, q *queries, org grn.GRN, id string, given document.Given) error {
-	if given.Seat != "" {
-		if err := holdSeat(ctx, q, org, given); err != nil {
-			return err
-		}
-	}
-	if len(given.Shares) == 0 {
-		return nil
-	}
-	if err := q.LockMoves(ctx, org.String()); err != nil {
-		return pgxerr.Classify(err, "lock moves", nil, nil)
-	}
-	now, err := reachOf(ctx, q, org, id)
-	if err != nil {
-		return err
-	}
-	if now != given.Reach {
-		return document.ErrGrant
-	}
-	return nil
+	return holdSeat(ctx, q, org, given)
 }
 
 // holdSeat holds who is in the seat given names, which every step on a
@@ -518,7 +453,7 @@ func (s *Store) MakeTask(ctx context.Context, org grn.GRN, author string, d docu
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
-		if err := holdReach(ctx, q, org, d.Page.Parent, d.Page.Given); err != nil {
+		if err := holdGiven(ctx, q, org, d.Page.Given); err != nil {
 			return err
 		}
 		if d.Asker != "" {
@@ -548,29 +483,25 @@ func (s *Store) MakeTask(ctx context.Context, org grn.GRN, author string, d docu
 		if len(d.Listed) == 0 {
 			return nil
 		}
-		return list(ctx, q, org, author, made.ID, d.Listed)
+		// Who manages it does for having made it, themselves or by a bot.
+		listed := make([]document.ScopeShare, len(d.Listed))
+		for i, share := range d.Listed {
+			listed[i] = document.ScopeShare{Recipient: share.Recipient, Role: share.Role, FromAuthor: share.Role == document.RoleManage}
+		}
+		return list(ctx, q, org, author, made.ID, listed)
 	})
 	return made, err
 }
 
-// list shares a new page at the top with listed and nobody else.
-func list(ctx context.Context, q *queries, org grn.GRN, by, id string, listed []document.ShareDraft) error {
-	pid := mustID(id)
-	if !document.Managed(listed) {
+// list has a new page at the top open to listed and nobody else.
+func list(ctx context.Context, q *queries, org grn.GRN, by, id string, listed []document.ScopeShare) error {
+	if !slices.ContainsFunc(listed, func(s document.ScopeShare) bool { return s.Role == document.RoleManage }) {
 		return document.ErrNoManager
 	}
-	if err := here(ctx, q, org, listed); err != nil {
+	if err := recipients(ctx, q, org, listed); err != nil {
 		return err
 	}
-	if err := q.SetNodeListedOnly(ctx, db.SetNodeListedOnlyParams{ID: pid, OrgGrn: org.String(), ListedOnly: true}); err != nil {
-		return pgxerr.Classify(err, "share the page of a task", nil, nil)
-	}
-	for _, d := range listed {
-		if err := q.PutNodeShare(ctx, db.PutNodeShareParams{NodeID: pid, RecipientGrn: d.Recipient, Role: string(d.Role), SharedBy: by}); err != nil {
-			return pgxerr.Classify(err, "share the page of a task", nil, nil)
-		}
-	}
-	return nil
+	return writeScope(ctx, q, org, by, mustID(id), document.Scope{Kind: document.ScopeListed, Shares: listed})
 }
 
 // MoveTask implements document.TaskStore.
@@ -584,7 +515,7 @@ func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step 
 				return err
 			}
 		}
-		if err := holdReach(ctx, q, org, id, step.Given); err != nil {
+		if err := holdGiven(ctx, q, org, step.Given); err != nil {
 			return err
 		}
 		cur, err := lockTask(ctx, q, org, id)
@@ -611,9 +542,6 @@ func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step 
 			if next, err = next.Asking(w, question, *step.Ask); err != nil {
 				return err
 			}
-		}
-		if err := give(ctx, q, org, who, cur, step.Given.Shares); err != nil {
-			return err
 		}
 		return s.keepTask(ctx, q, org, cur, next, w)
 	})

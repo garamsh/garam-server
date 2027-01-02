@@ -17,7 +17,7 @@ WITH RECURSIVE up AS (
     UNION ALL
     SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
 )
-SELECT coalesce(md5(string_agg(concat_ws(' ', n.id, coalesce(n.parent_id::text, '-'), n.listed_only,
+SELECT coalesce(md5(string_agg(concat_ws(' ', n.id, coalesce(n.parent_id::text, '-'), coalesce(n.scope, '-'), n.author_keeps,
            (SELECT string_agg(s.recipient_grn || '=' || s.role || CASE WHEN s.page_only THEN '=page' ELSE '' END, ',' ORDER BY s.recipient_grn, s.page_only) FROM cowork_shares s WHERE s.node_id = n.id)),
            ';' ORDER BY n.id)), '')::text AS stamp
 FROM cowork_nodes n WHERE n.org_grn = $1 AND (n.id = ANY($3::uuid[]) OR n.id IN (SELECT id FROM up))
@@ -409,6 +409,25 @@ func (q *Queries) CoworkUsage(ctx context.Context, orgGrn string) (int64, error)
 	return bytes, err
 }
 
+const decidingList = `-- name: DecidingList :one
+SELECT n.id FROM cowork_nodes c JOIN cowork_nodes n ON n.id = cowork_deciding_page(c.id)
+WHERE c.org_grn = $1 AND c.id = $2 AND n.scope = 'listed'
+`
+
+type DecidingListParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// The page whose list decides who reads a page, where it is a list: the
+// nearest scope, the page's own or that of a page above it.
+func (q *Queries) DecidingList(ctx context.Context, arg DecidingListParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, decidingList, arg.OrgGrn, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const deleteCopy = `-- name: DeleteCopy :execrows
 DELETE FROM cowork_copies WHERE owner_grn = $1 AND source = $2
 `
@@ -535,6 +554,20 @@ func (q *Queries) EndMeeting(ctx context.Context, id pgtype.UUID) (pgtype.Timest
 	var ended_at pgtype.Timestamptz
 	err := row.Scan(&ended_at)
 	return ended_at, err
+}
+
+const endPublications = `-- name: EndPublications :exec
+DELETE FROM cowork_publications WHERE org_grn = $1 AND node_id = ANY($2::uuid[])
+`
+
+type EndPublicationsParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+func (q *Queries) EndPublications(ctx context.Context, arg EndPublicationsParams) error {
+	_, err := q.db.Exec(ctx, endPublications, arg.OrgGrn, arg.Ids)
+	return err
 }
 
 const errandAuthors = `-- name: ErrandAuthors :many
@@ -1649,18 +1682,47 @@ func (q *Queries) KeepCopyShares(ctx context.Context, arg KeepCopySharesParams) 
 }
 
 const keepNodeShares = `-- name: KeepNodeShares :exec
-DELETE FROM cowork_shares WHERE node_id = $1
-  AND NOT (recipient_grn = ANY(CASE WHEN page_only THEN $2::text[] ELSE $3::text[] END))
+DELETE FROM cowork_shares WHERE node_id = $1 AND NOT page_only AND NOT (recipient_grn = ANY($2::text[]))
 `
 
 type KeepNodeSharesParams struct {
-	NodeID   pgtype.UUID
-	KeepPage []string
-	Keep     []string
+	NodeID pgtype.UUID
+	Keep   []string
 }
 
 func (q *Queries) KeepNodeShares(ctx context.Context, arg KeepNodeSharesParams) error {
-	_, err := q.db.Exec(ctx, keepNodeShares, arg.NodeID, arg.KeepPage, arg.Keep)
+	_, err := q.db.Exec(ctx, keepNodeShares, arg.NodeID, arg.Keep)
+	return err
+}
+
+const keepPageShares = `-- name: KeepPageShares :exec
+DELETE FROM cowork_shares WHERE node_id = $1 AND page_only AND NOT (recipient_grn = ANY($2::text[]))
+`
+
+type KeepPageSharesParams struct {
+	NodeID pgtype.UUID
+	Keep   []string
+}
+
+func (q *Queries) KeepPageShares(ctx context.Context, arg KeepPageSharesParams) error {
+	_, err := q.db.Exec(ctx, keepPageShares, arg.NodeID, arg.Keep)
+	return err
+}
+
+const keepPublications = `-- name: KeepPublications :exec
+UPDATE cowork_publications SET restricted = $1::uuid[] WHERE org_grn = $2 AND node_id = ANY($3::uuid[])
+`
+
+type KeepPublicationsParams struct {
+	Restricted []pgtype.UUID
+	OrgGrn     string
+	Ids        []pgtype.UUID
+}
+
+// Has the public links of pages hold under the list that decides them
+// now.
+func (q *Queries) KeepPublications(ctx context.Context, arg KeepPublicationsParams) error {
+	_, err := q.db.Exec(ctx, keepPublications, arg.Restricted, arg.OrgGrn, arg.Ids)
 	return err
 }
 
@@ -2300,7 +2362,7 @@ func (q *Queries) ListNodePins(ctx context.Context, orgGrn string) ([]ListNodePi
 const listNodeShares = `-- name: ListNodeShares :many
 
 SELECT s.id, s.recipient_grn, coalesce(g.name, cowork_name(s.recipient_grn), '')::text AS name,
-       (grn_type(s.recipient_grn) = 'bot')::boolean AS bot, s.role, s.shared_by, s.shared_at, s.page_only
+       (grn_type(s.recipient_grn) = 'bot')::boolean AS bot, s.role, s.shared_by, s.shared_at, s.page_only, s.from_author
 FROM cowork_shares s
 LEFT JOIN groups g ON g.grn = s.recipient_grn
 WHERE s.node_id = $1
@@ -2316,6 +2378,7 @@ type ListNodeSharesRow struct {
 	SharedBy     string
 	SharedAt     pgtype.Timestamptz
 	PageOnly     bool
+	FromAuthor   bool
 }
 
 // Sharing, publishing and shared copies (ADR-0299). A share names an
@@ -2340,6 +2403,7 @@ func (q *Queries) ListNodeShares(ctx context.Context, nodeID pgtype.UUID) ([]Lis
 			&i.SharedBy,
 			&i.SharedAt,
 			&i.PageOnly,
+			&i.FromAuthor,
 		); err != nil {
 			return nil, err
 		}
@@ -3171,98 +3235,6 @@ func (q *Queries) ListSharedWith(ctx context.Context, arg ListSharedWithParams) 
 	return items, nil
 }
 
-const listedAncestorShares = `-- name: ListedAncestorShares :many
-WITH RECURSIVE up AS (
-    SELECT p.id, p.parent_id FROM cowork_nodes c JOIN cowork_nodes p ON p.id = c.parent_id
-    WHERE c.org_grn = $1 AND c.id = $2
-    UNION ALL
-    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
-)
-SELECT u.id AS ancestor, coalesce(s.recipient_grn, '')::text AS recipient_grn
-FROM up u JOIN cowork_nodes n ON n.id = u.id AND n.listed_only
-LEFT JOIN cowork_shares s ON s.node_id = u.id AND NOT s.page_only
-UNION
-SELECT u.id, m.member_grn
-FROM up u JOIN cowork_nodes n ON n.id = u.id AND n.listed_only
-JOIN cowork_shares s ON s.node_id = u.id AND NOT s.page_only
-JOIN group_members m ON m.group_grn = s.recipient_grn
-LEFT JOIN registered_bots b ON b.grn = m.member_grn
-WHERE b.grn IS NULL
-   OR EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.group_grn AND o.member_grn = b.owner_grn)
-`
-
-type ListedAncestorSharesParams struct {
-	OrgGrn string
-	ID     pgtype.UUID
-}
-
-type ListedAncestorSharesRow struct {
-	Ancestor     pgtype.UUID
-	RecipientGrn string
-}
-
-// The principals on the list of each page above a page that is shared only
-// to those listed: one row for each, the ancestor's ID beside it. Whom the
-// ancestor alone is shared with is not on it for what is under it. Who is in
-// a team on the list is on it, a registered bot where its owner is in the
-// team too, as the policy feed says it (policy_entity_state).
-func (q *Queries) ListedAncestorShares(ctx context.Context, arg ListedAncestorSharesParams) ([]ListedAncestorSharesRow, error) {
-	rows, err := q.db.Query(ctx, listedAncestorShares, arg.OrgGrn, arg.ID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListedAncestorSharesRow
-	for rows.Next() {
-		var i ListedAncestorSharesRow
-		if err := rows.Scan(&i.Ancestor, &i.RecipientGrn); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listedChain = `-- name: ListedChain :many
-WITH RECURSIVE up AS (
-    SELECT c.id, c.parent_id, c.listed_only, 1 AS depth FROM cowork_nodes c
-    WHERE c.org_grn = $1 AND c.id = $2
-    UNION ALL
-    SELECT p.id, p.parent_id, p.listed_only, up.depth + 1 FROM up JOIN cowork_nodes p ON p.id = up.parent_id
-)
-SELECT id FROM up WHERE listed_only ORDER BY depth
-`
-
-type ListedChainParams struct {
-	OrgGrn string
-	ID     pgtype.UUID
-}
-
-// The pages shared only to those listed among a page and the pages
-// above it, the nearest first.
-func (q *Queries) ListedChain(ctx context.Context, arg ListedChainParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listedChain, arg.OrgGrn, arg.ID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []pgtype.UUID
-	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listedWithin = `-- name: ListedWithin :many
 WITH RECURSIVE sub AS (
     SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2
@@ -3863,10 +3835,8 @@ func (q *Queries) LockSubtree(ctx context.Context, arg LockSubtreeParams) ([]pgt
 }
 
 const managerCandidates = `-- name: ManagerCandidates :many
-WITH RECURSIVE up AS (
-    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2
-    UNION ALL
-    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+WITH up AS (
+    SELECT cowork_deciding_page(c.id) AS id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2
 ), named AS (
     SELECT s.recipient_grn AS who FROM up JOIN cowork_shares s ON s.node_id = up.id AND s.role = 'manage'
     UNION
@@ -3887,8 +3857,8 @@ type ManagerCandidatesParams struct {
 }
 
 // The members who may manage a page: the owners and admins of its
-// organization, and whoever the shares of the page or of a page above it
-// give manage, by name or through a team. Those named by a share come
+// organization, and whoever the scope that decides the page gives
+// manage, by name or through a team. Those named by a share come
 // first, so a bound on the answer drops the roles' before them.
 func (q *Queries) ManagerCandidates(ctx context.Context, arg ManagerCandidatesParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, managerCandidates, arg.OrgGrn, arg.ID, arg.Most)
@@ -4189,7 +4159,7 @@ SELECT n.id,
                WHERE s.node_id = n.id AND s.recipient_grn <> $1::text) AS shared
 FROM cowork_nodes n
 WHERE n.org_grn = $2 AND n.id = ANY($3::uuid[])
-  AND (n.listed_only OR EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id))
+  AND (n.scope IS NOT NULL OR EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id))
 `
 
 type OwnNodesParams struct {
@@ -4348,6 +4318,31 @@ func (q *Queries) PageInsertPosition(ctx context.Context, arg PageInsertPosition
 	return i, err
 }
 
+const pageMaker = `-- name: PageMaker :one
+SELECT coalesce(cowork_author_person(n.author_grn), '')::text AS maker,
+       (n.scope IS NOT NULL AND (n.scope = 'listed' OR EXISTS (
+           SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id AND NOT s.page_only)))::boolean AS own
+FROM cowork_nodes n WHERE n.org_grn = $1 AND n.id = $2
+`
+
+type PageMakerParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type PageMakerRow struct {
+	Maker string
+	Own   bool
+}
+
+// Who made a page, as a person, and whether it has a list of its own.
+func (q *Queries) PageMaker(ctx context.Context, arg PageMakerParams) (PageMakerRow, error) {
+	row := q.db.QueryRow(ctx, pageMaker, arg.OrgGrn, arg.ID)
+	var i PageMakerRow
+	err := row.Scan(&i.Maker, &i.Own)
+	return i, err
+}
+
 const pageManaged = `-- name: PageManaged :one
 SELECT EXISTS (SELECT 1 FROM cowork_managers($1::uuid))
 `
@@ -4402,8 +4397,7 @@ func (q *Queries) PageSheets(ctx context.Context, orgGrn string) ([]PageSheetsRo
 }
 
 const pageToGive = `-- name: PageToGive :one
-SELECT n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
-       (SELECT count(*) FROM cowork_shares s WHERE s.node_id = n.id) AS shares
+SELECT n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed, (n.reserved IS NOT NULL)::boolean AS reserved
 FROM cowork_nodes n WHERE n.org_grn = $1 AND n.id = $2 FOR UPDATE
 `
 
@@ -4413,15 +4407,15 @@ type PageToGiveParams struct {
 }
 
 type PageToGiveRow struct {
-	Kind    string
-	Trashed bool
-	Shares  int64
+	Kind     string
+	Trashed  bool
+	Reserved bool
 }
 
 func (q *Queries) PageToGive(ctx context.Context, arg PageToGiveParams) (PageToGiveRow, error) {
 	row := q.db.QueryRow(ctx, pageToGive, arg.OrgGrn, arg.ID)
 	var i PageToGiveRow
-	err := row.Scan(&i.Kind, &i.Trashed, &i.Shares)
+	err := row.Scan(&i.Kind, &i.Trashed, &i.Reserved)
 	return i, err
 }
 
@@ -4560,8 +4554,8 @@ func (q *Queries) PutLiveCheckpoint(ctx context.Context, arg PutLiveCheckpointPa
 }
 
 const putNodeShare = `-- name: PutNodeShare :exec
-INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by, page_only) VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (node_id, recipient_grn, page_only) DO UPDATE SET role = EXCLUDED.role
+INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by, from_author) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (node_id, recipient_grn, page_only) DO UPDATE SET role = EXCLUDED.role, from_author = EXCLUDED.from_author
 `
 
 type PutNodeShareParams struct {
@@ -4569,7 +4563,7 @@ type PutNodeShareParams struct {
 	RecipientGrn string
 	Role         string
 	SharedBy     string
-	PageOnly     bool
+	FromAuthor   bool
 }
 
 func (q *Queries) PutNodeShare(ctx context.Context, arg PutNodeShareParams) error {
@@ -4578,7 +4572,7 @@ func (q *Queries) PutNodeShare(ctx context.Context, arg PutNodeShareParams) erro
 		arg.RecipientGrn,
 		arg.Role,
 		arg.SharedBy,
-		arg.PageOnly,
+		arg.FromAuthor,
 	)
 	return err
 }
@@ -5153,6 +5147,228 @@ func (q *Queries) ScanPages(ctx context.Context, arg ScanPagesParams) ([]ScanPag
 	return items, nil
 }
 
+const scopeChain = `-- name: ScopeChain :many
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id, c.scope, 1 AS depth FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2
+    UNION ALL
+    SELECT p.id, p.parent_id, p.scope, up.depth + 1 FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT id, coalesce(scope, '')::text AS scope FROM up ORDER BY depth
+`
+
+type ScopeChainParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type ScopeChainRow struct {
+	ID    pgtype.UUID
+	Scope string
+}
+
+// A page and the pages above it, the nearest first, each with its scope,
+// empty for one that follows.
+func (q *Queries) ScopeChain(ctx context.Context, arg ScopeChainParams) ([]ScopeChainRow, error) {
+	rows, err := q.db.Query(ctx, scopeChain, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScopeChainRow
+	for rows.Next() {
+		var i ScopeChainRow
+		if err := rows.Scan(&i.ID, &i.Scope); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const scopeFollowers = `-- name: ScopeFollowers :many
+WITH RECURSIVE down AS (
+    SELECT c.id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2
+    UNION ALL
+    SELECT c.id FROM down JOIN cowork_nodes c ON c.org_grn = $1 AND c.parent_id = down.id WHERE c.scope IS NULL
+)
+SELECT n.id, (n.trashed_at IS NOT NULL)::boolean AS trashed, n.author_keeps, coalesce(cowork_author_person(n.author_grn), '')::text AS author,
+       coalesce(cowork_page_author(n.id), '')::text AS keeps,
+       ARRAY(SELECT s.recipient_grn FROM cowork_shares s WHERE s.node_id = n.id AND s.page_only ORDER BY 1)::text[] AS alone,
+       (p.node_id IS NOT NULL)::boolean AS published, coalesce(p.restricted, '{}')::uuid[] AS restricted
+FROM down JOIN cowork_nodes n ON n.id = down.id LEFT JOIN cowork_publications p ON p.node_id = n.id ORDER BY n.id
+`
+
+type ScopeFollowersParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type ScopeFollowersRow struct {
+	ID          pgtype.UUID
+	Trashed     bool
+	AuthorKeeps bool
+	Author      string
+	Keeps       string
+	Alone       []string
+	Published   bool
+	Restricted  []pgtype.UUID
+}
+
+// A page and the pages under it that follow it, in the trash or not: who
+// wrote each, whether they read it for that now, whom a share of the page
+// alone names, and its public link with the list it was published under.
+func (q *Queries) ScopeFollowers(ctx context.Context, arg ScopeFollowersParams) ([]ScopeFollowersRow, error) {
+	rows, err := q.db.Query(ctx, scopeFollowers, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScopeFollowersRow
+	for rows.Next() {
+		var i ScopeFollowersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Trashed,
+			&i.AuthorKeeps,
+			&i.Author,
+			&i.Keeps,
+			&i.Alone,
+			&i.Published,
+			&i.Restricted,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const scopeParties = `-- name: ScopeParties :many
+SELECT DISTINCT grn, bot FROM cowork_parties WHERE org_grn = $1 AND active ORDER BY grn
+`
+
+type ScopePartiesRow struct {
+	Grn string
+	Bot bool
+}
+
+// The members of an organization who are not suspended, and its active
+// bots.
+func (q *Queries) ScopeParties(ctx context.Context, orgGrn string) ([]ScopePartiesRow, error) {
+	rows, err := q.db.Query(ctx, scopeParties, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScopePartiesRow
+	for rows.Next() {
+		var i ScopePartiesRow
+		if err := rows.Scan(&i.Grn, &i.Bot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const scopeShares = `-- name: ScopeShares :many
+SELECT node_id, recipient_grn, role, from_author FROM cowork_shares
+WHERE node_id = ANY($1::uuid[]) AND NOT page_only ORDER BY node_id, shared_at, recipient_grn
+`
+
+type ScopeSharesRow struct {
+	NodeID       pgtype.UUID
+	RecipientGrn string
+	Role         string
+	FromAuthor   bool
+}
+
+// The lists of pages.
+func (q *Queries) ScopeShares(ctx context.Context, ids []pgtype.UUID) ([]ScopeSharesRow, error) {
+	rows, err := q.db.Query(ctx, scopeShares, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScopeSharesRow
+	for rows.Next() {
+		var i ScopeSharesRow
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.RecipientGrn,
+			&i.Role,
+			&i.FromAuthor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const scopeTeams = `-- name: ScopeTeams :many
+SELECT m.group_grn, m.member_grn FROM group_members m JOIN groups g ON g.grn = m.group_grn
+LEFT JOIN registered_bots b ON b.grn = m.member_grn
+WHERE g.org_grn = $1 AND (b.grn IS NULL
+   OR EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.group_grn AND o.member_grn = b.owner_grn))
+ORDER BY m.group_grn, m.member_grn
+`
+
+type ScopeTeamsRow struct {
+	GroupGrn  string
+	MemberGrn string
+}
+
+// Who is in each team of an organization, a registered bot where its
+// owner is in the team too, as the policy feed says it
+// (policy_entity_state).
+func (q *Queries) ScopeTeams(ctx context.Context, orgGrn string) ([]ScopeTeamsRow, error) {
+	rows, err := q.db.Query(ctx, scopeTeams, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScopeTeamsRow
+	for rows.Next() {
+		var i ScopeTeamsRow
+		if err := rows.Scan(&i.GroupGrn, &i.MemberGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setAuthorKeeps = `-- name: SetAuthorKeeps :exec
+UPDATE cowork_nodes SET author_keeps = $1 WHERE org_grn = $2 AND id = ANY($3::uuid[]) AND author_keeps <> $1
+`
+
+type SetAuthorKeepsParams struct {
+	Keeps  bool
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+func (q *Queries) SetAuthorKeeps(ctx context.Context, arg SetAuthorKeepsParams) error {
+	_, err := q.db.Exec(ctx, setAuthorKeeps, arg.Keeps, arg.OrgGrn, arg.Ids)
+	return err
+}
+
 const setNodeContent = `-- name: SetNodeContent :exec
 UPDATE cowork_nodes
 SET title = '', body = '', properties = '{}', sheet = NULL, links = '{}',
@@ -5188,18 +5404,20 @@ func (q *Queries) SetNodeContent(ctx context.Context, arg SetNodeContentParams) 
 	return err
 }
 
-const setNodeListedOnly = `-- name: SetNodeListedOnly :exec
-UPDATE cowork_nodes SET listed_only = $1 WHERE id = $2 AND org_grn = $3
+const setNodeScope = `-- name: SetNodeScope :exec
+UPDATE cowork_nodes SET scope = nullif($1::text, '') WHERE id = $2 AND org_grn = $3
 `
 
-type SetNodeListedOnlyParams struct {
-	ListedOnly bool
-	ID         pgtype.UUID
-	OrgGrn     string
+type SetNodeScopeParams struct {
+	Scope  string
+	ID     pgtype.UUID
+	OrgGrn string
 }
 
-func (q *Queries) SetNodeListedOnly(ctx context.Context, arg SetNodeListedOnlyParams) error {
-	_, err := q.db.Exec(ctx, setNodeListedOnly, arg.ListedOnly, arg.ID, arg.OrgGrn)
+// Gives a page a scope, or has it follow the one above where scope is
+// empty.
+func (q *Queries) SetNodeScope(ctx context.Context, arg SetNodeScopeParams) error {
+	_, err := q.db.Exec(ctx, setNodeScope, arg.Scope, arg.ID, arg.OrgGrn)
 	return err
 }
 
@@ -5237,6 +5455,22 @@ func (q *Queries) SetNodeVersion(ctx context.Context, arg SetNodeVersionParams) 
 		arg.NodeID,
 		arg.Version,
 	)
+	return err
+}
+
+const setPageShare = `-- name: SetPageShare :exec
+UPDATE cowork_shares SET role = $1 WHERE node_id = $2 AND recipient_grn = $3 AND page_only
+`
+
+type SetPageShareParams struct {
+	Role         string
+	NodeID       pgtype.UUID
+	RecipientGrn string
+}
+
+// Changes the role of a share of a page alone. None is made any more.
+func (q *Queries) SetPageShare(ctx context.Context, arg SetPageShareParams) error {
+	_, err := q.db.Exec(ctx, setPageShare, arg.Role, arg.NodeID, arg.RecipientGrn)
 	return err
 }
 
@@ -5375,47 +5609,6 @@ func (q *Queries) ShareRecipients(ctx context.Context, arg ShareRecipientsParams
 	return items, nil
 }
 
-const sharesReaching = `-- name: SharesReaching :many
-WITH RECURSIVE up AS (
-    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2
-    UNION ALL
-    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
-)
-SELECT s.recipient_grn, s.role FROM up JOIN cowork_shares s ON s.node_id = up.id AND NOT s.page_only
-`
-
-type SharesReachingParams struct {
-	OrgGrn string
-	ID     pgtype.UUID
-}
-
-type SharesReachingRow struct {
-	RecipientGrn string
-	Role         string
-}
-
-// The shares of a page and of the pages above it that give what is under
-// each: one of a page alone reaches nothing below.
-func (q *Queries) SharesReaching(ctx context.Context, arg SharesReachingParams) ([]SharesReachingRow, error) {
-	rows, err := q.db.Query(ctx, sharesReaching, arg.OrgGrn, arg.ID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []SharesReachingRow
-	for rows.Next() {
-		var i SharesReachingRow
-		if err := rows.Scan(&i.RecipientGrn, &i.Role); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const siblingsTiedAfter = `-- name: SiblingsTiedAfter :many
 SELECT id FROM cowork_nodes
 WHERE org_grn = $1 AND parent_id IS NOT DISTINCT FROM $2::uuid
@@ -5487,6 +5680,17 @@ func (q *Queries) SkillsPageID(ctx context.Context, orgGrn string) (pgtype.UUID,
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const stampKey = `-- name: StampKey :one
+SELECT key FROM cowork_stamp_key
+`
+
+func (q *Queries) StampKey(ctx context.Context) ([]byte, error) {
+	row := q.db.QueryRow(ctx, stampKey)
+	var key []byte
+	err := row.Scan(&key)
+	return key, err
 }
 
 const subtree = `-- name: Subtree :many
@@ -5655,42 +5859,6 @@ func (q *Queries) UnknownPhotos(ctx context.Context, ids []string) ([]string, er
 	var items []string
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const unmanagedWithin = `-- name: UnmanagedWithin :many
-WITH RECURSIVE sub AS (
-    SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2
-    UNION ALL
-    SELECT c.id, c.listed_only FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $1
-)
-SELECT id FROM sub WHERE listed_only AND NOT EXISTS (SELECT 1 FROM cowork_managers(sub.id)) ORDER BY id
-`
-
-type UnmanagedWithinParams struct {
-	OrgGrn string
-	ID     pgtype.UUID
-}
-
-// The pages shared only to those listed among a page and the pages under
-// it that nobody manages (cowork.no_manager).
-func (q *Queries) UnmanagedWithin(ctx context.Context, arg UnmanagedWithinParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, unmanagedWithin, arg.OrgGrn, arg.ID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []pgtype.UUID
-	for rows.Next() {
-		var id pgtype.UUID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

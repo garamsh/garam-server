@@ -255,7 +255,7 @@ func (s *Store) StartMeeting(ctx context.Context, org grn.GRN, editor, id string
 	var out document.Meeting
 	err := s.tx(ctx, org, "start meeting", func(q *queries) error {
 		if d.Parent != nil {
-			if err := holdReach(ctx, q, org, *d.Parent, d.Page.Given); err != nil {
+			if err := holdGiven(ctx, q, org, d.Page.Given); err != nil {
 				return err
 			}
 		}
@@ -363,7 +363,7 @@ func (s *Store) AddActionItem(ctx context.Context, org grn.GRN, editor, roomID, 
 			return err
 		}
 		if a.Parent != nil {
-			if err := holdReach(ctx, q, org, *a.Parent, a.Todo.Given); err != nil {
+			if err := holdGiven(ctx, q, org, a.Todo.Given); err != nil {
 				return err
 			}
 		}

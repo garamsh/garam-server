@@ -261,6 +261,7 @@ CREATE TRIGGER policy_outbox_cowork_nodes
     AFTER INSERT OR DELETE OR UPDATE OF parent_id, listed_only ON cowork_nodes
     FOR EACH ROW EXECUTE FUNCTION policy_outbox_track_cowork_node();
 
+DROP TABLE cowork_stamp_key;
 DROP FUNCTION cowork_deciding_page(uuid);
 DROP FUNCTION cowork_page_author(uuid);
 DROP FUNCTION cowork_in_memory(uuid);

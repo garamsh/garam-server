@@ -159,13 +159,6 @@ SELECT s.grn, coalesce(b.grn, '')::text AS bot_grn, coalesce(b.owner_grn, '')::t
 FROM bot_seats s LEFT JOIN registered_bots b ON b.grn = s.bot_grn
 WHERE s.org_grn = @org_grn AND s.grn = @who AND NOT s.provisional;
 
--- name: PutPageOnlyShare :exec
--- Shares the page alone, for the task on it. The role held before stands
--- where it lets them do as much.
-INSERT INTO cowork_shares AS s (node_id, recipient_grn, role, shared_by, page_only) VALUES (@node_id, @recipient_grn, @role, @shared_by, true)
-ON CONFLICT (node_id, recipient_grn, page_only)
-DO UPDATE SET role = CASE WHEN s.role = 'edit' OR EXCLUDED.role = 'view' THEN s.role ELSE EXCLUDED.role END;
-
 -- name: HoldsOrigin :one
 -- Whether what a task is made from is there for who to read: a message
 -- of a chat they are in, a mail they sent, were sent or delivered, a
