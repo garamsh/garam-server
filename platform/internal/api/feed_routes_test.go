@@ -100,7 +100,8 @@ var feedClassification = map[string]string{
 	// openapi.yaml, what waits. It and machine.yaml are garam's, read
 	// from the github.com/garamsh/garam/api module at the version go.mod
 	// pins (ADR-0333).
-	"createOrg": waitsForDelivery, "deleteOrg": waitsForDelivery,
+	"undoOrgChange": waitsForDelivery + " when the operation it makes does",
+	"createOrg":     waitsForDelivery, "deleteOrg": waitsForDelivery,
 	"createGroup": waitsForDelivery, "deleteGroup": waitsForDelivery,
 	"addGroupMember": waitsForDelivery, "removeGroupMember": waitsForDelivery,
 	"putGroupGrant": waitsForDelivery, "deleteGroupGrant": waitsForDelivery,

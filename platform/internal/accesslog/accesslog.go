@@ -166,6 +166,12 @@ type Values struct {
 	// Responsible and Readers are of a bot's email.
 	Responsible string   `json:"responsible,omitempty"`
 	Readers     []string `json:"readers,omitempty"`
+	// The settings an update kept, by the names the API has for them.
+	Contact              string `json:"contact,omitempty"`
+	Published            *bool  `json:"published,omitempty"`
+	Errands              *bool  `json:"errands,omitempty"`
+	DocumentsDefaultRole string `json:"documentsDefaultRole,omitempty"`
+	BotWorkStopped       *bool  `json:"botWorkStopped,omitempty"`
 }
 
 // Change is one row of org_changes.
@@ -190,6 +196,9 @@ type Change struct {
 	After       *Values
 	TurnStart   string
 	TurnOutside bool
+	// UndoneBy is the row that undid this one, and ChangedBy the newest
+	// later one that changed the same; 0 for none.
+	UndoneBy, ChangedBy int64
 }
 
 // Opening is a bot's chat or mailbox opened by its owner or by a
@@ -269,6 +278,14 @@ type Store interface {
 	// Changes answers at most limit changes under c after bound, newest
 	// first.
 	Changes(ctx context.Context, c Conditions, bound Bound, limit int) ([]Change, error)
+	// Get answers the changes of org with the identifiers.
+	Get(ctx context.Context, org string, ids []int64) ([]Change, error)
+	// Tied answers the changes on the other side of an undoing of those
+	// with the identifiers ids, undoneBy being what their rows name.
+	Tied(ctx context.Context, org string, ids, undoneBy []int64) ([]Change, error)
+	// UndoneByRequest is the request that undid the change id, empty
+	// where none did.
+	UndoneByRequest(ctx context.Context, org string, id int64) (string, error)
 	// CountAutomatic counts the changes under c that nobody of the
 	// organization caused, to MaxAutomatic.
 	CountAutomatic(ctx context.Context, c Conditions) (int, error)

@@ -7,6 +7,7 @@ package api
 
 import (
 	"cmp"
+	"net/http"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -295,6 +296,8 @@ type Server struct {
 	// accessLog is what an organization's access log is read from; nil
 	// answers its route unavailable.
 	accessLog *AccessLog
+	// routes is the server's own, which an undoing asks for the reverse.
+	routes http.Handler
 	// keptSecrets holds what waits for a person to take.
 	keptSecrets keptsecret.Store
 	// apps keeps the app system's records (ADR-0192); nil answers its

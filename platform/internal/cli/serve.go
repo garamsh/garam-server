@@ -930,6 +930,9 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, notices map[strin
 		// error body reaches that refusal.
 		ErrorHandlerFunc: bindingErrorOf(srv),
 	})
+	if s, ok := srv.(*api.Server); ok {
+		s.UndoThrough(handler)
+	}
 	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(keepOffSpans(api.RefuseOtherSites(handler)), serviceAPI)))
 }
 

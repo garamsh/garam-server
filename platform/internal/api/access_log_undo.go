@@ -10,11 +10,17 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 )
 
+// Why an undoing is refused (ADR-0473 decision 10).
+const (
+	ReasonUndoNone    = "undo_none"
+	ReasonUndoChanged = "undo_changed"
+)
+
 var (
 	errUndoByPerson = errorx.New(errorx.KindPermissionDenied, "only a person undoes a change")
-	errUndoNone     = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "undo_none"},
+	errUndoNone     = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonUndoNone},
 		"this line is not undone")
-	errUndoChanged = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "undo_changed"},
+	errUndoChanged = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonUndoChanged},
 		"it was changed since")
 	errNoSuchLine = errorx.New(errorx.KindNotFound, "the access log has no such line")
 )
@@ -49,7 +55,9 @@ func (s *Server) UndoOrgChange(w http.ResponseWriter, r *http.Request, orgSlug a
 	switch line[0] {
 	case lineOfRecord:
 		s.undoRule(w, r, c, line[1:])
-	case lineOfChange, lineOfCall, lineOfOpening, lineOfStaff:
+	case lineOfChange:
+		s.undoChange(w, r, orgSlug, c, line[1:])
+	case lineOfCall, lineOfOpening, lineOfStaff:
 		writeError(w, errUndoNone)
 	default:
 		writeError(w, errNoSuchLine)

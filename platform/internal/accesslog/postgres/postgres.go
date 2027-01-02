@@ -5,11 +5,13 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"strconv"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -53,23 +55,72 @@ func (s *Store) Changes(ctx context.Context, c accesslog.Conditions, bound acces
 	}
 	out := make([]accesslog.Change, len(found))
 	for i, r := range found {
-		before, err := values(r.Before)
-		if err != nil {
+		if out[i], err = change(db.GetChangesRow(r)); err != nil {
 			return nil, err
-		}
-		after, err := values(r.After)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = accesslog.Change{
-			ID: r.ID, At: r.At.Time, ActorKind: r.ActorKind, Actor: r.ActorGrn.String, Owner: r.OwnerGrn.String,
-			AskedBy: r.AskedBy, Session: r.SessionID.String, Operation: r.Operation.String, Event: r.Event.String,
-			Kind: r.Kind, Item: r.Item.String, ItemName: r.ItemName.String, Member: r.MemberGrn.String,
-			Changed: r.Changed, Before: before, After: after,
-			TurnStart: r.TurnStart.String, TurnOutside: r.TurnOutside.Bool,
 		}
 	}
 	return out, nil
+}
+
+// Get answers the changes of org with the identifiers.
+func (s *Store) Get(ctx context.Context, org string, ids []int64) ([]accesslog.Change, error) {
+	found, err := s.q.GetChanges(ctx, db.GetChangesParams{OrgGrn: org, Ids: ids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "get changes", nil, nil)
+	}
+	out := make([]accesslog.Change, len(found))
+	for i, r := range found {
+		if out[i], err = change(r); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Tied answers the changes on the other side of an undoing.
+func (s *Store) Tied(ctx context.Context, org string, ids, undoneBy []int64) ([]accesslog.Change, error) {
+	found, err := s.q.TiedChanges(ctx, db.TiedChangesParams{OrgGrn: org, Ids: ids, UndoneBy: undoneBy})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list tied changes", nil, nil)
+	}
+	out := make([]accesslog.Change, len(found))
+	for i, r := range found {
+		if out[i], err = change(db.GetChangesRow(r)); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// UndoneByRequest is the request that undid the change id.
+func (s *Store) UndoneByRequest(ctx context.Context, org string, id int64) (string, error) {
+	request, err := s.q.UndoneBy(ctx, db.UndoneByParams{OrgGrn: org, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", pgxerr.Classify(err, "read who undid a change", nil, nil)
+	}
+	return request, nil
+}
+
+func change(r db.GetChangesRow) (accesslog.Change, error) {
+	before, err := values(r.Before)
+	if err != nil {
+		return accesslog.Change{}, err
+	}
+	after, err := values(r.After)
+	if err != nil {
+		return accesslog.Change{}, err
+	}
+	return accesslog.Change{
+		ID: r.ID, At: r.At.Time, ActorKind: r.ActorKind, Actor: r.ActorGrn.String, Owner: r.OwnerGrn.String,
+		AskedBy: r.AskedBy, Session: r.SessionID.String, Operation: r.Operation.String, Event: r.Event.String,
+		Kind: r.Kind, Item: r.Item.String, ItemName: r.ItemName.String, Member: r.MemberGrn.String,
+		Changed: r.Changed, Before: before, After: after,
+		TurnStart: r.TurnStart.String, TurnOutside: r.TurnOutside.Bool,
+		UndoneBy: r.UndoneBy, ChangedBy: r.ChangedBy,
+	}, nil
 }
 
 // CountAutomatic counts the changes under c that nobody of the

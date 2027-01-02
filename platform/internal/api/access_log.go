@@ -748,11 +748,22 @@ func (s *Server) accessLines(r *http.Request, c *caller, names *accessNames, lin
 	// A line is offered to be undone only to who could press it.
 	_, notByHand := s.byHand(r, errUndoByPerson)
 
+	ties, err := s.changeTies(ctx, c.org, lines)
+	if err != nil {
+		return nil, err
+	}
+	offers := s.offers(r, c)
+
 	refs := make([]accessRefs, len(lines))
 	var all []grn.GRN
 	for i, l := range lines {
 		refs[i] = refsOf(c.org, l, owners)
 		all = append(all, refs[i].all()...)
+		if l.change != nil {
+			for _, t := range ties.of(l.change) {
+				all = append(all, parsed(t.Actor))
+			}
+		}
 	}
 	if err := names.read(all); err != nil {
 		return nil, err
@@ -782,6 +793,23 @@ func (s *Server) accessLines(r *http.Request, c *caller, names *accessNames, lin
 		switch {
 		case l.change != nil:
 			changeLine(&line, names, a, l.change)
+			undone, undid := ties.sides(l.change)
+			if undone != nil {
+				line.UndoneBy = &apigen.AccessLogUndo{Id: idOfChange(undone.ID), At: undone.At.UTC(), Who: changeActor(names, undone)}
+			}
+			if undid != nil {
+				readable := line.Item != nil
+				line.Undoes = &apigen.AccessLogUndone{
+					Id: idOfChange(undid.ID), At: undid.At.UTC(), Event: eventOf(undid),
+					Before: valuesToAPI(names, undid.Before, readable),
+					After:  valuesToAPI(names, undid.After, readable),
+				}
+			}
+			if notByHand == nil && undid == nil {
+				if line.Undoable, err = offers.offer(*l.change); err != nil {
+					return nil, err
+				}
+			}
 			if l.change.Actor == c.user.GRN.String() {
 				if in := signIns[l.change.Session]; in != nil {
 					line.SignIn = in
@@ -839,12 +867,9 @@ func nameOf(names *accessNames, g grn.GRN, held string) apigen.AccessLogName {
 }
 
 func changeLine(line *apigen.AccessLogLine, names *accessNames, a accessRefs, ch *accesslog.Change) {
-	line.Id = "c" + strconv.FormatInt(ch.ID, 10)
+	line.Id = idOfChange(ch.ID)
 	line.Kind = apigen.AccessLogKind(ch.Kind)
-	line.Event = ch.Operation
-	if line.Event == "" {
-		line.Event = ch.Event
-	}
+	line.Event = eventOf(ch)
 	switch ch.ActorKind {
 	case string(apigen.AccessLogActorGaram):
 		line.Who = apigen.AccessLogActor{Kind: apigen.AccessLogActorGaram}
@@ -872,6 +897,72 @@ func changeLine(line *apigen.AccessLogLine, names *accessNames, a accessRefs, ch
 	if ch.TurnStart != "" {
 		line.Turn = &apigen.AccessLogTurn{Start: apigen.AccessLogTurnStart(ch.TurnStart), OutsideContent: ch.TurnOutside}
 	}
+}
+
+func idOfChange(id int64) string { return string(lineOfChange) + strconv.FormatInt(id, 10) }
+
+func eventOf(ch *accesslog.Change) string {
+	if ch.Operation != "" {
+		return ch.Operation
+	}
+	return ch.Event
+}
+
+// changeActor is who made a change, as its own line says.
+func changeActor(names *accessNames, ch *accesslog.Change) apigen.AccessLogActor {
+	switch kind := apigen.AccessLogActorKind(ch.ActorKind); kind {
+	case apigen.AccessLogActorGaram, apigen.AccessLogActorUnknown:
+		return apigen.AccessLogActor{Kind: kind}
+	default:
+		out := actorOf(names, parsed(ch.Actor))
+		out.Kind = kind
+		return out
+	}
+}
+
+// changeTies are the other lines of the undoings a page's changes are
+// of.
+type changeTies []accesslog.Change
+
+// sides are the line that undid ch and the one ch undid.
+func (t changeTies) sides(ch *accesslog.Change) (undone, undid *accesslog.Change) {
+	for i := range t {
+		if t[i].ID == ch.UndoneBy {
+			undone = &t[i]
+		}
+		if t[i].UndoneBy == ch.ID {
+			undid = &t[i]
+		}
+	}
+	return undone, undid
+}
+
+func (t changeTies) of(ch *accesslog.Change) []accesslog.Change {
+	var out []accesslog.Change
+	undone, undid := t.sides(ch)
+	for _, other := range []*accesslog.Change{undone, undid} {
+		if other != nil {
+			out = append(out, *other)
+		}
+	}
+	return out
+}
+
+func (s *Server) changeTies(ctx context.Context, organization grn.GRN, lines []accessLine) (changeTies, error) {
+	var ids, undoneBy []int64
+	for _, l := range lines {
+		if l.change == nil {
+			continue
+		}
+		ids = append(ids, l.change.ID)
+		if l.change.UndoneBy != 0 {
+			undoneBy = append(undoneBy, l.change.UndoneBy)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return s.accessLog.Store.Tied(ctx, organization.String(), ids, undoneBy)
 }
 
 // valuesToAPI is what a thing was or is. Its name goes with the
