@@ -171,6 +171,23 @@ func TestBotWait_OneThatWaitedLongGoesBeforeWhatPeopleType(t *testing.T) {
 	}
 }
 
+func TestBotWait_TheOneDueFirstStartsFirst(t *testing.T) {
+	w := newWaitWorld(t, "waitorder", botrun.Limits{})
+	asked := w.typed("", w.maker.String())
+	for i := range 6 {
+		made := w.wait(asked.Run, "")
+		execSQL(t, w.pool, `UPDATE bot_waits SET at = now() - make_interval(mins => $2) WHERE id = $1`, made.ID, i+1)
+	}
+	var was time.Time
+	cursor := asked.Cursor
+	for range 6 {
+		got, ok := w.next(cursor)
+		require.True(t, ok)
+		assert.True(t, got.SentAt.After(was), "%s after %s", got.SentAt, was)
+		was, cursor = got.SentAt, got.Cursor
+	}
+}
+
 func TestBotWait_OnePastTheLimitOfWhoAskedHoldsUpNobodyElses(t *testing.T) {
 	w := newWaitWorld(t, "waitasker", botrun.Limits{Asker: 1})
 	caras := w.typed("", w.maker.String())
@@ -280,6 +297,38 @@ func TestBotWait_WhoWritesToItsTaskMeanwhileAsksToo(t *testing.T) {
 	})
 }
 
+// A write to a task holds it until who wrote is among who asked.
+func TestBotWait_ItWaitsForAWriteToItsTask(t *testing.T) {
+	w := newWaitWorld(t, "waitwriting", botrun.Limits{})
+	made, given := w.given("")
+	w.wait(given.Run, "")
+	w.done(given)
+	w.over()
+	got := make(chan chat.Waited, 1)
+	require.NoError(t, w.inTx(func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, made.ID); err != nil {
+			return err
+		}
+		go func() {
+			turn, err := w.starts.ClaimWait(t.Context(), w.bot, "key", 0, botrun.DefaultLimits)
+			assert.NoError(t, err)
+			got <- turn
+		}()
+		w.blocked()
+		_, err := tx.Exec(t.Context(), `INSERT INTO bot_run_askers (run_id, who_grn, added_midway) VALUES ($1, $2, true)`, given.Run, w.bob.ID)
+		return err
+	}))
+	assert.ElementsMatch(t, []string{w.ada.ID, w.bob.ID}, (<-got).Askers)
+}
+
+// blocked waits until something waits for a lock.
+func (w waitWorld) blocked() {
+	w.t.Helper()
+	require.Eventually(w.t, func() bool {
+		return w.count(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
+	}, 10*time.Second, 10*time.Millisecond)
+}
+
 func TestBotWait_APersonsStopOfARunTakesWhatItWaitsFor(t *testing.T) {
 	// A run that made two waits, of which one has a turn nobody began, and
 	// another run with one of its own.
@@ -331,9 +380,7 @@ func TestBotWait_ADeletionOfItsChatAndItWaitForEachOtherInOneOrder(t *testing.T)
 			_, err := w.make(asked.Run, "")
 			made <- err
 		}()
-		require.Eventually(t, func() bool {
-			return w.count(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
-		}, 10*time.Second, 10*time.Millisecond)
+		w.blocked()
 		// What the deletion locks next is not held by the one that waits.
 		for _, next := range []string{
 			`SELECT 1 FROM bot_chat_turns WHERE message_id = $1 FOR UPDATE NOWAIT`,
