@@ -882,7 +882,11 @@ WHERE owner_grn = @who AND org_grn = @org_grn::text AND kind = 'task' AND id = A
 UPDATE inbox_rows SET started = true WHERE id = ANY(@ids::uuid[]);
 
 -- name: DeferRows :exec
-UPDATE inbox_rows SET weigh_after = now() + interval '1 minute' WHERE id = ANY(@ids::uuid[]) AND NOT started;
+UPDATE inbox_rows SET weigh_after = now() + interval '1 minute', limit_until = NULL
+WHERE id = ANY(@ids::uuid[]) AND NOT started;
+
+-- name: NoteRowsLimit :exec
+UPDATE inbox_rows SET limit_until = now() + @after::interval WHERE id = ANY(@ids::uuid[]) AND NOT started;
 
 -- name: TaskConfirmation :one
 SELECT coalesce(confirmed_by, '')::text AS confirmed_by, coalesce(confirmed_version, 0)::bigint AS confirmed_version
