@@ -386,3 +386,44 @@ func TestAccessLogUndo_TwoPressesAtOnceUndoOnce(t *testing.T) {
 	assert.Equal(t, 1, done, "%v", statuses)
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM org_changes WHERE operation = 'removeGroupMember'`))
 }
+
+// A project, what a team was given and the organization's own settings
+// are put back as a team's are.
+func TestAccessLogUndo_AProjectAGrantAndSettingsArePutBack(t *testing.T) {
+	w := newUndoWorld(t)
+	var project struct {
+		Grn string `json:"grn"`
+	}
+	require.NoError(t, json.Unmarshal(w.do("POST", "/projects", `{"name": "apollo"}`), &project))
+	path := "/projects/" + project.Grn[strings.LastIndex(project.Grn, "/")+1:]
+
+	w.do("PATCH", path, `{"name": "gemini"}`)
+	w.undone("updateProject")
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM projects WHERE grn = $1 AND name = 'apollo'`, project.Grn))
+
+	members := `SELECT count(*) FROM project_members WHERE project_grn = $1 AND member_grn = $2`
+	w.do("POST", path+"/members", `{"memberGrn": "`+w.member.String()+`"}`)
+	w.undone("addProjectMember")
+	assert.Zero(t, w.count(members, project.Grn, w.member.String()))
+	w.do("POST", path+"/members", `{"memberGrn": "`+w.member.String()+`"}`)
+	w.do("DELETE", path+"/members/"+url.PathEscape(w.member.String()), "")
+	w.undone("removeProjectMember")
+	assert.Equal(t, 1, w.count(members, project.Grn, w.member.String()))
+
+	team, g := w.team("ops")
+	grants := `SELECT count(*) FROM group_grants WHERE group_grn = $1 AND resource_grn = $2`
+	w.do("PUT", team+"/grants", `{"resourceGrn": "`+project.Grn+`", "role": "member"}`)
+	w.undone("putGroupGrant")
+	assert.Zero(t, w.count(grants, g, project.Grn))
+
+	var before string
+	require.NoError(t, w.pool.QueryRow(context.Background(),
+		`SELECT name FROM orgs WHERE grn = $1`, w.org.String()).Scan(&before))
+	w.do("PATCH", "", `{"name": "Renamed"}`)
+	w.undone("updateOrg")
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM orgs WHERE grn = $1 AND name = $2`, w.org.String(), before))
+
+	w.do("PUT", "/bot-work", `{"stopped": true}`)
+	w.undone("updateOrgBotWork")
+	assert.Zero(t, w.count(`SELECT count(*) FROM orgs WHERE grn = $1 AND bot_work_stopped`, w.org.String()))
+}
