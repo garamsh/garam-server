@@ -82,7 +82,7 @@ has '  app: changed (app/main.go)'
 has '  lib: every fast gate runs'
 has 'affected: 4 of 4 modules'
 has 'affected: images ["server test","page"]'
-printf 'ci=["web","lib app tooling"]\nsuites=[]\nstack-suites=[]\nimages=["server test","page"]\nsharded=[]\nrules=[]\nwhole=false\n' | cmp -s - "$scratch/github-output" \
+printf 'ci=["web","lib app tooling"]\nsuites=[]\nstack-suites=[]\nimages=["server test","page"]\nsharded=[]\nwhole=false\n' | cmp -s - "$scratch/github-output" \
 	|| fail "the output file holds other lines than every gate and every image: $(cat "$scratch/github-output")"
 
 cases=$((cases + 1))
@@ -106,7 +106,6 @@ suites=[]
 stack-suites=[{"module":"web","target":"part-1of2","stack":"db-up backend-up"},{"module":"web","target":"part-2of2","stack":"db-up backend-up"}]
 images=["server test","page"]
 sharded=["web"]
-rules=[]
 whole=false
 WANT
 cmp -s "$scratch/want" "$scratch/github-output" || fail "web's own selection is wrong: $(cat "$scratch/github-output")"
@@ -261,7 +260,7 @@ rm -f "$scratch/github-output"
 change docs/adr/1.md
 has '  web: web/claims.ts reads docs/adr'
 has 'affected: 1 of 4 modules'
-printf 'ci=["web"]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nrules=[]\nwhole=false\n' | cmp -s - "$scratch/github-output" \
+printf 'ci=["web"]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nwhole=false\n' | cmp -s - "$scratch/github-output" \
 	|| fail "more or less than web's gate reads docs/adr: $(cat "$scratch/github-output")"
 rm -f "$scratch/github-output"
 change docs/adr/1.md web/index.ts
@@ -299,7 +298,6 @@ suites=[]
 stack-suites=[]
 images=[]
 sharded=[]
-rules=[]
 whole=false'
 
 # A pull request leaves every suite and every image to the queue,
@@ -314,29 +312,11 @@ for path in lib/lib.go .github/workflows/x.yml web/index.ts web/e2e/page.spec.ts
 	asked AFFECTED_DEFER='the merge queue'
 	has 'affected: every suite and image waits for the merge queue'
 	has 'affected: 4 of 4 modules'
-	printf 'ci=["lib","app web tooling"]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nrules=[]\nwhole=false\n' \
+	printf 'ci=["lib","app web tooling"]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nwhole=false\n' \
 		| cmp -s - "$scratch/github-output" \
 		|| fail "a pull request changing $path runs other than every gate alone: $(cat "$scratch/github-output")"
 done
 export AFFECTED_OWN_JOB=web AFFECTED_JOINED=lib
-
-# A pull request keeps the rule tests of a module the change reaches,
-# and of no other; where the suites run, they run them.
-printf 'ci:\nsuites:\nsuites-parts:\n\t@echo suites db-up\nrules-parts:\n\t@echo rules db-up\n' >"$repo/lib/Makefile"
-git add -A && git commit -qm 'lib has rule tests'
-cases=$((cases + 1))
-change lib/tests/store_test.go
-asked AFFECTED_DEFER='the merge queue'
-selects 'rules=[{"module":"lib","target":"rules","stack":"db-up"}]'
-selects 'suites=[]'
-asked AFFECTED_DEFER='the merge queue' AFFECTED_FULL='the full-ci label'
-selects 'rules=[]'
-asked AFFECTED_QUEUE='the merge queue'
-selects 'rules=[]'
-cases=$((cases + 1))
-change web/index.ts
-asked AFFECTED_DEFER='the merge queue'
-selects 'rules=[]'
 
 # The label runs the slow checks the change reaches, and no other
 # module's suites.
@@ -375,7 +355,7 @@ done
 cases=$((cases + 1))
 change docs/adr/1.md
 asked AFFECTED_QUEUE='the merge queue'
-printf 'ci=["web"]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nrules=[]\nwhole=false\n' | cmp -s - "$scratch/github-output" \
+printf 'ci=["web"]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nwhole=false\n' | cmp -s - "$scratch/github-output" \
 	|| fail "the queue ran other than web's gate for a document it reads: $(cat "$scratch/github-output")"
 
 # A push of what the queue passed runs nothing, whatever else is asked.
