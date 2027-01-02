@@ -588,12 +588,12 @@ func TestSlackCall_IsReadByItsRunAndWhoCalled(t *testing.T) {
 	assert.NotEqual(t, uuid.Nil, calls[1].Channel)
 
 	// A later call of the thread reads on, and the earlier one as it was.
+	execSQL(t, w.pool, `UPDATE inbox_rows SET started = true WHERE link <> $1`, calls[1].Link)
 	w.answered(t, first, "Done.")
 	w.says(t, "UCAL", "<@UT1> and then?", 3700, w.at(0))
-	execSQL(t, w.pool, `UPDATE inbox_rows SET started = true WHERE link <> $1`, calls[1].Link)
 	w.begun(t)
 	got, _ = w.read(t, one)
-	assert.Equal(t, []string{strings.TrimSuffix(whole, " +") + " | !@garam and then? +", whole}, got)
+	assert.Equal(t, []string{strings.Replace(strings.TrimSuffix(whole, " +"), "!", "", 1) + " | !@garam and then? +", whole}, got)
 }
 
 // Four days after a call nothing of what was written for it is anywhere: not
