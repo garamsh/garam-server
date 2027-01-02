@@ -410,7 +410,7 @@ func (q *Queries) CountDone(ctx context.Context, arg CountDoneParams) (int64, er
 
 const countInboxUnread = `-- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND kind <> 'mail' AND read_at IS NULL AND done_at IS NULL
+WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND read_at IS NULL AND done_at IS NULL
     AND ($3::boolean OR kind <> 'company') AND (later IS NULL OR later <= now())
     AND (NOT $4::boolean OR task_id = ANY($5::uuid[]) OR task_id IS NULL AND $6::boolean)
 `
@@ -1217,7 +1217,7 @@ func (q *Queries) HoldsMessageOrigin(ctx context.Context, arg HoldsMessageOrigin
 
 const inboxOrgs = `-- name: InboxOrgs :many
 SELECT DISTINCT org_grn::text AS org_grn FROM inbox_rows
-WHERE owner_grn = $1 AND kind <> 'mail' AND id = ANY($2::uuid[]) AND org_grn IS NOT NULL
+WHERE owner_grn = $1 AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY($2::uuid[]) AND org_grn IS NOT NULL
 `
 
 type InboxOrgsParams struct {
@@ -2878,7 +2878,7 @@ func (q *Queries) LiveTaskErrandsOfOwner(ctx context.Context, ownerGrn string) (
 
 const lockInboxRows = `-- name: LockInboxRows :many
 SELECT id, coalesce(org_grn, '')::text AS org_grn, task_id, of_type, of_id FROM inbox_rows
-WHERE owner_grn = $1 AND kind <> 'mail' AND id = ANY($2::uuid[]) AND gone_at IS NULL
+WHERE owner_grn = $1 AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY($2::uuid[]) AND gone_at IS NULL
     AND ($3::text = '' OR org_grn = $3::text OR org_grn IS NULL)
 ORDER BY id
 FOR UPDATE

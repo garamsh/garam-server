@@ -127,6 +127,7 @@ const (
 	KindBot         = "bot"
 	KindSeat        = "seat"
 	KindDeclaration = "declaration"
+	KindEmail       = "email"
 	KindStaffGrant  = "staff-grant"
 )
 

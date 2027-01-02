@@ -34,6 +34,42 @@ type EmailDomain struct {
 	RenewalOwed     bool
 }
 
+type EmailSend struct {
+	Key           pgtype.UUID
+	ID            pgtype.UUID
+	OrgGrn        string
+	BotGrn        string
+	ThreadID      pgtype.UUID
+	AddressID     pgtype.UUID
+	State         string
+	Revision      int32
+	Why           []string
+	AskedBy       []string
+	WasDelayed    bool
+	Automatic     bool
+	AnswersEmail  pgtype.UUID
+	RequestDigest []byte
+	Size          int64
+	Attachments   int32
+	CreatedAt     pgtype.Timestamptz
+	StateAt       pgtype.Timestamptz
+	Again         pgtype.UUID
+	ServiceID     pgtype.Text
+	ContentSealed []byte
+	KeyVersion    int32
+}
+
+type EmailSendAttachment struct {
+	SendKey       pgtype.UUID
+	Number        int32
+	OrgGrn        string
+	Size          int64
+	Copy          pgtype.UUID
+	WhatSealed    []byte
+	FileKeySealed []byte
+	KeyVersion    int32
+}
+
 type EmailSetting struct {
 	OrgGrn  string
 	BotGrn  string

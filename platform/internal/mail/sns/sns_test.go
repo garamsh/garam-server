@@ -392,3 +392,39 @@ func TestVerifier_AnswersTheMessageOfASignedNotificationOfItsTopicAlone(t *testi
 		assert.Empty(t, got, name)
 	}
 }
+
+// TestServeHTTP_HandsTheEventsOfBotsEmailToTheirTaker: a message of an
+// email topic suppresses nothing, and one not taken is answered so that
+// SNS delivers it again.
+func TestServeHTTP_HandsTheEventsOfBotsEmailToTheirTaker(t *testing.T) {
+	sg := newSigner(t)
+	store := &suppressions{kept: map[mail.Hash]mail.Cause{}}
+	var taken []string
+	var fail error
+	h, err := sns.New(sns.Config{
+		EmailTopics: []string{topic},
+		EmailEvent: func(_ context.Context, message string) error {
+			taken = append(taken, message)
+			return fail
+		},
+		Client: &http.Client{Transport: &snsHost{cert: sg.certPEM}},
+	})
+	require.NoError(t, err)
+
+	require.Equal(t, http.StatusNoContent, deliver(t, h, sg.sign(t, notification(permanentBounce), "2")))
+	assert.Equal(t, []string{permanentBounce}, taken)
+	assert.Empty(t, store.kept)
+
+	fail = errors.New("still going")
+	assert.Equal(t, http.StatusServiceUnavailable, deliver(t, h, sg.sign(t, notification(permanentBounce), "2")))
+}
+
+func TestNew_RefusesOneTopicForBothKindsOfMail(t *testing.T) {
+	take := func(context.Context, string) error { return nil }
+	_, err := sns.New(sns.Config{
+		Topics: []string{topic}, Suppressions: &suppressions{}, EmailTopics: []string{topic}, EmailEvent: take,
+	})
+	require.Error(t, err)
+	_, err = sns.New(sns.Config{EmailTopics: []string{topic}})
+	require.Error(t, err)
+}

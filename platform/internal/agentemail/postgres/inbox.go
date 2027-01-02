@@ -147,7 +147,7 @@ func digest(key []byte, parts ...string) []byte {
 }
 
 func partyDigest(key []byte, address string) []byte {
-	return digest(key, "party", strings.ToLower(address))
+	return digest(key, "party", agentemail.Normal(address))
 }
 
 // threadIDDigest is of the part of an ID before the @, which is what garam

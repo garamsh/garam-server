@@ -279,3 +279,21 @@ func TestAgentEmail_DiscardsNoNameARowHolds(t *testing.T) {
 
 	require.NoError(t, err)
 }
+
+func TestAgentEmail_ADomainIsACompanysOnceShownAndWhileItHasIt(t *testing.T) {
+	w := newEmailWorld(t)
+	ctx := context.Background()
+	d := w.connect(w.a, "mail.example.com")
+	is := func() bool {
+		theirs, err := w.store.CompanysDomain(ctx, "mail.example.com")
+		require.NoError(t, err)
+		return theirs
+	}
+	assert.False(t, is(), "one that only asked")
+	for _, state := range []string{"connected", "doubted", "stopped"} {
+		execSQL(t, w.pool, `UPDATE email_domains SET state = $2 WHERE id = $1`, d.ID, state)
+		assert.True(t, is(), state)
+	}
+	execSQL(t, w.pool, `UPDATE email_domains SET org_gone = true WHERE id = $1`, d.ID)
+	assert.False(t, is(), "a former organization's")
+}

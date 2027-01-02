@@ -368,6 +368,12 @@ SELECT person_grn FROM bot_answerers WHERE org_grn = $1 AND bot_grn = $2;
 INSERT INTO bot_answerers (org_grn, bot_grn, person_grn) VALUES ($1, $2, $3)
 ON CONFLICT (org_grn, bot_grn) DO UPDATE SET person_grn = excluded.person_grn;
 
+-- name: ExportAnswerers :many
+SELECT a.bot_grn AS key, json_build_object('bot', a.bot_grn, 'person', a.person_grn) AS value
+FROM bot_answerers a
+WHERE a.org_grn = @org_grn AND a.bot_grn > @after::text
+ORDER BY a.bot_grn LIMIT @most;
+
 -- name: DeclarationOfBot :one
 -- The live declaration of a cluster's bot, by the bot's own name.
 SELECT d.* FROM placed_bots p
