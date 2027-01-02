@@ -39,6 +39,8 @@ type Send struct {
 	// owner is the person or organization a bot sent for, zero where
 	// the sender acted for itself (ADR-0374 decision 3).
 	owner grn.GRN
+	// within is set by Within.
+	within grn.GRN
 }
 
 type ownerKey struct{}
@@ -77,6 +79,22 @@ func Authorized(sender, recipient grn.GRN, messageID string, stored time.Time) S
 // recipient.
 func Refused(sender, recipient grn.GRN) Send {
 	return Send{sender: sender, recipient: recipient, decision: DecisionRefused}
+}
+
+// Within records the send as one of the organization org, where the
+// parties' own names do not say it, as a person's does not.
+func (s Send) Within(org grn.GRN) Send {
+	s.within = org
+	return s
+}
+
+// Orgs answers the organizations the send is recorded under, the
+// sender's and the recipient's.
+func (s Send) Orgs() (sender, recipient grn.GRN) {
+	if !s.within.IsZero() {
+		return s.within, s.within
+	}
+	return grn.Org(s.sender.Organization), grn.Org(s.recipient.Organization)
 }
 
 // Sender is the identity that sent.

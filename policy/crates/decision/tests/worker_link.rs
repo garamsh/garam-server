@@ -3,7 +3,7 @@
 mod fixture;
 
 use decision::{Outcome, Reason, Role, RoleScope};
-use fixture::{ACME, BOT, ENG, KIM, PEER, World, link, worker};
+use fixture::{ACME, BOT, ENG, GLOBEX, KIM, LEE, PEER, World, link, policy, worker};
 use serde_json::json;
 
 /// What a live bot does in its organization, each with the context its
@@ -160,4 +160,34 @@ fn a_worker_link_on_a_team_is_refused() {
         &[],
     );
     assert!(matches!(refused, Err(decision::Error::RoleLinkRole { .. })));
+}
+
+/// A person writes to another person of the organization by themself
+/// (garam ADR-0498 decision 4): `message.send` on the organization, which
+/// a member's role holds and an organization can forbid. It opens no bot,
+/// no team and no other organization to a person with no actor.
+#[test]
+fn a_member_writes_to_a_person_by_themself_and_to_no_bot_or_team() {
+    let world = World::new();
+    let member = link(Role::Member, RoleScope::Organization, LEE, ACME);
+    let policies = world.compose(std::slice::from_ref(&member), &[]);
+
+    let sent = world.ask(&policies, LEE, "iam:message.send", ACME);
+    assert_eq!(sent.outcome, Outcome::Allow);
+    assert_eq!(sent.reasons, vec![Reason::Policy(member.id.clone())]);
+    for what in [PEER, ENG, GLOBEX] {
+        let decision = world.ask(&policies, LEE, "iam:message.send", what);
+        assert_eq!(decision.outcome, Outcome::Deny, "{what:?}");
+    }
+
+    let no_role = world.ask(&world.compose(&[], &[]), LEE, "iam:message.send", ACME);
+    assert_eq!(no_role.outcome, Outcome::Deny, "with no role");
+
+    let forbid = policy(
+        "no-writing",
+        r#"forbid (principal, action == Iam::Action::"message.send", resource);"#,
+    );
+    let narrowed = world.compose(&[member], &[forbid]);
+    let decision = world.ask(&narrowed, LEE, "iam:message.send", ACME);
+    assert_eq!(decision.outcome, Outcome::Deny, "under a forbid");
 }

@@ -479,7 +479,10 @@ the bot as actor, which the service allows only where it allows both;
 so `message.send`, `bot.tool-call`, `bot.site-reach` and
 `bot.secret-use` apply to a `User` as well as a bot, and
 `role-owner`, `role-admin` and `role-member` hold them beside
-`role-worker`.
+`role-worker`. A person with no actor is allowed one of them,
+`message.send` asked on the organization, which is writing to one of its
+people
+([ADR-0501](./adr/0501-a-person-writes-to-another-by-themself-where-message-send-is-asked-on-the-organization.md)).
 
 [ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
 removes every permission that read a bot's ownership or a bot's type.
@@ -1408,8 +1411,8 @@ reverse with the two records naming each other. An undoing, an undone
 write, a write that changed nothing and a record from before migration
 000017 are not undone. `ListAccess` answers `undoable` by the same
 condition and the same questions, asked of the reader and recording no
-denial, and so a page with a line to undo takes the organization's lock
-while it is asked. Nothing of the platform's calls `UndoWrite` yet.
+denial, and takes no lock for it. The platform's `undoOrgChange` calls
+`UndoWrite` for a rule's line.
 
 ## Policy attachment
 
