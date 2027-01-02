@@ -396,7 +396,8 @@ func (s *Store) End(ctx context.Context, id string, bot grn.GRN, session string,
 		if err != nil {
 			return pgxerr.Classify(err, "end bot run", botrun.ErrNotFound, nil)
 		}
-		unstarted := cur.Kind == string(botrun.KindGiven) && (how == botrun.EndedNotBegun || how == botrun.EndedNotChosen)
+		// A run for rows of calls is started by them whatever its kind.
+		unstarted := (cur.Kind == string(botrun.KindGiven) || cur.OfCall) && (how == botrun.EndedNotBegun || how == botrun.EndedNotChosen)
 		// The sweep may have ended it as cut off before the computer
 		// could say that it did not begin. How it ended stays.
 		swept := cur.Ended == string(botrun.EndedCutOff) && !cur.Told && !cur.GoneOn

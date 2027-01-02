@@ -473,7 +473,8 @@ instance, first met here.
   and can use, without what the rules forbid, and marks no run. What a
   service answered goes out only once the run bears the outside-words
   mark ([ADR-0408](./adr/0408-a-run-is-a-row-garam-keeps-a-run-garam-began-by-itself-with-outside-words-makes-no-outward-write-and-a-cluster-run-acts-only-as-the-owner-the-cluster-confirmed.md)),
-  and only the run that made a call reads it.
+  and a call is read by the run that made it and by the run that was
+  started on its answer, and what follows that one.
 - **Who may configure a bot, and who answered, are told in the Inbox**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
   decisions 4 and 5). A row of `inbox_rows` of the kind `event`, which
@@ -501,9 +502,17 @@ instance, first met here.
   once; an edit of a title or a property gets none. No line is added to a
   page written over its live connection, to an uploaded file or to a page
   shared with the bot from outside its organization.
-- **Decided, not built: what follows an answer**
-  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).
-  No run follows an answer, so only the run that asked reads the result.
+- **A registered bot's computer starts what follows an answer**
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  decision 10). Once the last call a run waits for is answered, the bot
+  has a row of `inbox_rows` for each, of the kind `event` and about the
+  `call`, listed to the bot alone. A press and its handing over write
+  them, and the sweep writes the ones either missed, of runs answered
+  within an hour. `beginBotRun` with those rows begins the run; a run
+  told to stop gets none that starts.
+- **Decided, not built: what follows an answer for a cluster's bot**
+  (the same decision). No run follows an answer there, so only the run
+  that asked reads the result.
 - **A PC is no place, and the PC places the desktop registered are
   deleted**
   ([ADR-0349](./adr/0349-the-platform-deletes-the-pc-places-the-desktop-registered-and-keeps-every-instance-route-for-clusters.md),

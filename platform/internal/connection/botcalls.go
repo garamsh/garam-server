@@ -135,8 +135,8 @@ func (c *Calls) judged(ctx context.Context, run CallRun, owner grn.GRN, r Reques
 	return c.answer(ctx, row), nil
 }
 
-// Read answers a call to the run that made it, or ErrNoCall (ADR-0477
-// decision 12).
+// Read answers a call to the run that made it or that was begun for it,
+// or ErrNoCall (ADR-0477 decisions 10 and 12).
 func (c *Calls) Read(ctx context.Context, org, bot grn.GRN, run, id uuid.UUID) (Call, error) {
 	if c.conns == nil {
 		return Call{}, ErrNotConfigured
@@ -149,7 +149,11 @@ func (c *Calls) Read(ctx context.Context, org, bot grn.GRN, run, id uuid.UUID) (
 	if err != nil {
 		return Call{}, err
 	}
-	if call.Bot != bot || call.Run != held.ID {
+	of, err := c.ofRun(ctx, call, bot, held.ID)
+	if err != nil {
+		return Call{}, err
+	}
+	if !of {
 		return Call{}, ErrNoCall
 	}
 	if call.Result.outside() {
@@ -214,11 +218,28 @@ func (c *Calls) refused(ctx context.Context, run CallRun, r Request, refusal err
 	return refusal
 }
 
+// ofRun reports whether the run of bot made the call or was begun for it.
+func (c *Calls) ofRun(ctx context.Context, call Call, bot grn.GRN, run uuid.UUID) (bool, error) {
+	if call.Bot != bot {
+		return false, nil
+	}
+	if call.Run == run {
+		return true, nil
+	}
+	return c.store.RunBegunFor(ctx, run, call.ID)
+}
+
 // again answers a call that was sent once more.
 func (c *Calls) again(ctx context.Context, run CallRun, had Call, r Request) (Call, error) {
-	if had.Run != run.ID || !sameRequest(had, r.Connection, r.Tool, r.Arguments) {
+	of, err := c.ofRun(ctx, had, r.Bot, run.ID)
+	if err != nil {
+		return Call{}, err
+	}
+	if !of || !sameRequest(had, r.Connection, r.Tool, r.Arguments) {
 		return Call{}, ErrRequestReused
 	}
+	// The run that asks now is the one that reads the service's words.
+	had.Run = run.ID
 	return c.answer(ctx, had), nil
 }
 
