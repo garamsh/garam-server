@@ -3098,6 +3098,80 @@ func (q *Queries) PruneConnects(ctx context.Context, since pgtype.Timestamptz) e
 	return err
 }
 
+const readThreads = `-- name: ReadThreads :many
+SELECT t.id, t.last_at,
+    ((SELECT count(*) FROM emails e WHERE e.org_grn = t.org_grn AND e.thread_id = t.id
+            AND NOT e.held AND e.spam = $1::boolean)
+        + (SELECT count(*) FROM email_sends s WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
+            AND NOT $1::boolean AND s.state IN ('sent', 'returned', 'unclear')))::integer AS count,
+    EXISTS (SELECT 1 FROM email_sends s WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
+        AND s.state = 'waiting') AS waiting
+FROM email_threads t
+WHERE t.org_grn = $2 AND t.bot_grn = $3
+    AND ($4::uuid IS NULL OR t.id = $4::uuid)
+    AND ($5::timestamptz IS NULL OR t.last_at < $5
+        OR (t.last_at = $5 AND t.id > $6::uuid))
+    AND (EXISTS (SELECT 1 FROM emails e WHERE e.org_grn = t.org_grn AND e.thread_id = t.id
+            AND NOT e.held AND e.spam = $1::boolean)
+        OR (NOT $1::boolean AND EXISTS (SELECT 1 FROM email_sends s
+            WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
+                AND s.state IN ('sent', 'returned', 'unclear', 'waiting', 'delayed'))))
+ORDER BY t.last_at DESC, t.id LIMIT $7::integer
+`
+
+type ReadThreadsParams struct {
+	Spam    bool
+	OrgGrn  string
+	BotGrn  string
+	Thread  pgtype.UUID
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+}
+
+type ReadThreadsRow struct {
+	ID      pgtype.UUID
+	LastAt  pgtype.Timestamptz
+	Count   int32
+	Waiting bool
+}
+
+// ReadThreads lists a bot's threads, the newest first: in the spam
+// folder those with spam in them, and else those with an email that is
+// no spam, a send that went or one that waits.
+func (q *Queries) ReadThreads(ctx context.Context, arg ReadThreadsParams) ([]ReadThreadsRow, error) {
+	rows, err := q.db.Query(ctx, readThreads,
+		arg.Spam,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Thread,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadThreadsRow
+	for rows.Next() {
+		var i ReadThreadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LastAt,
+			&i.Count,
+			&i.Waiting,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const receivedSince = `-- name: ReceivedSince :one
 SELECT
     ((SELECT count(*) FROM emails e WHERE e.org_grn = $1 AND e.address_id = $2 AND e.kept_at >= $3)
@@ -3807,6 +3881,135 @@ func (q *Queries) Team(ctx context.Context, arg TeamParams) (string, error) {
 	return grn, err
 }
 
+const threadAttachments = `-- name: ThreadAttachments :many
+SELECT number, size FROM email_attachments
+WHERE org_grn = $1 AND email_id = $2 ORDER BY number
+`
+
+type ThreadAttachmentsParams struct {
+	OrgGrn  string
+	EmailID pgtype.UUID
+}
+
+type ThreadAttachmentsRow struct {
+	Number int32
+	Size   int64
+}
+
+func (q *Queries) ThreadAttachments(ctx context.Context, arg ThreadAttachmentsParams) ([]ThreadAttachmentsRow, error) {
+	rows, err := q.db.Query(ctx, threadAttachments, arg.OrgGrn, arg.EmailID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ThreadAttachmentsRow
+	for rows.Next() {
+		var i ThreadAttachmentsRow
+		if err := rows.Scan(&i.Number, &i.Size); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const threadEmail = `-- name: ThreadEmail :one
+SELECT id, org_grn, bot_grn, thread_id, address_id, source_id, received_at, size, attachments, spam, virus, sender_known, automatic, cut, attachments_dropped, repeated, held, kept_at, virus_checked, subject_signed, message_digest, content_sealed, key_version FROM emails WHERE org_grn = $1 AND id = $2
+`
+
+type ThreadEmailParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+func (q *Queries) ThreadEmail(ctx context.Context, arg ThreadEmailParams) (Email, error) {
+	row := q.db.QueryRow(ctx, threadEmail, arg.OrgGrn, arg.ID)
+	var i Email
+	err := row.Scan(
+		&i.ID,
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.ThreadID,
+		&i.AddressID,
+		&i.SourceID,
+		&i.ReceivedAt,
+		&i.Size,
+		&i.Attachments,
+		&i.Spam,
+		&i.Virus,
+		&i.SenderKnown,
+		&i.Automatic,
+		&i.Cut,
+		&i.AttachmentsDropped,
+		&i.Repeated,
+		&i.Held,
+		&i.KeptAt,
+		&i.VirusChecked,
+		&i.SubjectSigned,
+		&i.MessageDigest,
+		&i.ContentSealed,
+		&i.KeyVersion,
+	)
+	return i, err
+}
+
+const threadEmails = `-- name: ThreadEmails :many
+SELECT of, sent, at FROM (
+    SELECT e.id AS of, false AS sent, e.received_at AS at FROM emails e
+    WHERE e.org_grn = $1 AND e.thread_id = $2 AND NOT e.held
+    UNION ALL
+    SELECT s.key AS of, true AS sent, s.created_at AS at FROM email_sends s
+    WHERE s.org_grn = $1 AND s.thread_id = $2 AND s.state IN ('sent', 'returned', 'unclear')
+) went
+WHERE $3::timestamptz IS NULL OR at > $3
+    OR (at = $3 AND of > $4::uuid)
+ORDER BY at, of LIMIT $5::integer
+`
+
+type ThreadEmailsParams struct {
+	OrgGrn  string
+	Thread  pgtype.UUID
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+}
+
+type ThreadEmailsRow struct {
+	Of   pgtype.UUID
+	Sent bool
+	At   pgtype.Timestamptz
+}
+
+// ThreadEmails is what came and went in a thread, the oldest first.
+func (q *Queries) ThreadEmails(ctx context.Context, arg ThreadEmailsParams) ([]ThreadEmailsRow, error) {
+	rows, err := q.db.Query(ctx, threadEmails,
+		arg.OrgGrn,
+		arg.Thread,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ThreadEmailsRow
+	for rows.Next() {
+		var i ThreadEmailsRow
+		if err := rows.Scan(&i.Of, &i.Sent, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const threadOfID = `-- name: ThreadOfID :one
 SELECT i.thread_id FROM email_thread_ids i
 JOIN email_thread_parties p ON p.thread_id = i.thread_id AND p.address_digest = $1
@@ -3832,6 +4035,46 @@ func (q *Queries) ThreadOfID(ctx context.Context, arg ThreadOfIDParams) (pgtype.
 	var thread_id pgtype.UUID
 	err := row.Scan(&thread_id)
 	return thread_id, err
+}
+
+const threadSend = `-- name: ThreadSend :one
+SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, asked_by, was_delayed, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version, cleared_at FROM email_sends WHERE org_grn = $1 AND key = $2
+`
+
+type ThreadSendParams struct {
+	OrgGrn string
+	Key    pgtype.UUID
+}
+
+func (q *Queries) ThreadSend(ctx context.Context, arg ThreadSendParams) (EmailSend, error) {
+	row := q.db.QueryRow(ctx, threadSend, arg.OrgGrn, arg.Key)
+	var i EmailSend
+	err := row.Scan(
+		&i.Key,
+		&i.ID,
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.ThreadID,
+		&i.AddressID,
+		&i.State,
+		&i.Revision,
+		&i.Why,
+		&i.AskedBy,
+		&i.WasDelayed,
+		&i.Automatic,
+		&i.AnswersEmail,
+		&i.RequestDigest,
+		&i.Size,
+		&i.Attachments,
+		&i.CreatedAt,
+		&i.StateAt,
+		&i.Again,
+		&i.ServiceID,
+		&i.ContentSealed,
+		&i.KeyVersion,
+		&i.ClearedAt,
+	)
+	return i, err
 }
 
 const touchThread = `-- name: TouchThread :exec

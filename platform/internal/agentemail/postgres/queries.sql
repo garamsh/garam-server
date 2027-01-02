@@ -801,3 +801,49 @@ DELETE FROM email_send_attachments WHERE org_grn = @org_grn AND send_key = @send
 -- the counts towards a stop read it.
 -- name: DeleteUncountedAddresses :exec
 DELETE FROM email_send_addresses WHERE org_grn = @org_grn AND send_key = @send_key AND counted_at IS NULL;
+
+-- ReadThreads lists a bot's threads, the newest first: in the spam
+-- folder those with spam in them, and else those with an email that is
+-- no spam, a send that went or one that waits.
+-- name: ReadThreads :many
+SELECT t.id, t.last_at,
+    ((SELECT count(*) FROM emails e WHERE e.org_grn = t.org_grn AND e.thread_id = t.id
+            AND NOT e.held AND e.spam = @spam::boolean)
+        + (SELECT count(*) FROM email_sends s WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
+            AND NOT @spam::boolean AND s.state IN ('sent', 'returned', 'unclear')))::integer AS count,
+    EXISTS (SELECT 1 FROM email_sends s WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
+        AND s.state = 'waiting') AS waiting
+FROM email_threads t
+WHERE t.org_grn = @org_grn AND t.bot_grn = @bot_grn
+    AND (sqlc.narg(thread)::uuid IS NULL OR t.id = sqlc.narg(thread)::uuid)
+    AND (sqlc.narg(after_at)::timestamptz IS NULL OR t.last_at < sqlc.narg(after_at)
+        OR (t.last_at = sqlc.narg(after_at) AND t.id > sqlc.narg(after_id)::uuid))
+    AND (EXISTS (SELECT 1 FROM emails e WHERE e.org_grn = t.org_grn AND e.thread_id = t.id
+            AND NOT e.held AND e.spam = @spam::boolean)
+        OR (NOT @spam::boolean AND EXISTS (SELECT 1 FROM email_sends s
+            WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
+                AND s.state IN ('sent', 'returned', 'unclear', 'waiting', 'delayed'))))
+ORDER BY t.last_at DESC, t.id LIMIT @most::integer;
+
+-- ThreadEmails is what came and went in a thread, the oldest first.
+-- name: ThreadEmails :many
+SELECT of, sent, at FROM (
+    SELECT e.id AS of, false AS sent, e.received_at AS at FROM emails e
+    WHERE e.org_grn = @org_grn AND e.thread_id = @thread AND NOT e.held
+    UNION ALL
+    SELECT s.key AS of, true AS sent, s.created_at AS at FROM email_sends s
+    WHERE s.org_grn = @org_grn AND s.thread_id = @thread AND s.state IN ('sent', 'returned', 'unclear')
+) went
+WHERE sqlc.narg(after_at)::timestamptz IS NULL OR at > sqlc.narg(after_at)
+    OR (at = sqlc.narg(after_at) AND of > sqlc.narg(after_id)::uuid)
+ORDER BY at, of LIMIT @most::integer;
+
+-- name: ThreadEmail :one
+SELECT * FROM emails WHERE org_grn = @org_grn AND id = @id;
+
+-- name: ThreadSend :one
+SELECT * FROM email_sends WHERE org_grn = @org_grn AND key = @key;
+
+-- name: ThreadAttachments :many
+SELECT number, size FROM email_attachments
+WHERE org_grn = @org_grn AND email_id = @email_id ORDER BY number;
