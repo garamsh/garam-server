@@ -608,6 +608,8 @@ func TestSlackCall_OneHasTheTurnToWrite(t *testing.T) {
 		execSQL(t, w.pool, `UPDATE slack_turns SET until = now()`)
 		second, there := take()
 		require.True(t, there, "nobody held on to it")
+		execSQL(t, w.pool, `UPDATE slack_lines SET next_at = now() - interval '1 hour'`)
+		execSQL(t, w.pool, `UPDATE slack_answers SET next_at = now() - interval '1 hour'`)
 		assert.False(t, next(first))
 		require.NoError(t, w.store.EndTurn(t.Context(), first))
 		_, there = take()
