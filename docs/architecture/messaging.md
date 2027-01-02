@@ -356,6 +356,34 @@ The words of an order, and of the item that carries it on the maker's
 board, are kept the same way, as
 [organizations.md](./organizations.md) says.
 
+## A message between two people
+
+One member of an organization writes to another, one message at a time,
+and only the two read it (garam ADR-0498). Implemented by
+`platform/internal/directmessage`. It is not the queue above: nothing
+claims it, signs it or sweeps it. What a bot sends and is sent this way,
+the list of recipients and the Inbox rows are unbuilt.
+
+- **Sending asks `iam:message.send` on the organization**, which a
+  person is allowed by themself
+  ([ADR-0501](./adr/0501-a-person-writes-to-another-by-themself-where-message-send-is-asked-on-the-organization.md)).
+- **A caller names one other**, so no request names the conversation of
+  two others. One who cannot be told of is answered as one who is not
+  there.
+- **The body is sealed under the organization's key**, bound to both
+  ends, and no record, log, event or download of the organization holds
+  it.
+- **A message bears the mark of outside words** as other words do, set
+  by the database from who writes, and it is not taken back. One whose
+  writer is not known is read as outside words.
+- **A send is made once** under its sender's `requestId`, and a person
+  sends 120 an hour.
+- **The messages stay** with whoever stays when the other leaves, is
+  suspended or deletes their account, and go with the organization.
+  A suspended member neither sends nor reads
+  ([ADR-0366](./adr/0366-a-suspended-members-access-is-a-fact-of-the-policy-engine-that-a-system-forbid-denies-and-nothing-given-to-them-is-removed.md)
+  decision 2).
+
 ## A bot's mailbox
 
 The messages addressed to a bot garam declared, and how its process

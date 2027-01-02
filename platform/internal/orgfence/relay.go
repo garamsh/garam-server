@@ -106,6 +106,16 @@ func (c *counted) Deactivate(ctx context.Context, w policyrelay.Write) error {
 	return c.in(ctx, w, func(w policyrelay.Write) error { return c.Service.Deactivate(ctx, w) })
 }
 
+// Undo counts the changes an undoing rests on, as the write it makes.
+func (c *counted) Undo(ctx context.Context, w policyrelay.Write, line int64) (policyrelay.Undone, error) {
+	var out policyrelay.Undone
+	err := c.in(ctx, w, func(w policyrelay.Write) (err error) {
+		out, err = c.Service.Undo(ctx, w, line)
+		return err
+	})
+	return out, err
+}
+
 // Purge names the actor's last change where it may judge a guardrail,
 // one that names what goes, and none where it keeps them all, which
 // decides nothing and so is not refused for being early.

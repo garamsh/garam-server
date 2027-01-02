@@ -16,6 +16,7 @@ import (
 // unrecordedOperations is each write under an organization that is no row
 // of org_changes, and why.
 var unrecordedOperations = map[string]string{
+	"undoOrgChange":                     "writes nothing of its own: what it makes is recorded",
 	"checkEmailDomain":                  "looks at the DNS and sets nothing of the organization",
 	"takeKeptSecret":                    "takes once what an operation made, and the making is recorded",
 	"createIamPolicy":                   "a rule's write, which the policy service records",
@@ -44,6 +45,7 @@ var unrecordedOperations = map[string]string{
 	"takeTeamMail":                      "what a bot or a person says or takes, not the organization's setting",
 	"replyTeamMail":                     "what a bot or a person says or takes, not the organization's setting",
 	"takeBackSeatMail":                  "what a bot or a person says or takes, not the organization's setting",
+	"sendDirectMessage":                 "what a bot or a person says or takes, not the organization's setting",
 	"sendSeatMail":                      "what a bot or a person says or takes, not the organization's setting",
 	"sendRegisteredBotMail":             "what a bot or a person says or takes, not the organization's setting",
 	"takeRegisteredBotMail":             "what a bot or a person says or takes, not the organization's setting",

@@ -25,7 +25,7 @@ import (
 // reached HTTP only through the policy endpoints ADR-0174 removes.
 var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../bot/plugin_support.go", "../bot/route.go",
 	"../livechannel", "../preview", "../mail/mail.go", "../authn", "../user",
-	"../bot/agent_auth.go", "../bot/cluster_release.go", "../orgexport", "other_site.go", "app_session.go",
+	"../bot/agent_auth.go", "../bot/cluster_release.go", "../orgexport", "other_site.go", "app_session.go", "access_log_undo.go",
 	"../agentemail/unconfigured.go", "../slackapp", "../connection/connection.go", "../staffaccess"}
 
 // reasonConstants reads every `Reason*` string constant the reason
@@ -103,10 +103,7 @@ func documentedReasons(t *testing.T) []string {
 
 // unbuiltReasons is each code that operations not built yet alone raise,
 // and one of those. The line goes as that is built.
-var unbuiltReasons = map[string]string{
-	"undo_none":    "undoOrgChange",
-	"undo_changed": "undoOrgChange",
-}
+var unbuiltReasons = map[string]string{}
 
 // TestReasonCodes_AreTheOnesTheSpecificationLists holds the reason
 // constants the server raises and the codes api/openapi.yaml documents

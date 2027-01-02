@@ -45,7 +45,7 @@ func (askedStore) ValueOf(context.Context, grn.GRN, string, grn.GRN) (connection
 // unmadeCalls holds no call, and makes none.
 type unmadeCalls struct{ ownedBy }
 
-func (unmadeCalls) Run(_ context.Context, _, _ grn.GRN, run uuid.UUID) (connection.CallRun, error) {
+func (unmadeCalls) Run(_ context.Context, _, _ grn.GRN, run uuid.UUID, _ bool) (connection.CallRun, error) {
 	return connection.CallRun{ID: run, ForPerson: true}, nil
 }
 

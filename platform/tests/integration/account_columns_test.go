@@ -174,6 +174,7 @@ org_chat_reads: conversation
 org_chat_settings: conversation
 org_deletions: member_grns
 org_exports: asked_by
+direct_messages: sender_grn recipient_grn body_sealed
 org_mail: sender_grn subject body subject_sealed body_sealed
 org_messages: sender_grn recipient_grn body body_sealed request_id
 org_services: changed_by
@@ -365,6 +366,7 @@ org_deletions: org_grn confirmation
 org_export_passed: kind item_id on_grn
 org_exports: org_grn state file_key
 org_fences: org_grn
+direct_messages: org_grn request_id
 org_mail: org_grn
 org_marks: org_grn entity_type
 org_policy_writes: org_grn

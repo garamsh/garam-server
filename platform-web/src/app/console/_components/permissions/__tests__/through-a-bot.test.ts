@@ -13,9 +13,14 @@ it("names the actions the system policy gives a person only through a bot", () =
     ),
     "utf8",
   ).replace(/\/\/.*$/gm, "");
-  const named = [...policy.matchAll(/Iam::Action::"([^"]+)"/g)].map(
-    ([, name]) => `iam:${name}`,
-  );
+  // An action is named again where the policy makes an exception of it.
+  const named = [
+    ...new Set(
+      [...policy.matchAll(/Iam::Action::"([^"]+)"/g)].map(
+        ([, name]) => `iam:${name}`,
+      ),
+    ),
+  ];
   expect(named).not.toHaveLength(0);
   expect(named.sort()).toEqual([...THROUGH_A_BOT].sort());
 });
