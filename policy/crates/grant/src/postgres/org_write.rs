@@ -30,6 +30,10 @@ macro_rules! kind_sql {
     };
 }
 
+/// The names a rename moved between, and whether the rule was active
+/// before and after a write that can be undone.
+type Moved<'a> = (Option<(&'a str, &'a str)>, Option<(bool, bool)>);
+
 /// One write of an organization's policies: the transaction that holds
 /// the organization's lock from before the write is decided until it is
 /// stored, so nothing it was decided from changes in between (ADR-0473
@@ -97,15 +101,16 @@ impl OrgWrite {
         self.store.origin.undoes = Some(id);
     }
 
-    /// [`Self::record`], with the names a rename moved between.
+    /// [`Self::record`], with what else the write moved.
     async fn record_named(
         &mut self,
         policy: &str,
         (kind, step): (BodyKind, Step),
         change: (Outcome, Option<i32>, Option<i32>),
-        (renamed, active): (Option<(&str, &str)>, Option<(bool, bool)>),
+        moved: Moved<'_>,
     ) -> Result<(), Error> {
         let (outcome, from, to) = change;
+        let (renamed, active) = moved;
         let written = record_write(
             &mut self.transaction,
             &self.store.origin,

@@ -8,13 +8,13 @@ use std::str::FromStr;
 use audit::{Reverse, Undoable};
 use cedar_policy::{EntityId, EntityTypeName, EntityUid, Policy};
 use decision::{
-    Cause, Engine, EntityRef, EntitySource, Error, Hold, OnePass, OrgGrn, OrgPolicies,
+    BatchSource, Cause, Engine, EntityRef, EntitySource, Error, Hold, OnePass, OrgGrn, OrgPolicies,
     PolicySource, Role, RoleScope, entity_uid, hold, names_principal, on_everybody,
 };
 use entity::{EntityStore, Held, carried_on};
 use grant::{
     Body, BodyKind, Content, Listed, NewPolicy, OrgWrite, PermitRight, PolicyStore, Readings,
-    Status, Step, Summary, action_for, names_document_policy,
+    Status, Step, Summary, Version, action_for, names_document_policy,
 };
 use manifest::is_slug;
 use prost::Message;
@@ -159,16 +159,53 @@ struct Grounds {
     entities: Held,
 }
 
+/// Where a decision reads the rule it is about.
+trait Rules: Send + Sync {
+    fn get(&mut self, grn: &str) -> impl Future<Output = Result<Summary, grant::Error>> + Send;
+    fn versions(
+        &mut self,
+        grn: &str,
+    ) -> impl Future<Output = Result<Vec<Version>, grant::Error>> + Send;
+}
+
+impl Rules for OrgWrite {
+    async fn get(&mut self, grn: &str) -> Result<Summary, grant::Error> {
+        OrgWrite::get(self, grn).await
+    }
+
+    async fn versions(&mut self, grn: &str) -> Result<Vec<Version>, grant::Error> {
+        OrgWrite::versions(self, grn).await
+    }
+}
+
+/// The rules as they stand, read with no lock, to say what could be
+/// asked. The press asks again under the lock.
+struct AsTheyStand {
+    policies: PolicyStore,
+    org: OrgGrn,
+}
+
+impl Rules for AsTheyStand {
+    async fn get(&mut self, grn: &str) -> Result<Summary, grant::Error> {
+        self.policies.get(&self.org, grn).await
+    }
+
+    async fn versions(&mut self, grn: &str) -> Result<Vec<Version>, grant::Error> {
+        self.policies.versions(&self.org, grn).await
+    }
+}
+
 /// One write as it is decided. What it is decided from and what it
-/// stores are of one transaction, under the organization's lock.
-struct Deciding<'a> {
+/// stores are of one transaction, under the organization's lock. A list
+/// asking what could be done decides [`AsTheyStand`] instead.
+struct Deciding<'a, R = OrgWrite> {
     principal: &'a Principal,
     org: OrgGrn,
     parties: Option<Parties<'a>>,
     /// Read where there is a writer to ask.
     grounds: Option<Grounds>,
-    write: OrgWrite,
-    _turn: SemaphorePermit<'a>,
+    write: R,
+    _turn: Option<SemaphorePermit<'a>>,
     /// Whether nothing is asked to be done, only whether it could be, so
     /// that a refusal is no denial.
     quiet: bool,
@@ -310,7 +347,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             parties,
             grounds,
             write,
-            _turn: turn,
+            _turn: Some(turn),
             quiet: false,
         })
     }
@@ -321,9 +358,9 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
     /// none writes under an identifier reserved to the platform (ADR-0161,
     /// ADR-0163): that refusal is a denial of the step's action,
     /// recorded as a missing role is.
-    async fn authorize(
+    async fn authorize<R: Rules>(
         &self,
-        deciding: &Deciding<'_>,
+        deciding: &Deciding<'_, R>,
         (kind, step): (BodyKind, Step),
         (policy, roles): (&str, &[Role]),
     ) -> Result<Option<PermitRight>, ServiceError> {
@@ -742,9 +779,9 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
     /// certain to leave alone: where one of the parties may be under
     /// it, each of them holds the Owner's evidence (ADR-0473 decision
     /// 5). One on everybody asks nothing more.
-    async fn loosening(
+    async fn loosening<R: Rules>(
         &self,
-        deciding: &Deciding<'_>,
+        deciding: &Deciding<'_, R>,
         existing: &Summary,
     ) -> Result<(), ServiceError> {
         let Deciding { principal, org, .. } = deciding;
@@ -811,9 +848,9 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
 
     /// Settles whether the write may take `step` on a stored policy,
     /// its writer holding every role any version of it links.
-    async fn changing(
+    async fn changing<R: Rules>(
         &self,
-        deciding: &mut Deciding<'_>,
+        deciding: &mut Deciding<'_, R>,
         existing: &Summary,
         step: Step,
     ) -> Result<Option<PermitRight>, ServiceError> {
@@ -1132,9 +1169,9 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
     /// ones without `iam:policy.read` is told nothing of whether the
     /// policy exists or what kind it is. A write with no writer is the
     /// platform's own and is told what it names.
-    async fn lookup(
+    async fn lookup<R: Rules>(
         &self,
-        deciding: &mut Deciding<'_>,
+        deciding: &mut Deciding<'_, R>,
         policy: &str,
     ) -> Result<Summary, ServiceError> {
         self.reads_rules(deciding).await?;
@@ -1143,7 +1180,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
 
     /// Refuses parties one of whom may not read the organization's
     /// rules.
-    async fn reads_rules(&self, deciding: &Deciding<'_>) -> Result<(), ServiceError> {
+    async fn reads_rules<R: Rules>(&self, deciding: &Deciding<'_, R>) -> Result<(), ServiceError> {
         let (Some(parties), Some(grounds)) = (&deciding.parties, &deciding.grounds) else {
             return Ok(());
         };
@@ -1168,9 +1205,9 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
     /// write it is asks (ADR-0473 decision 10), and gives the right to
     /// write a `permit` where it needs one. The list and the press ask
     /// here.
-    async fn reversing(
+    async fn reversing<R: Rules>(
         &self,
-        deciding: &mut Deciding<'_>,
+        deciding: &mut Deciding<'_, R>,
         policy: &str,
         reverse: Reverse,
     ) -> Result<Option<PermitRight>, ServiceError> {
@@ -1246,35 +1283,84 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
     }
 
     /// Leaves a line undoable only where the reader may do its reverse
-    /// now, asked as the press asks it and recorded as no denial.
+    /// now, asked as the press asks it and recorded as no denial. It
+    /// takes no lock and no turn of the writes, and where it cannot be
+    /// settled no line is offered: the log is read all the same.
     async fn may_undo(
         &self,
         principal: &Principal,
         request: &proto::ListAccessRequest,
         records: &mut [audit::Record],
-    ) -> Result<(), ServiceError> {
+    ) {
         if !records.iter().any(|record| record.undoable) {
-            return Ok(());
+            return;
         }
-        let mut deciding = self
-            .deciding(
-                principal,
-                &request.org,
-                (
-                    request.writer.as_ref(),
-                    request.actor.as_ref(),
-                    &request.askers,
-                ),
-                (None, 0),
-            )
-            .await?;
-        deciding.quiet = true;
-        let org = deciding.org.as_str().to_owned();
+        if let Err(error) = self.ask_undo(principal, request, records).await {
+            tracing::warn!(%error, "whether a line is undone could not be settled");
+            for record in records {
+                record.undoable = false;
+            }
+        }
+    }
+
+    async fn ask_undo(
+        &self,
+        principal: &Principal,
+        request: &proto::ListAccessRequest,
+        records: &mut [audit::Record],
+    ) -> Result<(), ServiceError> {
+        let stores = self.stores()?;
+        let org = org_of(&request.org)?;
+        let Some(parties) = self.parties(
+            &org,
+            request.writer.as_ref(),
+            request.actor.as_ref(),
+            &request.askers,
+        )?
+        else {
+            return Err(ServiceError::NoWriter);
+        };
+        let policies = stores.policies.active_policies(&org).await?;
+        let mut named = parties.entities()?;
+        named.push(
+            entity_uid(EntityRef {
+                entity_type: "Iam::Org",
+                id: org.as_str(),
+            })
+            .map_err(Error::Evaluation)?,
+        );
+        let entities = stores
+            .entities
+            .hold(&named)
+            .await
+            .map_err(Error::EntityRead)?;
+        Self::whose_bots(&parties, &entities).await?;
+        let mut deciding = Deciding {
+            principal,
+            org: org.clone(),
+            parties: Some(parties),
+            grounds: Some(Grounds {
+                policies: OnePass::new(ActiveOf {
+                    org: org.clone(),
+                    policies,
+                }),
+                entities,
+            }),
+            write: AsTheyStand {
+                policies: stores.policies.clone(),
+                org,
+            },
+            _turn: None,
+            quiet: true,
+        };
         for record in records.iter_mut().filter(|record| record.undoable) {
-            let asked = audit::undoable(deciding.write.connection(), &org, record.id).await?;
-            record.undoable = match asked {
-                Undoable::Yes { policy, reverse } => {
-                    match self.reversing(&mut deciding, &policy, reverse).await {
+            let reverse = record
+                .outcome
+                .as_deref()
+                .and_then(|outcome| audit::reverse_of(outcome, record.version_from));
+            record.undoable = match (record.resource.as_deref(), reverse) {
+                (Some(policy), Some(reverse)) => {
+                    match self.reversing(&mut deciding, policy, reverse).await {
                         Ok(_) => true,
                         Err(refusal) if refused(&refusal) => false,
                         Err(error) => return Err(error),
@@ -1320,7 +1406,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
     }
 }
 
-impl Deciding<'_> {
+impl<R: Rules> Deciding<'_, R> {
     /// Who the write is recorded as: its writer, or the calling service
     /// for a write from a membership.
     fn author(&self) -> String {
@@ -1456,7 +1542,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                 reserved: &grant::RESERVED_PREFIXES,
             })
             .await?;
-        self.may_undo(principal, request, &mut read.records).await?;
+        self.may_undo(principal, request, &mut read.records).await;
         Ok(proto::ListAccessResponse {
             records: read.records.iter().map(audit_record_of).collect(),
             denials_incomplete: read.denials_incomplete || (request.denials && !settled),

@@ -48,9 +48,11 @@ pub struct Later {
 }
 
 /// A write that is of something undone, and neither an undoing nor
-/// undone. `r` is the record.
+/// undone. A rule an app's install wrote (`install-`) is the
+/// platform's, and is not undone. `r` is the record.
 const REVERSIBLE: &str = "r.kind = 'write' AND r.part_of_change IS NULL
     AND r.undoes IS NULL AND r.undone_by IS NULL AND r.is_active IS NOT NULL
+    AND split_part(r.resource, '/', 4) NOT LIKE 'install-%'
     AND ((r.outcome = 'activated' AND NOT r.was_active)
       OR r.outcome = 'deactivated'
       OR (r.outcome = 'rolled-back' AND r.version_from <> r.version_to))";
@@ -116,12 +118,23 @@ pub async fn undoable(
         return later(connection, org, &policy, id).await;
     }
     let outcome: String = row.try_get("outcome").map_err(Error::Store)?;
-    let reverse = match outcome.as_str() {
-        "activated" => Reverse::Deactivate,
-        "deactivated" => Reverse::Activate,
-        _ => Reverse::RollBack(row.try_get("version_from").map_err(Error::Store)?),
-    };
-    Ok(Undoable::Yes { policy, reverse })
+    let from: Option<i32> = row.try_get("version_from").map_err(Error::Store)?;
+    Ok(match reverse_of(&outcome, from) {
+        Some(reverse) => Undoable::Yes { policy, reverse },
+        None => Undoable::Never,
+    })
+}
+
+/// What undoing a write does, by what it did and the default it moved
+/// from.
+#[must_use]
+pub fn reverse_of(outcome: &str, version_from: Option<i32>) -> Option<Reverse> {
+    match outcome {
+        "activated" => Some(Reverse::Deactivate),
+        "deactivated" => Some(Reverse::Activate),
+        "rolled-back" => version_from.map(Reverse::RollBack),
+        _ => None,
+    }
 }
 
 async fn later(
