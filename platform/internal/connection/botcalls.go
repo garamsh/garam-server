@@ -42,6 +42,9 @@ type Request struct {
 	Arguments json.RawMessage
 	Why       string
 	ID        uuid.UUID
+	// RefuseAsked refuses a call a person would be asked about, as
+	// ErrWouldAsk: nothing is asked, recorded or told.
+	RefuseAsked bool
 }
 
 // Make decides one call of a bot and does it, asks it or refuses it
@@ -87,7 +90,7 @@ const judgements = 3
 func (c *Calls) judged(ctx context.Context, run CallRun, owner grn.GRN, r Request) (Call, error) {
 	d, err := c.conns.decide(ctx, c.rules, c.store, asked{
 		Org: r.Org, Bot: r.Bot, Owner: owner, Connection: r.Connection, Tool: r.Tool, Arguments: r.Arguments,
-		ForPerson: run.ForPerson, Askers: run.Askers,
+		ForPerson: run.ForPerson, Askers: run.Askers, RefuseAsked: r.RefuseAsked,
 	})
 	if errors.Is(err, ErrBlocked) || errors.Is(err, ErrPersonOnly) {
 		return Call{}, c.refused(ctx, run, r, err)
