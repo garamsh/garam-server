@@ -147,8 +147,8 @@ now answers.
 - Spam keeps no attachment and has no Inbox row. Where the service's
   virus check did not answer, that is kept apart, and what such an email
   holds beside its text goes to no bot.
-- Not built: releasing or deleting what is held, and deleting spam after
-  30 days.
+- Spam is deleted 30 days after it came, with its attachments.
+- Not built: releasing or deleting what is held.
 
 ### Keeping
 
@@ -169,6 +169,11 @@ now answers.
 - Email is the organization's. It stays, read by nobody, where a
   registration, a member or an account ends, until an administrator names
   who is responsible or deletes it. No log holds an address or a word.
+- Spam and what a send that reached nobody said have a term of 30 days,
+  from when it came or ended. The send stays as a record. What was sent,
+  came back, has no known outcome or was ended without one is not deleted
+  for its age
+  ([ADR-0493](./adr/0493-what-a-send-that-did-not-go-said-is-deleted-thirty-days-after-it-ended.md)).
 
 ### Sending
 
