@@ -78,7 +78,6 @@ api:
   emailSignUp: true
   accountDeletion: true
   orgExports: true
-  moveTasks: true
   sealWords: true
   remoteDevices: true
   photoUploads: true

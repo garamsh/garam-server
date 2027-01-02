@@ -174,6 +174,8 @@ org_exports: asked_by
 org_mail: sender_grn subject body subject_sealed body_sealed
 org_messages: sender_grn recipient_grn body body_sealed request_id
 org_services: changed_by
+bot_work_settings: changed_by
+orgs: bot_work_changed_by
 org_deletions: erasing_by
 service_erasures: subject_grn
 org_work_items: assignee_grn given_by_grn title context
@@ -266,6 +268,7 @@ bot_recoveries: bot_grn request_id operation_ref body_sha256
 bot_reports: instance_grn report
 bot_run_places: instance_grn bot_grn
 bot_runs: org_grn bot_grn kind instance_grn ended
+bot_work_settings: org_grn bot_grn
 bot_seat_mail: id seat_grn
 bot_seat_moves: seat_grn org_grn what request_id
 bot_seat_request_rights: request_id right_id kind resource role

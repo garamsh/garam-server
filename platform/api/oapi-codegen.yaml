@@ -30,9 +30,9 @@ output-options:
     - getBotEmailSendAttachment
     - getBotEmailThread
     - getBotRun
-    - getBotWork
     - getEmailAddress
     - getOrgBotWork
+    - giveBotSlackChannel
     - giveEmailAddress
     - listBotAutomations
     - listBotEmailRunPages
@@ -53,5 +53,3 @@ output-options:
     - stopBotRun
     - undoOrgChange
     - updateBotAutomation
-    - updateBotWork
-    - updateOrgBotWork

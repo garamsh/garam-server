@@ -629,7 +629,11 @@ WHERE token_hash = sqlc.arg('token_hash') AND accepted_by IS NULL
 -- name: ExportOrg :one
 SELECT json_strip_nulls(json_build_object('id', grn, 'name', name, 'createdAt', created_at, 'updatedAt', updated_at,
     'ordersPerMonth', orders_per_month, 'ordersPerPersonDay', orders_per_person_day, 'botHoursPerMonth', bot_hours_per_month,
-    'documentsDefaultRole', cowork_default_role, 'errands', errands, 'botInternet', bot_internet, 'botHosts', bot_hosts)) AS value
+    'documentsDefaultRole', cowork_default_role, 'errands', errands, 'botInternet', bot_internet, 'botHosts', bot_hosts,
+    'botWorkStopped', bot_work_stopped, 'botWorkChangedBy', bot_work_changed_by, 'botWorkChangedAt', bot_work_changed_at,
+    'botWork', (SELECT json_agg(json_strip_nulls(json_build_object('bot', s.bot_grn, 'on', s.switched_on,
+            'changedBy', s.changed_by, 'changedAt', s.changed_at)) ORDER BY s.bot_grn)
+        FROM bot_work_settings s WHERE s.org_grn = @org_grn))) AS value
 FROM orgs WHERE grn = @org_grn;
 
 -- name: ExportMembers :many

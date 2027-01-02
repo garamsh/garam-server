@@ -66,9 +66,13 @@ func (s *Server) emailDomainOf(r *http.Request, orgSlug apigen.Org, id apigen.Em
 	return s.emailDomains.Get(r.Context(), o, parsed)
 }
 
-// ListEmailDomains lists an organization's domains, the newest first.
+// ListEmailDomains lists an organization's domains, the newest first. An
+// empty page says none was connected, never that there is no mail service.
 func (s *Server) ListEmailDomains(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListEmailDomainsParams) {
 	o, err := s.emailAdministrator(r, orgSlug)
+	if err == nil && s.emailDomains == nil {
+		err = agentemail.ErrUnconfigured
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -85,17 +89,14 @@ func (s *Server) ListEmailDomains(w http.ResponseWriter, r *http.Request, orgSlu
 			return
 		}
 	}
-	var domains []agentemail.Domain
-	if s.emailDomains != nil {
-		// One more than the page says whether another follows.
-		domains, err = s.emailDomains.List(r.Context(), o, after, page.Size+1)
-		if errors.Is(err, agentemail.ErrNotFound) {
-			err = listfilter.ErrToken
-		}
-		if err != nil {
-			writeError(w, err)
-			return
-		}
+	// One more than the page says whether another follows.
+	domains, err := s.emailDomains.List(r.Context(), o, after, page.Size+1)
+	if errors.Is(err, agentemail.ErrNotFound) {
+		err = listfilter.ErrToken
+	}
+	if err != nil {
+		writeError(w, err)
+		return
 	}
 	out := apigen.EmailDomainPage{Domains: []apigen.EmailDomain{}}
 	if len(domains) > page.Size {

@@ -269,20 +269,6 @@ or a subscription confirmation (ADR-0359). It holds one session
 connection for `LISTEN`, from which a goroutine relays turn events
 (`platform/internal/watch/postgres/postgres_relay.go:152`).
 
-### The move of tasks
-
-An organization that holds nothing of before moves by itself. One that
-holds tasks, notices, questions or errands of before waits, on the old
-operations, and `garam tasks status` names it (ADR-0494).
-
-1. **Deploy with `api.moveTasks` off**, its default. A rolling deploy
-   will do: the mark of an empty organization waits for the writes of an
-   api of the version before.
-2. **Turn `api.moveTasks` on** (`GARAM_TASKS_MOVE=true`) once no api of a
-   version before is left, with `api.recreate: true` where the deploy
-   that turns it on could still leave one. The waiting organizations are
-   moved at the next turn.
-
 ## garam/server: serve machine
 
 `garam serve machine` is the machine listener: it terminates server
@@ -533,6 +519,19 @@ The deletion of an account or an organization asks each service, and
    as it is, with what Cowork held of it possibly gone; its owner
    deletes it again. The down migration lets such a deletion lapse after
    ten minutes, and a rollback of the program alone does not.
+
+### The release that removes the move of tasks
+
+No task of before is moved, and a migration marks every organization
+moved (ADR-0499).
+
+1. **After the release of ADR-0494, with no `api` older than that one
+   left running.** An older `api` makes an organization without the
+   mark, which nothing marks after this release, and its tasks answer
+   nothing.
+2. **`api.moveTasks` and `GARAM_TASKS_MOVE` are gone** from the chart
+   and the program; drop them from the values.
+3. **There is no way back to a release that kept the tasks of before.**
 
 ### Restoring a backup
 

@@ -33,6 +33,7 @@ import (
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -417,10 +418,6 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	tasksMoveAll, err := envBool(envTasksMove, "false")
-	if err != nil {
-		return err
-	}
 	defaultEngine, err := bot.ParseEngine(envOr(envDefaultBotEngine, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envDefaultBotEngine))
@@ -475,6 +472,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
+		WithBotSwitches(botswitchpg.New(pool)).
 		WithPolicyRelay(countedRelay(relay, pool)).
 		WithMemberships(policyfeedpg.NewStore(pool)).
 		WithFence(fence).
@@ -647,9 +645,6 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := countStartsRefusedFull(obs.registry, srv); err != nil {
 		return err
 	}
-	// Who may read a page, as the move of tasks asks it.
-	reads := srv.MoveReads(orgReaders(documents))
-	documents.WithHeldTasks(tasks, reads)
 	// A role a bot was given with its seat, that the request that gave it
 	// did not tell the policy service of (ADR-0393).
 	go srv.TellSeatRoles(orgchange.ByGaram(ctx), seatRolesToldEvery)
@@ -679,12 +674,6 @@ func serveAPI(cmd *cobra.Command) error {
 	addr := envOr(envHTTPAddr, ":8080")
 	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, notices), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
-	left, err := forbiddenGauge(obs.registry)
-	if err != nil {
-		return err
-	}
-	go moveTasks(ctx, mover{documents: documents, tasks: tasks, seats: seats.TaskMovesLeft, may: reads,
-		rules: srv.MoveRules(tasks.OldestOwner), all: tasksMoveAll}, left, obs.logger)
 	return obs.serveThenDrain(ctx, httpSrv, httpSrv.ListenAndServe, asks.Drain, appconn.DrainWithin)
 }
 

@@ -546,7 +546,7 @@ func (s oneTaskErrand) Open(_ context.Context, org grn.GRN) error {
 	if org == s.held.Org {
 		return nil
 	}
-	return task.ErrMoving
+	return task.ErrNotFound
 }
 
 func (s oneTaskErrand) ErrandsOfPC(context.Context, string, string, string) ([]task.OwnErrand, error) {

@@ -1,0 +1,2 @@
+-- The marks stay: there is no way back to the old form (garam-server
+-- ADR-0499).

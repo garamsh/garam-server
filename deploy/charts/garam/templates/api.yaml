@@ -344,10 +344,6 @@ spec:
             - name: GARAM_ORG_EXPORTS
               value: "true"
             {{- end }}
-            {{- if .Values.api.moveTasks }}
-            - name: GARAM_TASKS_MOVE
-              value: "true"
-            {{- end }}
             {{- with .Values.api.remoteDevices }}
             - name: GARAM_REMOTE_DEVICES
               {{- if kindIs "bool" . }}

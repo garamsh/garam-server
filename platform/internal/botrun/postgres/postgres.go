@@ -264,6 +264,23 @@ func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, requ
 	return keep(ctx, q, botrun.Place{Session: b.Session})
 }
 
+// Asked implements botrun.Runs.
+func (s *Store) Asked(ctx context.Context, id string, org, bot grn.GRN) ([]botrun.Asker, error) {
+	run, ok := parse(id)
+	if !ok {
+		return nil, nil
+	}
+	rows, err := s.q.AskedInRun(ctx, db.AskedInRunParams{OrgGrn: org.String(), BotGrn: bot.String(), RunID: run})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read who asked in a bot run", nil, nil)
+	}
+	out := make([]botrun.Asker, len(rows))
+	for i, r := range rows {
+		out[i] = botrun.Asker{Who: r.WhoGrn, Subject: r.SubjectGrn, Actor: r.ActorGrn, Owns: r.Owns}
+	}
+	return out, nil
+}
+
 // Askers implements botrun.Holder.
 func (s *Store) Askers(ctx context.Context, id string) ([]string, error) {
 	run, ok := parse(id)

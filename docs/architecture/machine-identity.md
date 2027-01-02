@@ -586,6 +586,18 @@ them.
   words are in it, and how it ended. It holds no word. Who asked for it
   is `bot_run_askers`. A trigger refuses to lower the mark or to undo an
   end, whoever writes.
+- **Every policy question about a bot in its run is asked of who asked
+  in it too** (ADR-0475 decision 6). The request holds the run it was
+  accepted with, and the client every question goes through puts the
+  question to each asker beside the bot's own parties
+  (`platform/internal/asking`), so no route does it itself. A chat
+  turn's askers bound what manages an organization alone. An owner's own
+  turn asks nobody else unless somebody other than the owner asked in it,
+  and then it is bounded as a run of any other kind is: in every action
+  but the reach of a connector. A run that goes by itself and whose
+  askers cannot all be named is refused when its token is accepted. An
+  asker's question is asked without recording a refusal under their name.
+  The places that decide without the policy service are not built.
 - **A chat turn's hand-out makes one**, in the transaction that claims
   the turn, and `pollBotChat` answers its ID. The run ends with the
   turn: a trigger on `bot_chat_turns` ends it as the turn completes or
@@ -637,6 +649,20 @@ them.
   (`namesRunsSince`).
 - **A server that reads no runs answers no bot of an organization**, but
   `unavailable`: it could not tell a place that names its runs.
+- **Two switches keep given work from starting a cluster's bot** (ADR-0475
+  decision 11): the bot's (`bot_work_settings`, `updateBotWork`) and its
+  organization's (`updateOrgBotWork`). No row is on. A bot whose
+  declaration names a subscription is off whatever its row says, as
+  garam does not know who signed in with it. A row stays when how the
+  bot reaches its model changes, since deleting it would turn on a bot a
+  person turned off, and goes with the declaration. Nothing asks the
+  switches at a hand-out yet. The hand-out of given work is to ask
+  `botswitch/postgres.Store.Held` in the transaction that makes the run,
+  before it locks a turn, which holds both switches, so a stop pressed
+  meanwhile waits and then reaches the run. Turning one off tells the
+  open runs that nobody's turn began to stop, and writes the stop on
+  their turns. Who may give a bot work (decision 12) is not built:
+  `updateBotWork` answers 503 to `giving`.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose
