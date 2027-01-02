@@ -16,7 +16,26 @@
 --       time alone, so that one Slack tells of again is not kept.
 --
 -- What this does to stored rows: nothing.
+--
+-- The tables its rows name are locked first. A lock that is not had in 5
+-- seconds is given up, and asked for again, 12 times in all, as migration
+-- 000276 does.
 SET LOCAL lock_timeout = '5s';
+DO $$
+BEGIN
+    FOR v_try IN 1..12 LOOP
+        BEGIN
+            LOCK TABLE orgs, users, cowork_space_keys, slack_channels IN SHARE ROW EXCLUSIVE MODE;
+            RETURN;
+        EXCEPTION WHEN lock_not_available THEN
+            IF v_try = 12 THEN
+                RAISE;
+            END IF;
+        END;
+        PERFORM pg_sleep(1);
+    END LOOP;
+END
+$$;
 
 CREATE TABLE slack_threads (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),

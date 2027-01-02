@@ -20,15 +20,17 @@ type Event struct {
 	Text string `json:"text"`
 	// TS is the message's time, which is its name in its channel, and
 	// ThreadTS its thread's first message's.
-	TS       string    `json:"ts"`
-	ThreadTS string    `json:"thread_ts"`
-	Edited   *struct{} `json:"edited"`
-	BotID    string    `json:"bot_id"`
-	AppID    string    `json:"app_id"`
-	// DeletedTS is the message a deletion is of, and Message what a change
-	// left in the place of one.
+	TS       string `json:"ts"`
+	ThreadTS string `json:"thread_ts"`
+	// Edited is who changed the words, and when.
+	Edited *Edit  `json:"edited"`
+	BotID  string `json:"bot_id"`
+	AppID  string `json:"app_id"`
+	// DeletedTS is the message a deletion is of, Message what a change left
+	// in the place of one, and Previous what was there.
 	DeletedTS string `json:"deleted_ts"`
 	Message   *Event `json:"message"`
+	Previous  *Event `json:"previous_message"`
 	// Attachments and Files are what Slack sends beside the text: a message
 	// that was shared, a preview, a file.
 	Attachments json.RawMessage `json:"attachments"`
@@ -36,6 +38,11 @@ type Event struct {
 	// SharedOutside is whether the channel is shared with another company,
 	// nil where Slack does not say. The event's envelope carries it.
 	SharedOutside *bool `json:"-"`
+}
+
+// Edit is the last change of a message's words.
+type Edit struct {
+	TS string `json:"ts"`
 }
 
 // Rows is what garam's own rows say of an event's writer and workspace.
@@ -68,6 +75,25 @@ const (
 	Deletion
 )
 
+// tombstone is the subtype of what stands in the place of a deleted message
+// that was answered.
+const tombstone = "tombstone"
+
+// says reports whether e is was with nobody's hand on its words: Slack tells
+// of a preview it put under a message, and of an answer to it, as of a
+// change (ADR-0478 §Errata).
+func (e Event) says(was *Event) bool {
+	return was != nil && e.Subtype != tombstone && was.Subtype != tombstone && e.Text == was.Text && e.editedAt() == was.editedAt()
+}
+
+// editedAt is when the words were changed last, empty where they never were.
+func (e Event) editedAt() string {
+	if e.Edited == nil {
+		return ""
+	}
+	return e.Edited.TS
+}
+
 // thread is the time of the first message of the thread of e, which e is
 // itself where nobody answered anything.
 func (e Event) thread() string { return cmp.Or(e.ThreadTS, e.TS) }
@@ -93,7 +119,7 @@ func sortMessage(e Event, r Rows) (Sort, string) {
 	case e.Subtype == "message_deleted":
 		return gone(e.DeletedTS)
 	case e.Subtype == "message_changed":
-		if e.Message == nil {
+		if e.Message == nil || e.Message.says(e.Previous) {
 			return Nothing, ""
 		}
 		return gone(e.Message.TS)

@@ -178,7 +178,8 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 	// A turn nobody typed is answered with no words, which a person's
 	// turn may not be.
 	if s.given != nil {
-		switch err := s.given.Answered(r.Context(), bot, turn, claim, submitted.Body); {
+		failed := submitted.Failure != nil && submitted.Failure.Alone
+		switch err := s.given.Answered(r.Context(), bot, turn, claim, submitted.Body, failed); {
 		case err == nil:
 			writeJSON(w, http.StatusCreated, machinegen.BotChatReply{Id: turn, SentAt: time.Now().UTC()})
 			return

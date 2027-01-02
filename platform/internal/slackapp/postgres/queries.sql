@@ -207,11 +207,12 @@ WHERE c.id = ANY (@ids::uuid[])
 ORDER BY b.channel_id, b.bot_grn;
 
 -- name: HoldGift :one
--- Whether the bot has the workspace's connection, which it then keeps until
--- the transaction ends.
-SELECT true::bool AS given FROM connection_bots
-WHERE org_grn = @org_grn AND name = @connection AND bot_grn = @bot_grn
-FOR SHARE;
+-- Whether the bot, which has the workspace's connection and then keeps it
+-- until the transaction ends, runs on its owner's computer.
+SELECT EXISTS (SELECT 1 FROM registered_bots r WHERE r.grn = g.bot_grn AND r.state = 'active')::boolean AS on_computer
+FROM connection_bots g
+WHERE g.org_grn = @org_grn AND g.name = @connection AND g.bot_grn = @bot_grn
+FOR SHARE OF g;
 
 -- name: LockChannel :one
 -- The channel of one of the organization's workspaces, and who was picked.
@@ -234,11 +235,10 @@ DELETE FROM slack_channel_bots WHERE channel_id = @channel_id AND bot_grn = @bot
 -- name: PickUnnamed :exec
 UPDATE slack_channels SET unnamed_bot = sqlc.narg('bot_grn') WHERE id = @id;
 
--- name: HoldCalledChannel :one
--- A channel some bot was given, by Slack's ID of it.
-SELECT c.id FROM slack_channels c
+-- name: HoldNamedChannel :one
+-- A channel by Slack's ID of it, and whether some bot was given it.
+SELECT c.id, EXISTS (SELECT 1 FROM slack_channel_bots b WHERE b.channel_id = c.id)::boolean AS given FROM slack_channels c
 WHERE c.team_id = @team_id AND c.channel = @channel
-  AND EXISTS (SELECT 1 FROM slack_channel_bots b WHERE b.channel_id = c.id)
 FOR KEY SHARE;
 
 -- name: LockMessage :exec
@@ -300,6 +300,10 @@ DELETE FROM slack_words WHERE id IN (
 -- name: DeleteOldGone :exec
 DELETE FROM slack_words_gone WHERE gone_at < @before;
 
+-- name: DeleteOldAnswers :exec
+-- Answers nobody took, as where the app was taken out of the deployment.
+DELETE FROM slack_answers WHERE said_at < @before;
+
 -- name: DeleteOldCalls :exec
 DELETE FROM slack_calls WHERE called_at < @before;
 
@@ -316,20 +320,21 @@ VALUES (@bot_grn, @org_grn::text, 'slack', @bot_grn::text || '/slack-thread/' ||
 -- garam's line about a call, looked at now.
 INSERT INTO slack_lines (call_id, channel_id, thread)
 SELECT @call_id, t.channel_id, t.thread FROM slack_threads t WHERE t.id = @thread_id
-ON CONFLICT (call_id) DO UPDATE SET next_at = now();
+ON CONFLICT (call_id) DO UPDATE SET next_at = now(), starts = slack_lines.starts + 1;
 
 -- name: WaitingCalls :many
 -- The calls of a bot that no run was started for, those never weighed
--- first. One is over where nothing may start any more: its words are gone,
--- the bot has the channel or the connection no more, or its row was put
--- away. Who called is asked about by who starts it.
+-- first. One is over where nothing may start any more: its words are gone
+-- or its row was put aside, or it has left the channel, which the bot, or
+-- the connection, is given no more. Who called is asked about by who starts
+-- it.
 SELECT i.id, c.id AS call_id, c.user_grn, w.thread_id,
-    (w.id IS NULL OR i.done_at IS NOT NULL
-        OR NOT EXISTS (SELECT 1 FROM slack_channel_bots b
+    (w.id IS NULL OR i.done_at IS NOT NULL)::boolean AS over,
+    (NOT EXISTS (SELECT 1 FROM slack_channel_bots b
             JOIN slack_channels ch ON ch.id = b.channel_id
             JOIN slack_workspaces s ON s.team_id = ch.team_id
             JOIN connection_bots g ON g.org_grn = s.org_grn AND g.name = s.name AND g.bot_grn = b.bot_grn
-            WHERE b.channel_id = w.channel_id AND b.bot_grn = c.bot_grn))::boolean AS over
+            WHERE b.channel_id = w.channel_id AND b.bot_grn = c.bot_grn))::boolean AS lost
 FROM inbox_rows i
 JOIN slack_calls c ON c.id = i.of_id
 LEFT JOIN slack_words w ON w.call_id = c.id
@@ -347,12 +352,12 @@ FOR UPDATE;
 -- What a call said, which is deleted only after this transaction.
 SELECT id FROM slack_words WHERE call_id = @call_id FOR SHARE;
 
--- name: RefuseCalls :exec
--- Rows that start nothing any more, and what their line then says.
+-- name: CloseCalls :exec
+-- Rows that start nothing any more, and why, which their line then says.
 WITH closed AS (
     UPDATE inbox_rows SET started = true WHERE id = ANY (@ids::uuid[]) AND NOT started RETURNING of_id
 )
-UPDATE slack_lines l SET refused = true, next_at = now() FROM closed WHERE l.call_id = closed.of_id;
+UPDATE slack_lines l SET closed = @why::text, next_at = now() FROM closed WHERE l.call_id = closed.of_id;
 
 -- name: HoldConversation :many
 -- The runs of the latest conversation the bot had in the thread, with who
@@ -421,12 +426,13 @@ WITH next AS (
     SELECT n.call_id FROM slack_lines n WHERE n.next_at <= now() ORDER BY n.next_at LIMIT @most FOR UPDATE SKIP LOCKED
 ), held AS (
     UPDATE slack_lines l SET next_at = now() + @lease::interval FROM next WHERE l.call_id = next.call_id
-    RETURNING l.call_id, l.channel_id, l.thread, l.refused, l.answer, l.says, l.ts
+    RETURNING l.call_id, l.channel_id, l.thread, l.closed, l.answer, l.says, l.ts, l.starts
 )
-SELECT h.call_id, h.channel_id, h.thread, h.refused, coalesce(h.answer, '')::text AS answer, h.says, coalesce(h.ts, '')::text AS ts,
+SELECT h.call_id, h.channel_id, h.thread, coalesce(h.closed, '')::text AS closed, coalesce(h.answer, '')::text AS answer, h.says, coalesce(h.ts, '')::text AS ts, h.starts,
     ch.channel, w.team_id, w.org_grn, w.name, w.bot_user, w.installed_at,
     c.called_at,
     EXISTS (SELECT 1 FROM slack_words s WHERE s.call_id = h.call_id)::boolean AS words,
+    EXISTS (SELECT 1 FROM slack_words_gone g WHERE g.channel_id = h.channel_id AND g.ts = c.ts)::boolean AS deleted,
     EXISTS (SELECT 1 FROM slack_answers a WHERE a.call_id = h.call_id)::boolean AS answering,
     (run.id IS NOT NULL)::boolean AS has_run,
     coalesce(run.ended, '')::text AS ended, coalesce(run.begun, false)::boolean AS begun,
@@ -450,7 +456,7 @@ LEFT JOIN connection_calls made ON made.org_grn = c.org_grn AND made.bot_grn = c
 UPDATE slack_lines SET says = @says, ts = sqlc.narg('ts'), next_at = now() + @after::interval WHERE call_id = @call_id;
 
 -- name: EndLine :exec
-DELETE FROM slack_lines WHERE call_id = @call_id;
+DELETE FROM slack_lines WHERE call_id = @call_id AND starts = @starts;
 
 -- name: AddNotice :exec
 -- What somebody in a channel is told alone, once in ten minutes.

@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -131,7 +132,7 @@ func (w *slackCallWorld) begun(t *testing.T) chat.Turn {
 
 func (w *slackCallWorld) answered(t *testing.T, turn chat.Turn, said string) {
 	t.Helper()
-	require.NoError(t, w.work.Answered(t.Context(), w.bot, turn.ID, turn.Cursor, said))
+	require.NoError(t, w.work.Answered(t.Context(), w.bot, turn.ID, turn.Cursor, said, false))
 	_, _ = w.poll(t, turn.Cursor)
 }
 
@@ -353,30 +354,39 @@ func TestSlackCall_WhatIsDeletedMeanwhile(t *testing.T) {
 }
 
 func TestSlackCall_IsHeldAndRefused(t *testing.T) {
-	refused := func(t *testing.T, w *slackCallWorld) {
+	refused := func(t *testing.T, w *slackCallWorld, says slackcall.Saying) {
 		t.Helper()
 		_, there := w.poll(t, "")
 		assert.False(t, there)
 		assert.Equal(t, []string{"true"}, texts(t, w.pool, `SELECT started::text FROM inbox_rows WHERE kind = 'slack'`))
-		assert.Equal(t, []string{"post C1 " + w.at(0) + " " + slackcall.Words(slackcall.SaysRefused)}, w.writes(t))
+		assert.Equal(t, []string{"post C1 " + w.at(0) + " " + slackcall.Words(says)}, w.writes(t))
 		assert.Empty(t, w.writes(t), "it is said once")
 	}
-	for name, was := range map[string]func(t *testing.T, w *slackCallWorld){
-		"who called may not give the bot work": func(_ *testing.T, w *slackCallWorld) { w.refused[w.cal.String()] = true },
-		"the bot has the channel no more":      func(t *testing.T, w *slackCallWorld) { execSQL(t, w.pool, `DELETE FROM slack_channel_bots`) },
-		"the bot put its row away": func(t *testing.T, w *slackCallWorld) {
+	for name, c := range map[string]struct {
+		was  func(t *testing.T, w *slackCallWorld)
+		says slackcall.Saying
+	}{
+		"who called may not give the bot work": {func(_ *testing.T, w *slackCallWorld) { w.refused[w.cal.String()] = true }, slackcall.SaysRefused},
+		"the bot has the channel no more": {func(t *testing.T, w *slackCallWorld) {
+			execSQL(t, w.pool, `DELETE FROM slack_channel_bots`)
+		}, slackcall.SaysLost},
+		"the bot put its row away": {func(t *testing.T, w *slackCallWorld) {
 			execSQL(t, w.pool, `UPDATE inbox_rows SET done_at = now() WHERE kind = 'slack'`)
-		},
-		"who called is suspended": func(t *testing.T, w *slackCallWorld) {
+		}, slackcall.SaysStopped},
+		"three days are over": {func(t *testing.T, w *slackCallWorld) {
+			execSQL(t, w.pool, `UPDATE slack_calls SET called_at = called_at - interval '3 days'`)
+			require.NoError(t, w.words.SweepWords(t.Context(), w.now.Add(slackapp.WordsKept)))
+		}, slackcall.SaysExpired},
+		"who called is suspended": {func(t *testing.T, w *slackCallWorld) {
 			_, err := w.pool.Exec(orgchange.ByGaram(t.Context()), `UPDATE org_members SET suspended_at = now() WHERE user_grn = $1`, w.cal.String())
 			require.NoError(t, err)
-		},
+		}, slackcall.SaysRefused},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newSlackCallWorld(t, botrun.Limits{})
 			w.says(t, "UCAL", "<@UT1> what is left?", 0, "")
-			was(t, w)
-			refused(t, w)
+			c.was(t, w)
+			refused(t, w, c.says)
 		})
 	}
 	t.Run("past a limit it waits and its thread says so", func(t *testing.T) {
@@ -475,7 +485,13 @@ func TestSlackCall_TheLineSaysHowItEnded(t *testing.T) {
 		"the bot lost the channel": {func(t *testing.T, w *slackCallWorld, turn chat.Turn) {
 			execSQL(t, w.pool, `DELETE FROM slack_channel_bots`)
 			w.answered(t, turn, "The deck.")
-		}, slackcall.SaysUnposted},
+		}, slackcall.SaysWithheld},
+		"it failed with nothing said": {func(t *testing.T, w *slackCallWorld, turn chat.Turn) {
+			require.NoError(t, w.work.Answered(t.Context(), w.bot, turn.ID, turn.Cursor, "API Error: 529 overloaded", true))
+			_, _ = w.poll(t, turn.Cursor)
+			assert.Equal(t, string(botrun.EndedFailed), w.ended(t, turn.Run))
+			assert.Empty(t, texts(t, w.pool, `SELECT call_id::text FROM slack_answers`), "what it failed with is kept for nobody")
+		}, slackcall.SaysStopped},
 		"nobody knows whether it was posted": {func(t *testing.T, w *slackCallWorld, turn chat.Turn) {
 			w.rooms.mu.Lock()
 			w.rooms.reply = func(rw http.ResponseWriter) bool { rw.WriteHeader(http.StatusBadGateway); return true }
@@ -495,6 +511,58 @@ func TestSlackCall_TheLineSaysHowItEnded(t *testing.T) {
 			assert.Empty(t, texts(t, w.pool, `SELECT call_id::text FROM slack_lines`))
 		})
 	}
+}
+
+// Slack tells of an answer under a message, garam's own line too, and of a
+// link's preview, as of a change of it. Nobody changed its words, so the call
+// goes on (ADR-0478 §Errata).
+func TestSlackCall_GoesOnWhereSlackTellsOfAnAnswerUnderIt(t *testing.T) {
+	w := newSlackCallWorld(t, botrun.Limits{})
+	const asked = "<@UT1> what is left?"
+	w.says(t, "UCAL", asked, 0, "")
+	turn := w.begun(t)
+	assert.Equal(t, []string{"post C1 " + w.at(0) + " " + slackcall.Words(slackcall.SaysWorking)}, w.writes(t))
+	was := map[string]any{"type": "message", "user": "UCAL", "text": asked, "ts": w.at(0)}
+	is := map[string]any{"reply_count": 1, "thread_ts": w.at(0)}
+	maps.Copy(is, was)
+	w.tells(t, map[string]any{"subtype": "message_changed", "user": nil, "text": nil, "message": is, "previous_message": was})
+	assert.Len(t, w.kept(t), 1)
+	assert.Empty(t, w.forgotten(t))
+	assert.Equal(t, "open", w.ended(t, turn.Run))
+
+	w.answered(t, turn, "The deck.")
+	for range 2 {
+		require.NoError(t, w.answers.Post(t.Context()))
+	}
+	assert.Len(t, w.rooms.posted(), 1)
+	assert.Equal(t, []string{"delete C1 1600000000.000001"}, w.writes(t))
+}
+
+// A line that was read is not forgotten where its call was started meanwhile,
+// which nobody would say then.
+func TestSlackCall_ALineIsKeptWhereItsCallWasStartedMeanwhile(t *testing.T) {
+	w := newSlackCallWorld(t, botrun.Limits{})
+	w.says(t, "UCAL", "<@UT1> what is left?", 0, "")
+	read, err := w.store.NextLines(t.Context())
+	require.NoError(t, err)
+	require.Len(t, read, 1)
+	w.begun(t)
+	require.NoError(t, w.store.EndLine(t.Context(), read[0]))
+	assert.Len(t, texts(t, w.pool, `SELECT call_id::text FROM slack_lines`), 1)
+	assert.Equal(t, []string{"post C1 " + w.at(0) + " " + slackcall.Words(slackcall.SaysWorking)}, w.writes(t))
+}
+
+// An answer is kept for as long as what it answers, where nobody posts it.
+func TestSlackCall_AnAnswerNobodyPostsGoesAfterThreeDays(t *testing.T) {
+	w := newSlackCallWorld(t, botrun.Limits{})
+	w.says(t, "UCAL", "<@UT1> what is left?", 0, "")
+	w.answered(t, w.begun(t), "The deck.")
+	left := func(after time.Duration) int {
+		require.NoError(t, w.words.SweepWords(t.Context(), w.now.Add(after)))
+		return len(texts(t, w.pool, `SELECT call_id::text FROM slack_answers`))
+	}
+	assert.Equal(t, 1, left(slackapp.WordsKept-time.Hour))
+	assert.Zero(t, left(slackapp.WordsKept+time.Hour))
 }
 
 // A line whose post Slack did not answer may be there, so it is not posted

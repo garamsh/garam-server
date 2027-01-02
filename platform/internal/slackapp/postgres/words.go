@@ -57,11 +57,12 @@ func (s *Words) Hear(ctx context.Context, h slackapp.Heard) (slackapp.Hearing, e
 func hear(ctx context.Context, tx pgx.Tx, keys seal.Keys, h slackapp.Heard) (slackapp.Hearing, error) {
 	const nothing = slackapp.HeardNothing
 	q, org := db.New(tx), h.Workspace.Org.String()
-	channel, used, err := holdMessage(ctx, q, h.Workspace, h.Channel, h.TS)
+	held, err := holdMessage(ctx, q, h.Workspace, h.Channel, h.TS)
 	if err != nil {
 		return nothing, err
 	}
-	if !used {
+	channel := held.ID
+	if !held.Given {
 		if h.Callee != nil {
 			return slackapp.HeardNoBot, nil
 		}
@@ -129,17 +130,18 @@ func (s *Words) Tell(ctx context.Context, n slackapp.Notice) error {
 }
 
 // holdMessage holds the workspace, its channel and the channel's message of
-// the time ts, and answers the channel, or false where no bot was given it
-// or the workspace is connected no more.
-func holdMessage(ctx context.Context, q *db.Queries, w slackapp.Workspace, channel, ts string) (pgtype.UUID, bool, error) {
+// the time ts, and answers the channel and whether a bot was given it: a
+// channel of no ID where garam knows none, or the workspace is connected no
+// more.
+func holdMessage(ctx context.Context, q *db.Queries, w slackapp.Workspace, channel, ts string) (db.HoldNamedChannelRow, error) {
 	if _, err := q.HoldWorkspace(ctx, db.HoldWorkspaceParams{TeamID: w.Team, OrgGrn: w.Org.String()}); err != nil {
-		return pgtype.UUID{}, false, ignored(err)
+		return db.HoldNamedChannelRow{}, ignored(err)
 	}
-	id, err := q.HoldCalledChannel(ctx, db.HoldCalledChannelParams{TeamID: w.Team, Channel: channel})
+	held, err := q.HoldNamedChannel(ctx, db.HoldNamedChannelParams{TeamID: w.Team, Channel: channel})
 	if err != nil {
-		return pgtype.UUID{}, false, ignored(err)
+		return db.HoldNamedChannelRow{}, ignored(err)
 	}
-	return id, true, q.LockMessage(ctx, db.LockMessageParams{ChannelID: id, Ts: ts})
+	return held, q.LockMessage(ctx, db.LockMessageParams{ChannelID: held.ID, Ts: ts})
 }
 
 // ignored is err, or nil where it is only that there is no such row.
@@ -192,18 +194,19 @@ func (s *Words) PassBy(ctx context.Context, w slackapp.Workspace, eventID, chann
 // errTaken gives up a transaction of an event that was taken before.
 var errTaken = errors.New("the event was taken before")
 
-// Gone implements slackapp.WordStore.
+// Gone implements slackapp.WordStore. It asks nothing of the channel's bots:
+// words are kept after the last of them was taken out.
 func (s *Words) Gone(ctx context.Context, w slackapp.Workspace, channel, ts string) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		id, used, err := holdMessage(ctx, q, w, channel, ts)
-		if err != nil || !used {
+		held, err := holdMessage(ctx, q, w, channel, ts)
+		if err != nil || !held.ID.Valid {
 			return err
 		}
-		if err := q.MarkGone(ctx, db.MarkGoneParams{ChannelID: id, Ts: ts}); err != nil {
+		if err := q.MarkGone(ctx, db.MarkGoneParams{ChannelID: held.ID, Ts: ts}); err != nil {
 			return err
 		}
-		return q.DeleteWords(ctx, db.DeleteWordsParams{ChannelID: id, Ts: ts})
+		return q.DeleteWords(ctx, db.DeleteWordsParams{ChannelID: held.ID, Ts: ts})
 	})
 	return pgxerr.Classify(err, "delete what was written in slack", nil, nil)
 }
@@ -222,7 +225,7 @@ func (s *Words) SweepWords(ctx context.Context, now time.Time) error {
 			break
 		}
 	}
-	calls := stamp(now.Add(-slackapp.CallsKept))
-	failed = append(failed, q.DeleteOldGone(ctx, stamp(now.Add(-slackapp.WordsKept))), q.DeleteOldCalls(ctx, calls), q.DeleteOldThreads(ctx, calls))
+	words, calls := stamp(now.Add(-slackapp.WordsKept)), stamp(now.Add(-slackapp.CallsKept))
+	failed = append(failed, q.DeleteOldGone(ctx, words), q.DeleteOldAnswers(ctx, words), q.DeleteOldCalls(ctx, calls), q.DeleteOldThreads(ctx, calls))
 	return pgxerr.Classify(errors.Join(failed...), "delete what slack said", nil, nil)
 }

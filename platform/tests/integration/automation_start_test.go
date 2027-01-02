@@ -166,7 +166,7 @@ func TestAutomationStart_ItIsATurnOfItsMakersChatWrittenOnce(t *testing.T) {
 		WHERE r.id = $1 AND r.kind = 'automation' AND a.who_grn = $2`, turn.Run, w.maker.String()))
 
 	require.False(t, w.begin(turn).Stop)
-	assert.ErrorIs(t, w.work.Answered(t.Context(), w.bot, turn.ID, turn.Cursor, ""), botrun.ErrNotFound, "its answer is the chat's")
+	assert.ErrorIs(t, w.work.Answered(t.Context(), w.bot, turn.ID, turn.Cursor, "", false), botrun.ErrNotFound, "its answer is the chat's")
 	_, created, err := w.chats().ReplyTurn(t.Context(), w.bot, turn.ID, turn.Cursor, chat.Answer{Body: "Nothing new"})
 	require.NoError(t, err)
 	assert.True(t, created)

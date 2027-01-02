@@ -93,7 +93,7 @@ type ChannelStore interface {
 	Bots(ctx context.Context, channels []uuid.UUID) (map[uuid.UUID][]ChannelBot, error)
 	// Give gives a bot a channel, and where it is the second there leaves
 	// the first picked. It answers ErrBotNotGiven for a bot without the
-	// connection.
+	// connection, and ErrBotOnComputer for one on its owner's computer.
 	Give(ctx context.Context, g Giving) error
 	// Take takes a channel of the organization from a bot.
 	Take(ctx context.Context, org grn.GRN, channel uuid.UUID, bot grn.GRN) error

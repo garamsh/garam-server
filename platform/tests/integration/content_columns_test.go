@@ -228,7 +228,7 @@ slack_channel_bots: bot_grn
 slack_channels: team_id channel unnamed_bot
 slack_events: event_id
 slack_link_tries: org_grn user_grn session_id state_hash nonce_hash ended
-slack_lines: thread answer says ts
+slack_lines: thread closed answer says ts
 slack_notices: team_id channel slack_user thread says
 slack_people: team_id slack_user org_grn user_grn name rooms
 slack_pictures: id team_id look

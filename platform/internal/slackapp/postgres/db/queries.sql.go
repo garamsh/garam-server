@@ -45,7 +45,7 @@ func (q *Queries) AddCall(ctx context.Context, arg AddCallParams) (pgtype.UUID, 
 const addLine = `-- name: AddLine :exec
 INSERT INTO slack_lines (call_id, channel_id, thread)
 SELECT $1, t.channel_id, t.thread FROM slack_threads t WHERE t.id = $2
-ON CONFLICT (call_id) DO UPDATE SET next_at = now()
+ON CONFLICT (call_id) DO UPDATE SET next_at = now(), starts = slack_lines.starts + 1
 `
 
 type AddLineParams struct {
@@ -336,12 +336,13 @@ WITH next AS (
     SELECT n.call_id FROM slack_lines n WHERE n.next_at <= now() ORDER BY n.next_at LIMIT $1 FOR UPDATE SKIP LOCKED
 ), held AS (
     UPDATE slack_lines l SET next_at = now() + $2::interval FROM next WHERE l.call_id = next.call_id
-    RETURNING l.call_id, l.channel_id, l.thread, l.refused, l.answer, l.says, l.ts
+    RETURNING l.call_id, l.channel_id, l.thread, l.closed, l.answer, l.says, l.ts, l.starts
 )
-SELECT h.call_id, h.channel_id, h.thread, h.refused, coalesce(h.answer, '')::text AS answer, h.says, coalesce(h.ts, '')::text AS ts,
+SELECT h.call_id, h.channel_id, h.thread, coalesce(h.closed, '')::text AS closed, coalesce(h.answer, '')::text AS answer, h.says, coalesce(h.ts, '')::text AS ts, h.starts,
     ch.channel, w.team_id, w.org_grn, w.name, w.bot_user, w.installed_at,
     c.called_at,
     EXISTS (SELECT 1 FROM slack_words s WHERE s.call_id = h.call_id)::boolean AS words,
+    EXISTS (SELECT 1 FROM slack_words_gone g WHERE g.channel_id = h.channel_id AND g.ts = c.ts)::boolean AS deleted,
     EXISTS (SELECT 1 FROM slack_answers a WHERE a.call_id = h.call_id)::boolean AS answering,
     (run.id IS NOT NULL)::boolean AS has_run,
     coalesce(run.ended, '')::text AS ended, coalesce(run.begun, false)::boolean AS begun,
@@ -371,10 +372,11 @@ type ClaimLinesRow struct {
 	CallID      pgtype.UUID
 	ChannelID   pgtype.UUID
 	Thread      string
-	Refused     bool
+	Closed      string
 	Answer      string
 	Says        string
 	Ts          string
+	Starts      int32
 	Channel     string
 	TeamID      string
 	OrgGrn      string
@@ -383,6 +385,7 @@ type ClaimLinesRow struct {
 	InstalledAt pgtype.Timestamptz
 	CalledAt    pgtype.Timestamptz
 	Words       bool
+	Deleted     bool
 	Answering   bool
 	HasRun      bool
 	Ended       string
@@ -405,10 +408,11 @@ func (q *Queries) ClaimLines(ctx context.Context, arg ClaimLinesParams) ([]Claim
 			&i.CallID,
 			&i.ChannelID,
 			&i.Thread,
-			&i.Refused,
+			&i.Closed,
 			&i.Answer,
 			&i.Says,
 			&i.Ts,
+			&i.Starts,
 			&i.Channel,
 			&i.TeamID,
 			&i.OrgGrn,
@@ -417,6 +421,7 @@ func (q *Queries) ClaimLines(ctx context.Context, arg ClaimLinesParams) ([]Claim
 			&i.InstalledAt,
 			&i.CalledAt,
 			&i.Words,
+			&i.Deleted,
 			&i.Answering,
 			&i.HasRun,
 			&i.Ended,
@@ -432,6 +437,24 @@ func (q *Queries) ClaimLines(ctx context.Context, arg ClaimLinesParams) ([]Claim
 		return nil, err
 	}
 	return items, nil
+}
+
+const closeCalls = `-- name: CloseCalls :exec
+WITH closed AS (
+    UPDATE inbox_rows SET started = true WHERE id = ANY ($1::uuid[]) AND NOT started RETURNING of_id
+)
+UPDATE slack_lines l SET closed = $2::text, next_at = now() FROM closed WHERE l.call_id = closed.of_id
+`
+
+type CloseCallsParams struct {
+	Ids []pgtype.UUID
+	Why string
+}
+
+// Rows that start nothing any more, and why, which their line then says.
+func (q *Queries) CloseCalls(ctx context.Context, arg CloseCallsParams) error {
+	_, err := q.db.Exec(ctx, closeCalls, arg.Ids, arg.Why)
+	return err
 }
 
 const countNotGiven = `-- name: CountNotGiven :execrows
@@ -473,6 +496,16 @@ func (q *Queries) CountUnreadCalls(ctx context.Context, arg CountUnreadCallsPara
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deleteOldAnswers = `-- name: DeleteOldAnswers :exec
+DELETE FROM slack_answers WHERE said_at < $1
+`
+
+// Answers nobody took, as where the app was taken out of the deployment.
+func (q *Queries) DeleteOldAnswers(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, deleteOldAnswers, before)
+	return err
 }
 
 const deleteOldCalls = `-- name: DeleteOldCalls :exec
@@ -579,11 +612,16 @@ func (q *Queries) EndAnswer(ctx context.Context, arg EndAnswerParams) error {
 }
 
 const endLine = `-- name: EndLine :exec
-DELETE FROM slack_lines WHERE call_id = $1
+DELETE FROM slack_lines WHERE call_id = $1 AND starts = $2
 `
 
-func (q *Queries) EndLine(ctx context.Context, callID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, endLine, callID)
+type EndLineParams struct {
+	CallID pgtype.UUID
+	Starts int32
+}
+
+func (q *Queries) EndLine(ctx context.Context, arg EndLineParams) error {
+	_, err := q.db.Exec(ctx, endLine, arg.CallID, arg.Starts)
 	return err
 }
 
@@ -1046,26 +1084,6 @@ func (q *Queries) HoldBack(ctx context.Context, arg HoldBackParams) error {
 	return err
 }
 
-const holdCalledChannel = `-- name: HoldCalledChannel :one
-SELECT c.id FROM slack_channels c
-WHERE c.team_id = $1 AND c.channel = $2
-  AND EXISTS (SELECT 1 FROM slack_channel_bots b WHERE b.channel_id = c.id)
-FOR KEY SHARE
-`
-
-type HoldCalledChannelParams struct {
-	TeamID  string
-	Channel string
-}
-
-// A channel some bot was given, by Slack's ID of it.
-func (q *Queries) HoldCalledChannel(ctx context.Context, arg HoldCalledChannelParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, holdCalledChannel, arg.TeamID, arg.Channel)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
 const holdConversation = `-- name: HoldConversation :many
 WITH latest AS (
     SELECT g.conversation FROM slack_words_given g JOIN slack_words w ON w.id = g.word_id JOIN bot_runs r ON r.id = g.run_id
@@ -1116,9 +1134,10 @@ func (q *Queries) HoldConversation(ctx context.Context, arg HoldConversationPara
 }
 
 const holdGift = `-- name: HoldGift :one
-SELECT true::bool AS given FROM connection_bots
-WHERE org_grn = $1 AND name = $2 AND bot_grn = $3
-FOR SHARE
+SELECT EXISTS (SELECT 1 FROM registered_bots r WHERE r.grn = g.bot_grn AND r.state = 'active')::boolean AS on_computer
+FROM connection_bots g
+WHERE g.org_grn = $1 AND g.name = $2 AND g.bot_grn = $3
+FOR SHARE OF g
 `
 
 type HoldGiftParams struct {
@@ -1127,13 +1146,13 @@ type HoldGiftParams struct {
 	BotGrn     string
 }
 
-// Whether the bot has the workspace's connection, which it then keeps until
-// the transaction ends.
+// Whether the bot, which has the workspace's connection and then keeps it
+// until the transaction ends, runs on its owner's computer.
 func (q *Queries) HoldGift(ctx context.Context, arg HoldGiftParams) (bool, error) {
 	row := q.db.QueryRow(ctx, holdGift, arg.OrgGrn, arg.Connection, arg.BotGrn)
-	var given bool
-	err := row.Scan(&given)
-	return given, err
+	var on_computer bool
+	err := row.Scan(&on_computer)
+	return on_computer, err
 }
 
 const holdMember = `-- name: HoldMember :one
@@ -1153,6 +1172,30 @@ func (q *Queries) HoldMember(ctx context.Context, arg HoldMemberParams) (bool, e
 	var active bool
 	err := row.Scan(&active)
 	return active, err
+}
+
+const holdNamedChannel = `-- name: HoldNamedChannel :one
+SELECT c.id, EXISTS (SELECT 1 FROM slack_channel_bots b WHERE b.channel_id = c.id)::boolean AS given FROM slack_channels c
+WHERE c.team_id = $1 AND c.channel = $2
+FOR KEY SHARE
+`
+
+type HoldNamedChannelParams struct {
+	TeamID  string
+	Channel string
+}
+
+type HoldNamedChannelRow struct {
+	ID    pgtype.UUID
+	Given bool
+}
+
+// A channel by Slack's ID of it, and whether some bot was given it.
+func (q *Queries) HoldNamedChannel(ctx context.Context, arg HoldNamedChannelParams) (HoldNamedChannelRow, error) {
+	row := q.db.QueryRow(ctx, holdNamedChannel, arg.TeamID, arg.Channel)
+	var i HoldNamedChannelRow
+	err := row.Scan(&i.ID, &i.Given)
+	return i, err
 }
 
 const holdWaitingCall = `-- name: HoldWaitingCall :one
@@ -1879,19 +1922,6 @@ func (q *Queries) PutInInbox(ctx context.Context, arg PutInInboxParams) error {
 	return err
 }
 
-const refuseCalls = `-- name: RefuseCalls :exec
-WITH closed AS (
-    UPDATE inbox_rows SET started = true WHERE id = ANY ($1::uuid[]) AND NOT started RETURNING of_id
-)
-UPDATE slack_lines l SET refused = true, next_at = now() FROM closed WHERE l.call_id = closed.of_id
-`
-
-// Rows that start nothing any more, and what their line then says.
-func (q *Queries) RefuseCalls(ctx context.Context, ids []pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, refuseCalls, ids)
-	return err
-}
-
 const spendTry = `-- name: SpendTry :one
 WITH found AS (
     SELECT was.id, was.nonce_hash FROM slack_link_tries was
@@ -2046,12 +2076,12 @@ func (q *Queries) Unlink(ctx context.Context, arg UnlinkParams) error {
 
 const waitingCalls = `-- name: WaitingCalls :many
 SELECT i.id, c.id AS call_id, c.user_grn, w.thread_id,
-    (w.id IS NULL OR i.done_at IS NOT NULL
-        OR NOT EXISTS (SELECT 1 FROM slack_channel_bots b
+    (w.id IS NULL OR i.done_at IS NOT NULL)::boolean AS over,
+    (NOT EXISTS (SELECT 1 FROM slack_channel_bots b
             JOIN slack_channels ch ON ch.id = b.channel_id
             JOIN slack_workspaces s ON s.team_id = ch.team_id
             JOIN connection_bots g ON g.org_grn = s.org_grn AND g.name = s.name AND g.bot_grn = b.bot_grn
-            WHERE b.channel_id = w.channel_id AND b.bot_grn = c.bot_grn))::boolean AS over
+            WHERE b.channel_id = w.channel_id AND b.bot_grn = c.bot_grn))::boolean AS lost
 FROM inbox_rows i
 JOIN slack_calls c ON c.id = i.of_id
 LEFT JOIN slack_words w ON w.call_id = c.id
@@ -2074,12 +2104,14 @@ type WaitingCallsRow struct {
 	UserGrn  string
 	ThreadID pgtype.UUID
 	Over     bool
+	Lost     bool
 }
 
 // The calls of a bot that no run was started for, those never weighed
-// first. One is over where nothing may start any more: its words are gone,
-// the bot has the channel or the connection no more, or its row was put
-// away. Who called is asked about by who starts it.
+// first. One is over where nothing may start any more: its words are gone
+// or its row was put aside, or it has left the channel, which the bot, or
+// the connection, is given no more. Who called is asked about by who starts
+// it.
 func (q *Queries) WaitingCalls(ctx context.Context, arg WaitingCallsParams) ([]WaitingCallsRow, error) {
 	rows, err := q.db.Query(ctx, waitingCalls,
 		arg.BotGrn,
@@ -2100,6 +2132,7 @@ func (q *Queries) WaitingCalls(ctx context.Context, arg WaitingCallsParams) ([]W
 			&i.UserGrn,
 			&i.ThreadID,
 			&i.Over,
+			&i.Lost,
 		); err != nil {
 			return nil, err
 		}

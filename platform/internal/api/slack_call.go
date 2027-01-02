@@ -34,14 +34,14 @@ func (s *Server) WithSlackCalls(calls SlackCalls) *Server {
 }
 
 // slackListing is who a list of a bot's calls is for, and false where it has
-// none. A run that is no call's, and a place that has not said that it
-// deletes what it was told, which no contract has a word for yet, are
-// answered a list without them.
+// none. A run that is no call's, and a place that does not say by forgets
+// that it deletes what it was told (garam ADR-0485 decision 12), are answered
+// a list without them.
 func slackListing(r *http.Request, owner *user.User) (call.Listing, bool) {
 	if at := forRun(r); at != nil {
 		return call.Listing{Run: at.run.ID}, at.run.Kind == botrun.KindSlack
 	}
-	if owner == nil || !owner.InPerson() {
+	if owner == nil || !owner.InPerson() || r.URL.Query().Get("forgets") != "true" {
 		return call.Listing{}, false
 	}
 	return call.Listing{Reader: owner.GRN}, true

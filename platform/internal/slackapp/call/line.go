@@ -30,9 +30,12 @@ const (
 	SaysLater    Saying = "later"
 	SaysAsked    Saying = "asked"
 	SaysRefused  Saying = "refused"
+	SaysLost     Saying = "lost"
 	SaysStopped  Saying = "stopped"
 	SaysGone     Saying = "gone"
+	SaysExpired  Saying = "expired"
 	SaysUnposted Saying = "unposted"
+	SaysWithheld Saying = "withheld"
 	SaysUnclear  Saying = "unclear"
 	SaysSilent   Saying = "silent"
 )
@@ -44,8 +47,11 @@ var sayings = map[Saying]string{
 	SaysLater:    "봇이 아직 시작하지 못했습니다. 시작할 수 있을 때 이 일을 합니다. The bot could not start yet. It does this once it can.",
 	SaysAsked:    "담당자의 확인을 기다립니다. Waiting for someone to approve.",
 	SaysRefused:  "이 봇에게 일을 맡길 수 없습니다. 가람에서 확인해 주세요. You cannot give this bot work. See garam.",
+	SaysLost:     "이 봇은 이제 이 채널에서 부를 수 없습니다. This bot can no longer be called in this channel.",
 	SaysStopped:  "봇이 일을 마치지 못했습니다. 가람에서 확인해 주세요. The bot did not finish. See garam.",
 	SaysGone:     "부른 글이 지워져 일을 멈췄습니다. The message was deleted, so the bot stopped.",
+	SaysExpired:  "사흘이 지나 일을 멈췄습니다. 다시 하려면 새로 불러 주세요. Three days have passed, so the bot stopped. Call it again to have it done.",
+	SaysWithheld: "봇의 답을 올리지 못했습니다. The bot's answer could not be posted.",
 	SaysUnposted: "봇의 답을 올리지 않았습니다. 가람에서 확인해 주세요. The bot's answer was not posted. See garam.",
 	SaysUnclear:  "봇의 답이 올라갔는지 알 수 없어 다시 올리지 않습니다. Whether the bot's answer was posted is not known, so it is not posted again.",
 	SaysSilent:   "봇이 답 없이 일을 마쳤습니다. The bot finished with no answer.",
@@ -53,6 +59,17 @@ var sayings = map[Saying]string{
 
 // Words are what a line that says s reads.
 func Words(s Saying) string { return sayings[s] }
+
+// Closed is why a call starts nothing any more, empty while it may.
+type Closed string
+
+// The reasons: its caller may give the bot no work, the bot has the channel
+// or the connection no more, and its row was put aside.
+const (
+	ClosedCaller  Closed = "caller"
+	ClosedChannel Closed = "channel"
+	ClosedAside   Closed = "aside"
+)
 
 // Line is garam's line about a call, and how the work of that call stands.
 type Line struct {
@@ -66,9 +83,12 @@ type Line struct {
 	TS   string
 
 	CalledAt time.Time
-	// Refused is that the call may start nothing, and Words that what was
-	// said is kept still.
-	Refused, Words bool
+	// Starts is how often the call was started.
+	Starts int
+	Closed Closed
+	// Words is that what was said is kept still, and Deleted that it was
+	// deleted or changed in Slack.
+	Words, Deleted bool
 	// Run is that a run was started for it, Begun that the bot's process
 	// began that, and Ended how it ended, empty while it runs.
 	Run, Begun bool
@@ -91,10 +111,16 @@ const startsWithin = 10 * time.Second
 func (l Line) now(at time.Time) (Saying, bool) {
 	done := l.Ended == botrun.EndedDone
 	switch {
-	case !l.Words && !done:
+	case !l.Words && !done && l.Deleted:
 		return SaysGone, true
-	case l.Refused:
+	case !l.Words && !done && at.Sub(l.CalledAt) >= slackapp.WordsKept:
+		return SaysExpired, true
+	case !l.Words && !done, l.Closed == ClosedAside:
+		return SaysStopped, true
+	case l.Closed == ClosedCaller:
 		return SaysRefused, true
+	case l.Closed == ClosedChannel:
+		return SaysLost, true
 	case done:
 		return l.answered()
 	case l.Run && l.Ended != "" && l.Ended != botrun.EndedNotBegun:
@@ -125,7 +151,7 @@ func (l Line) answered() (Saying, bool) {
 	case l.Silent:
 		return SaysSilent, true
 	case l.Withheld:
-		return SaysUnposted, true
+		return SaysWithheld, true
 	case l.Answering:
 		return l.Says, false
 	}
@@ -152,8 +178,9 @@ type LineStore interface {
 	// KeepLine keeps what the line of a call says, by its time in Slack, and
 	// looks at it again after after.
 	KeepLine(ctx context.Context, call uuid.UUID, says Saying, ts string, after time.Duration) error
-	// EndLine forgets the line of a call.
-	EndLine(ctx context.Context, call uuid.UUID) error
+	// EndLine forgets the line l, unless its call was started again since l
+	// was read.
+	EndLine(ctx context.Context, l Line) error
 	// Notices takes the notices to send. One that was taken is sent once or
 	// not at all.
 	Notices(ctx context.Context) ([]slackapp.Notice, error)
@@ -253,7 +280,7 @@ func (l *Lines) write(ctx context.Context, line Line) error {
 		line.TS = ts
 	}
 	if over {
-		return l.store.EndLine(ctx, line.Call)
+		return l.store.EndLine(ctx, line)
 	}
 	after := lineSoon
 	if now.Sub(line.CalledAt) > lineNew {

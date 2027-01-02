@@ -134,7 +134,10 @@ func TestSlackCalls_TheBoardTellsWhoCalledWhere(t *testing.T) {
 func TestSlackCalls_TheInboxTellsWhoCalledAlone(t *testing.T) {
 	d, calls := calledInSlack(t)
 	me := userGRNOf("member-sub")
-	rec := d.reads(t, "/inbox")
+	hidden := decodeBody[apigen.Inbox](t, d.reads(t, "/inbox"))
+	assert.Empty(t, hidden.Rows, "a screen that does not say that it deletes is given none")
+	assert.Empty(t, calls.asked)
+	rec := d.reads(t, "/inbox?forgets=true")
 	require.Len(t, calls.asked, 1)
 	assert.Equal(t, me, calls.asked[0].Reader)
 	assert.Empty(t, calls.asked[0].Run)

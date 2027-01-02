@@ -175,7 +175,7 @@ func TestSlackGiving_AMemberWhoMayConfigureTheBotGivesItAChannel(t *testing.T) {
 
 func TestSlackGiving_IsRefusedByWhatSlackSaysOfTheChannel(t *testing.T) {
 	w := newSlackGivingWorld(t)
-	bare := w.another(t, "bare", false)
+	bare, mine := w.another(t, "bare", false), w.registered(t, w.bea)
 	w.rooms.set("C1", "general", false, false)
 	w.rooms.set("G1", "secret", true, false, "UBEA")
 	w.rooms.set("G2", "others", true, false, "UCAL")
@@ -201,6 +201,7 @@ func TestSlackGiving_IsRefusedByWhatSlackSaysOfTheChannel(t *testing.T) {
 		"one Slack does not know":                   {w.bea, "C9", w.bot, nowhere},
 		"one that is shared":                        {w.bea, "C2", w.bot, "409 slack_channel_shared"},
 		"a bot without the connection":              {w.bea, "C1", bare, "409 slack_not_given"},
+		"a bot on its owner's computer":             {w.bea, "C1", mine, "409 "},
 		"that bot, and a private one not theirs":    {w.bea, "G2", bare, nowhere},
 		"who may not configure the bot":             {w.cal, "G2", w.bot, "403 "},
 	} {
@@ -333,7 +334,7 @@ func TestSlackGiving_TheListSaysWhatEachReaderMayDoWithAChannel(t *testing.T) {
 	mine := w.registered(t, w.cal)
 	left := w.known(t, "C3")
 	w.gives(t, w.bea, w.known(t, "C1"), w.bot)
-	w.gives(t, w.bea, w.known(t, "G1"), mine)
+	w.channel(t, mine, "G1", false)
 	w.gives(t, w.bea, left, w.bot)
 	w.rooms.channels["C3"]["is_member"] = false
 	w.rooms.in[appItself] = without(w.rooms.in[appItself], "C3")

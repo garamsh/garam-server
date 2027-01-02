@@ -426,26 +426,26 @@ func (s *Store) CompleteTurn(ctx context.Context, bot grn.GRN, turn, claim strin
 		return botrun.ErrNotFound
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		_, err := completeTurn(ctx, tx, bot, id, claim, "")
+		_, err := completeTurn(ctx, tx, bot, id, claim, "", botrun.EndedDone)
 		return err
 	})
 }
 
 // CompleteCall ends in tx the turn of a call from Slack that bot answered,
-// and answers its run, which is zero where it had ended or was told to
-// stop, so that nothing comes of the answer. It is botrun.ErrNotFound for
+// its run as how, and answers that run, which is zero where it had ended or
+// was told to stop, so that nothing comes of the answer. It is botrun.ErrNotFound for
 // any other turn.
-func CompleteCall(ctx context.Context, tx pgx.Tx, bot grn.GRN, turn, claim string) (uuid.UUID, error) {
+func CompleteCall(ctx context.Context, tx pgx.Tx, bot grn.GRN, turn, claim string, how botrun.Ending) (uuid.UUID, error) {
 	id, ok := parse(turn)
 	if !ok {
 		return uuid.Nil, botrun.ErrNotFound
 	}
-	return completeTurn(ctx, tx, bot, id, claim, botrun.KindSlack)
+	return completeTurn(ctx, tx, bot, id, claim, botrun.KindSlack, how)
 }
 
 // completeTurn ends the turn id of no chat, where kind is set one of it, and
-// answers the run that it ended as done.
-func completeTurn(ctx context.Context, tx pgx.Tx, bot grn.GRN, id pgtype.UUID, claim string, kind botrun.Kind) (uuid.UUID, error) {
+// answers the run that it ended as how.
+func completeTurn(ctx context.Context, tx pgx.Tx, bot grn.GRN, id pgtype.UUID, claim string, kind botrun.Kind, how botrun.Ending) (uuid.UUID, error) {
 	q := db.New(tx)
 	row, err := q.LockGivenTurn(ctx, db.LockGivenTurnParams{ID: id, BotGrn: bot.String()})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && (row.OfChat || kind != "" && botrun.Kind(row.Kind) != kind) {
@@ -460,6 +460,12 @@ func completeTurn(ctx context.Context, tx pgx.Tx, bot grn.GRN, id pgtype.UUID, c
 	run, err := q.TurnRun(ctx, id)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, pgxerr.Classify(err, "read the run of a turn", nil, nil)
+	}
+	// The run ends first: the turn's completion would end it done.
+	if !row.Completed && !row.Stopped && !run.Told && how != botrun.EndedDone {
+		if err := EndChat(ctx, tx, id, how); err != nil {
+			return uuid.Nil, err
+		}
 	}
 	if err := q.CompleteGivenTurn(ctx, id); err != nil {
 		return uuid.Nil, pgxerr.Classify(err, "end a turn of given work", nil, nil)

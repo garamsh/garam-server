@@ -399,7 +399,7 @@ slack_calls: org_grn team_id channel ts
 slack_channels: team_id channel name
 slack_events: event_id
 slack_link_tries: org_grn ended
-slack_lines: thread answer says ts
+slack_lines: thread closed answer says ts
 slack_notices: team_id channel thread says
 slack_people: team_id org_grn
 slack_pictures: id team_id look

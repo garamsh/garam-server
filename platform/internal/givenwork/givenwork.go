@@ -82,9 +82,9 @@ type Calls interface {
 	Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate, l botrun.Limits) error
 	// Refuse closes the rows of a caller who may not give the bot work.
 	Refuse(ctx context.Context, rows []string) error
-	// Answer ends the turn that bot answered with said, and is
-	// botrun.ErrNotFound where the turn is of no call.
-	Answer(ctx context.Context, bot grn.GRN, turn, claim, said string) error
+	// Answer ends the turn that bot answered with said, or that failed with
+	// nothing said, and is botrun.ErrNotFound where the turn is of no call.
+	Answer(ctx context.Context, bot grn.GRN, turn, claim, said string, failed bool) error
 }
 
 // Service hands the bots their given work.
@@ -144,11 +144,12 @@ func (s *Service) Begin(ctx context.Context, org, bot grn.GRN, turn, claim strin
 }
 
 // Answered ends the turn that bot answered with said, which goes to whoever
-// called it from Slack and else to nobody. It is botrun.ErrNotFound where
+// called it from Slack and else to nobody. With failed the bot said nothing
+// of its own before its work failed, and nobody is given said. It is botrun.ErrNotFound where
 // the turn is none of given work.
-func (s *Service) Answered(ctx context.Context, bot grn.GRN, turn, claim, said string) error {
+func (s *Service) Answered(ctx context.Context, bot grn.GRN, turn, claim, said string, failed bool) error {
 	if s.calls != nil {
-		if err := s.calls.Answer(ctx, bot, turn, claim, said); !errorx.IsKind(err, errorx.KindNotFound) {
+		if err := s.calls.Answer(ctx, bot, turn, claim, said, failed); !errorx.IsKind(err, errorx.KindNotFound) {
 			return err
 		}
 	}

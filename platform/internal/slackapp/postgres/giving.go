@@ -106,8 +106,12 @@ func (s *Store) Give(ctx context.Context, g slackapp.Giving) error {
 		if _, err := q.HoldWorkspace(ctx, db.HoldWorkspaceParams{TeamID: w.Team, OrgGrn: w.Org.String()}); err != nil {
 			return pgxerr.Classify(err, op, slackapp.ErrNoChannel, nil)
 		}
-		if _, err := q.HoldGift(ctx, db.HoldGiftParams{OrgGrn: w.Org.String(), Connection: w.Connection, BotGrn: bot}); err != nil {
+		onComputer, err := q.HoldGift(ctx, db.HoldGiftParams{OrgGrn: w.Org.String(), Connection: w.Connection, BotGrn: bot})
+		if err != nil {
 			return pgxerr.Classify(err, op, slackapp.ErrBotNotGiven, nil)
+		}
+		if onComputer {
+			return slackapp.ErrBotOnComputer
 		}
 		picked, err := q.LockChannel(ctx, db.LockChannelParams{ID: id, OrgGrn: w.Org.String()})
 		if err != nil {

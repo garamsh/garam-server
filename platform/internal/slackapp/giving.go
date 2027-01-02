@@ -31,6 +31,11 @@ var (
 	// channel.
 	ErrBotNotGiven = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonNotGiven},
 		"the bot was not given Slack, or this channel")
+	// ErrBotOnComputer is a bot that runs on its owner's computer, where
+	// nothing starts it on a call from Slack yet. The contract has no code
+	// for it at the version in use.
+	ErrBotOnComputer = errorx.New(errorx.KindFailedPrecondition,
+		"a bot on its owner's computer cannot be called from Slack yet")
 )
 
 // Closed is why nobody who reads it can give a channel, as they are told.

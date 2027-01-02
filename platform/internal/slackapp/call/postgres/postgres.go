@@ -61,15 +61,20 @@ func (s *Work) Waiting(ctx context.Context, org, bot grn.GRN) ([]botrun.Candidat
 			return err
 		}
 		out = nil
-		var over []pgtype.UUID
+		closed := map[call.Closed][]pgtype.UUID{}
 		for _, r := range rows {
-			if r.Over {
-				over = append(over, r.ID)
+			if why := closedBy(r); why != "" {
+				closed[why] = append(closed[why], r.ID)
 				continue
 			}
 			out = append(out, candidate(r))
 		}
-		return refuse(ctx, q, over)
+		for why, ids := range closed {
+			if err := q.CloseCalls(ctx, db.CloseCallsParams{Ids: ids, Why: string(why)}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, classified(err, op)
@@ -82,11 +87,16 @@ func candidate(r db.WaitingCallsRow) botrun.Candidate {
 	return botrun.Candidate{Rows: []string{uuid.UUID(r.ID.Bytes).String()}, Askers: []string{r.UserGrn}}
 }
 
-func refuse(ctx context.Context, q *db.Queries, rows []pgtype.UUID) error {
-	if len(rows) == 0 {
-		return nil
+// closedBy is why a call that waits may start nothing any more, empty where
+// it may.
+func closedBy(r db.WaitingCallsRow) call.Closed {
+	switch {
+	case r.Over:
+		return call.ClosedAside
+	case r.Lost:
+		return call.ClosedChannel
 	}
-	return q.RefuseCalls(ctx, rows)
+	return ""
 }
 
 // Refuse closes rows whose caller may not give the bot work. What they
@@ -98,7 +108,7 @@ func (s *Work) Refuse(ctx context.Context, rows []string) error {
 		return err
 	}
 	return classified(s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, _ seal.Keys) error {
-		return refuse(ctx, db.New(tx), ids)
+		return db.New(tx).CloseCalls(ctx, db.CloseCallsParams{Ids: ids, Why: string(call.ClosedCaller)})
 	}), op)
 }
 
@@ -146,7 +156,7 @@ func (s *Work) Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate, 
 		if err != nil {
 			return err
 		}
-		if len(rows) != 1 || rows[0].Over {
+		if len(rows) != 1 || closedBy(rows[0]) != "" {
 			return botrun.ErrState
 		}
 		conversation, err := conversationIn(ctx, q, rows[0].ThreadID, bot, c.Askers)
@@ -198,13 +208,18 @@ func Give(ctx context.Context, tx pgx.Tx, run uuid.UUID) (bool, error) {
 
 // Answer ends the turn of a call that bot answered with said, and keeps
 // that, which the run ended by, to be posted. Nothing comes of the answer of
-// one that was told to stop. It is botrun.ErrNotFound for any other turn.
-func (s *Work) Answer(ctx context.Context, bot grn.GRN, turn, claim, said string) error {
+// one that was told to stop, nor of one that failed, which the call's line
+// says. It is botrun.ErrNotFound for any other turn.
+func (s *Work) Answer(ctx context.Context, bot grn.GRN, turn, claim, said string, failed bool) error {
 	const op = "keep a bot's answer to a slack call"
 	org := grn.Org(bot.Organization)
 	return classified(s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
-		run, err := botrunpg.CompleteCall(ctx, tx, bot, turn, claim)
-		if err != nil || run == uuid.Nil {
+		how := botrun.EndedDone
+		if failed {
+			how = botrun.EndedFailed
+		}
+		run, err := botrunpg.CompleteCall(ctx, tx, bot, turn, claim, how)
+		if err != nil || run == uuid.Nil || failed {
 			return err
 		}
 		q := db.New(tx)
@@ -432,7 +447,7 @@ func (s *Work) NextLines(ctx context.Context) ([]call.Line, error) {
 		}
 		out[i] = call.Line{
 			Call: r.CallID.Bytes, Workspace: w, Channel: slackapp.Channel{ID: r.ChannelID.Bytes, Slack: r.Channel}, Thread: r.Thread,
-			Says: call.Saying(r.Says), TS: r.Ts, CalledAt: r.CalledAt.Time, Refused: r.Refused, Words: r.Words,
+			Says: call.Saying(r.Says), TS: r.Ts, CalledAt: r.CalledAt.Time, Closed: call.Closed(r.Closed), Words: r.Words, Deleted: r.Deleted, Starts: int(r.Starts),
 			Run: r.HasRun, Begun: r.Begun, Ended: botrun.Ending(r.Ended), Answering: r.Answering,
 			Made: connection.CallState(r.Made), Over: r.MadeOver, Silent: r.Answer == answerNone, Withheld: r.Answer == answerRefused,
 		}
@@ -452,8 +467,8 @@ func (s *Work) KeepLine(ctx context.Context, id uuid.UUID, says call.Saying, ts 
 }
 
 // EndLine implements call.LineStore.
-func (s *Work) EndLine(ctx context.Context, id uuid.UUID) error {
-	return classified(db.New(s.pool).EndLine(ctx, uid(id)), "end garam's line in slack")
+func (s *Work) EndLine(ctx context.Context, l call.Line) error {
+	return classified(db.New(s.pool).EndLine(ctx, db.EndLineParams{CallID: uid(l.Call), Starts: int32(l.Starts)}), "end garam's line in slack")
 }
 
 // Notices implements call.LineStore.

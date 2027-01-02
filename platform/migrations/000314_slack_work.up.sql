@@ -13,8 +13,9 @@
 --   The conversation that goes with its words stops the turn that is at
 --       work in it, which is where the bot's process hears of it.
 --
--- What this does to stored rows: nothing; the checks are widened and hold
--- for every row there is.
+-- What this does to stored rows: nothing. The checks are widened, and
+-- migration 000315 reads the rows there are for them, so that no table is
+-- held for it here.
 --
 -- The tables it changes are locked first, in the order their writers take
 -- them. A lock that is not had in 5 seconds is given up, and asked for
@@ -39,14 +40,12 @@ $$;
 ALTER TABLE bot_runs DROP CONSTRAINT bot_runs_kind_check;
 ALTER TABLE bot_runs ADD CONSTRAINT bot_runs_kind_check
     CHECK (kind IN ('chat', 'given', 'automation', 'wait', 'owner', 'slack')) NOT VALID;
-ALTER TABLE bot_runs VALIDATE CONSTRAINT bot_runs_kind_check;
 DROP INDEX bot_runs_starts_of_org;
 CREATE INDEX bot_runs_starts_of_org ON bot_runs (org_grn, begun_at) WHERE kind IN ('given', 'automation', 'wait', 'slack');
 
 ALTER TABLE bot_chat_turns DROP CONSTRAINT bot_chat_turns_kind_check;
 ALTER TABLE bot_chat_turns ADD CONSTRAINT bot_chat_turns_kind_check
     CHECK (kind IN ('chat', 'given', 'automation', 'wait', 'slack')) NOT VALID;
-ALTER TABLE bot_chat_turns VALIDATE CONSTRAINT bot_chat_turns_kind_check;
 
 -- The check of before is kept as it stands, and a row of a call is the one
 -- it is not asked of.
@@ -63,7 +62,6 @@ BEGIN
         ELSE ' || v_was || ' END) NOT VALID';
 END
 $$;
-ALTER TABLE inbox_rows VALIDATE CONSTRAINT inbox_rows_of_check;
 CREATE UNIQUE INDEX inbox_rows_of_slack_call ON inbox_rows (of_id) WHERE of_type = 'slack_call';
 
 CREATE FUNCTION slack_call_leaves_the_inbox() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -78,13 +76,19 @@ CREATE TABLE slack_lines (
     call_id    uuid PRIMARY KEY REFERENCES slack_calls (id) ON DELETE CASCADE,
     channel_id uuid NOT NULL REFERENCES slack_channels (id) ON DELETE CASCADE,
     thread     text NOT NULL,
-    -- Whether who called may not call that bot, and what came of the bot's
-    -- last words where they were not made a call of the connection.
-    refused    boolean NOT NULL DEFAULT false,
+    -- Why the call starts nothing any more: its caller may give the bot no
+    -- work, the bot has the channel no more, or its row was put aside. NULL
+    -- while it may.
+    closed     text CHECK (closed IN ('caller', 'channel', 'aside')),
+    -- What came of the bot's last words where they were not made a call of
+    -- the connection.
     answer     text CHECK (answer IN ('none', 'refused')),
     -- What the line says, and Slack's time of it, which names it there.
     says       text NOT NULL DEFAULT '',
     ts         text,
+    -- How often the call was started. One that is started again while its
+    -- line is ended keeps the line.
+    starts     integer NOT NULL DEFAULT 1,
     -- When it is looked at next.
     next_at    timestamptz NOT NULL DEFAULT now()
 );
@@ -105,6 +109,7 @@ CREATE TABLE slack_answers (
     FOREIGN KEY (org_grn, key_version) REFERENCES cowork_space_keys (owner_grn, version),
     CHECK (octet_length(said) >= 33 AND substring(said FOR 5) = '\x01'::bytea || int4send(key_version))
 );
+CREATE INDEX slack_answers_said ON slack_answers (said_at);
 CREATE INDEX slack_answers_next ON slack_answers (next_at);
 CREATE INDEX slack_answers_of_key ON slack_answers (org_grn, key_version);
 CREATE INDEX slack_answers_of_channel ON slack_answers (channel_id);
