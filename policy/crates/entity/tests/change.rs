@@ -202,3 +202,35 @@ fn an_owner_belongs_to_a_bot_alone_and_is_a_user() {
         "{refused:?}"
     );
 }
+
+#[test]
+fn an_author_belongs_to_a_page_alone_and_is_a_user() {
+    let lee = uid("Iam::User", "grn:acme/iam/user/lee");
+    let with = |author: Option<EntityUid>| Upsert {
+        org: acme(),
+        parents: vec![uid("Iam::Org", ACME)],
+        author,
+        ..Upsert::default()
+    };
+
+    let page = uid("Iam::Document", "grn:acme/iam/document/plan");
+    let control = put(page.clone(), with(Some(lee.clone())));
+    assert!(control.is_ok(), "{control:?}");
+    let none = put(page.clone(), with(None));
+    assert!(none.is_ok(), "{none:?}");
+    // The platform names who answers for a bot, and never the bot.
+    let bot = uid("Iam::Bot", "grn:acme/iam/bot/bot");
+    let refused = put(page, with(Some(bot)));
+    assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+    for other in [
+        uid("Iam::Team", ENG),
+        uid("Iam::Bot", "grn:acme/iam/bot/bot"),
+        uid("Iam::Listing", "grn:acme/iam/listing/plan-view"),
+    ] {
+        let refused = put(other, with(Some(lee.clone())));
+        assert!(
+            matches!(refused, Err(Error::Attribute("author"))),
+            "{refused:?}"
+        );
+    }
+}

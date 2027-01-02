@@ -384,6 +384,42 @@ async fn a_slice_carries_the_operations_an_operator_holds(pool: PgPool) {
     assert_eq!(held.outcome, Outcome::Allow, "{held:?}");
 }
 
+/// A policy may ask more of who wrote a page than who they are, so what
+/// they are in is read with the page, whoever asks.
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_page_is_read_with_who_wrote_it_until_it_names_nobody(pool: PgPool) {
+    let store = store(pool).await;
+    let engine = Engine::load().unwrap();
+    let plan: Named = ("Iam::Document", "grn:acme/iam/document/plan");
+    let page = |sequence: i64, author: Option<Named>| {
+        EntityChange::upsert(
+            &engine,
+            uid(plan),
+            sequence,
+            Upsert {
+                org: Some(uid(ORG)),
+                parents: vec![uid(ORG)],
+                author: author.map(uid),
+                ..Upsert::default()
+            },
+        )
+        .unwrap()
+    };
+
+    store.apply(&[page(1, Some(LEE))]).await.unwrap();
+    let slice = store.read_slice(&uid(BOT), &uid(plan)).await.unwrap();
+    assert!(slice.entities.is_ancestor_of(&uid(ENG), &uid(LEE)));
+    let stored = slice.entities.get(&uid(plan)).unwrap();
+    assert!(stored.attr("author").is_some());
+
+    store.apply(&[page(2, None)]).await.unwrap();
+    let slice = store.read_slice(&uid(BOT), &uid(plan)).await.unwrap();
+    assert!(!holds(&slice, LEE));
+    let stored = slice.entities.get(&uid(plan)).unwrap();
+    assert!(stored.attr("author").is_none());
+}
+
 /// A batch's questions are each decided on what they would read alone:
 /// nothing another question named is in the slice of one.
 #[sqlx::test(migrations = "../../migrations")]

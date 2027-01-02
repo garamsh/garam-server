@@ -46,6 +46,10 @@ pub use probes::{ProbeError, probe};
 pub use tls::{Identity, TlsError, load_identity};
 
 /// The generated contract. One write is one message either way.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a batch is almost all upserts, so boxing one would save a delete's room and cost each upsert an allocation"
+)]
 pub mod proto {
     tonic::include_proto!("garam.policy.v1");
 }

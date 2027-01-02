@@ -73,8 +73,13 @@ namespace Iam {
   // policy on a page reaches the pages under it by `in` and a role
   // linked on the organization reaches every page. The platform feeds it
   // on create, on move and on purge.
+  //
+  // `author` is who wrote the page, or answers for the bot that did, and
+  // is there for as long as the page is open as the page above it is
+  // (garam-server ADR-0507 decision 23). It says nothing of the pages
+  // above or under it, so a policy that reads it reaches that page alone.
   @grn("document") @caller("platform")
-  entity Document in [Document, Org] { org: Org };
+  entity Document in [Document, Org] { org: Org, author?: User };
   // The principals one page's share lists with one role where the page is
   // shared "only to those listed": a person, a bot or a team is in it as
   // it is in a team. A page has four, one for each role, and the forbid
