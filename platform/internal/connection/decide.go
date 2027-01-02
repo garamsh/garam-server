@@ -43,6 +43,10 @@ var (
 		"nobody answers for this bot, so nothing can be asked", nil)
 	ErrTooManyAsks = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.too_many_asks",
 		"the bot has 20 asks open; wait for an answer", nil)
+	// ErrWouldAsk is a call a person would be asked about, sent as one
+	// that asks nobody.
+	ErrWouldAsk = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.asked_first",
+		"a person is asked about this call first, and it was sent as one that asks nobody", nil)
 )
 
 // Rules answers what the organization's policy decides of a bot's call:
@@ -82,6 +86,8 @@ type asked struct {
 	// are who did.
 	ForPerson bool
 	Askers    []grn.GRN
+	// RefuseAsked is a call that asks nobody.
+	RefuseAsked bool
 }
 
 func (a asked) work() Work { return Work{Org: a.Org, Bot: a.Bot, Askers: a.Askers} }
@@ -142,6 +148,11 @@ func (s *Service) decide(ctx context.Context, rules Rules, asks openAsks, a aske
 	}
 	if value == ValueAllow && !out.Anyway {
 		return out, nil
+	}
+	// Before who answers is read: a call that asks nobody is refused the
+	// same whether or not somebody could be asked.
+	if a.RefuseAsked {
+		return decided{}, ErrWouldAsk
 	}
 	who, err := s.store.Answerer(ctx, a.Org, a.Bot)
 	if err != nil {

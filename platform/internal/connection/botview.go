@@ -17,6 +17,9 @@ type BotTool struct {
 	// Name is the name a model calls it by: `<connection>__<tool>`.
 	Name string
 	Tool Tool
+	// PersonOnly is a tool of a connection used only in work a person
+	// asked for.
+	PersonOnly bool
 }
 
 // Tools answers the tools of the connections the bot was given and can
@@ -47,7 +50,8 @@ func (c *Calls) Tools(ctx context.Context, org, bot grn.GRN, run uuid.UUID) ([]B
 		if given.Value == "" || !given.Called || given.Status != StatusConnected {
 			continue
 		}
-		if c.conns.providers[given.Provider].PersonOnly && !at.ForPerson {
+		personOnly := c.conns.providers[given.Provider].PersonOnly
+		if personOnly && !at.ForPerson {
 			continue
 		}
 		tools, err := c.conns.Tools(ctx, org, given.Name)
@@ -58,7 +62,7 @@ func (c *Calls) Tools(ctx context.Context, org, bot grn.GRN, run uuid.UUID) ([]B
 		}
 		for _, t := range tools {
 			name := given.Name + "__" + t.Name
-			all = append(all, BotTool{Connection: given.Name, Name: name, Tool: t})
+			all = append(all, BotTool{Connection: given.Name, Name: name, Tool: t, PersonOnly: personOnly})
 			targets = append(targets, given.Name, name)
 		}
 	}
