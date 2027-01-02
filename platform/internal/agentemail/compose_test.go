@@ -31,3 +31,10 @@ func TestCompose_AnswersTheEmailWithItsLatestReferences(t *testing.T) {
 	assert.Equal(t, "<30@x.test>", got.References[19])
 	assert.Equal(t, "<11@x.test>", got.References[0])
 }
+
+func TestCompose_OffersNoReplyToWhereTheSenderIsNotSentTo(t *testing.T) {
+	got := agentemail.Compose(agentemail.Asked{To: []string{"park@x.test"}},
+		&agentemail.Original{From: "kim@x.test", ReplyTo: "lee@x.test"}, "b", "o")
+
+	assert.Empty(t, got.ReplyTo)
+}
