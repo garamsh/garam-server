@@ -702,6 +702,22 @@ them.
   the run is marked. One garam had told to stop is set aside instead, for
   who asked to restart. The organization's switch is of clusters' bots and
   does not hold it; the computer has its own.
+- **The rows of the answers to what a run asked start the run that
+  follows it** (`botrun.Follow`). It takes the asking run's kind, askers
+  and task, and counts in no limit of starts. The mark and the greatest
+  depth are those of every run garam knows to go with it: the runs of its
+  conversation, those that went on in place of one another, and those
+  begun for one another's calls. What the server cannot know of, as a
+  turn of the owner's between the ask and the answer, the computer says
+  with `outside`. Every waiting row of one asking run is named together,
+  with no other row, and none starts while that run or a run already
+  begun with one of them is open. On a task it starts, and goes on, only
+  while the task is still the bot's work. A row that can start nothing any
+  more is closed: put away, or its asking run told to stop or kept no
+  longer, or its task done or another's. A call a person sends again
+  leaves its row waiting anew. It goes on in the conversation where its
+  askers may, and otherwise begins a new one. One ended `not_chosen` or
+  `not_begun` leaves the rows to start again.
 - **A run of given work is split from another for a worker**
   (`beginBotRun` with `splitFrom`, garam ADR-0505 decision 22). Who
   asked, the mark, the depth and the conversation are those kept of the

@@ -278,7 +278,7 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	inbox = agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent)
-	calls = appconnpg.NewCalls(pool, documents)
+	calls = appconnpg.NewCalls(pool, documents).WithLogger(obs.logger)
 	tasks := taskpg.New(documents.Scoped(seal.Tasks))
 	starts, err := givenLimits()
 	if err != nil {
