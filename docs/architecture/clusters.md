@@ -234,7 +234,13 @@ instance, first met here.
     making one that names none where that report carries no route its
     harness calls is refused 409 `no_model_route`
     (`platform/internal/bot/route.go`). Another organization's routes
-    are never in the report, so they are never named. The Settings
+    are never in the report, so they are never named. The report also
+    says which engines the connector's place runs (`engines`,
+    cluster-connection REP-18), kept with the latest report. From it
+    each listed route says what of it each engine runs, and each
+    declared Bot says whether it takes applied skills
+    (`skillSupport`, `platform/internal/bot/engine_support.go`, garam
+    ADR-0526). A report without `engines` says neither. The Settings
     screen lists the routes and why one cannot be used, and the
     declare-a-bot screen offers the chosen cluster's routes by name;
     neither takes a key. Migration 000158 drops `model_keys` and the

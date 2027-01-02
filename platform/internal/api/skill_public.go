@@ -90,6 +90,9 @@ func (s *Server) addPublicSkill(r *http.Request, orgSlug apigen.Org) (apigen.Org
 	if err != nil {
 		return none, err
 	}
+	if err := s.checkSkillEngines(r.Context(), c.org, target, nil); err != nil {
+		return none, err
+	}
 	p, err := s.catalog.Addable(body.Skill)
 	if err != nil {
 		return none, err
