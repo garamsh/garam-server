@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -241,17 +240,4 @@ func (s *Store) LeftAt(ctx context.Context, address, writer grn.GRN, f listfilte
 		return nil
 	})
 	return out, err
-}
-
-// LatestLeft implements seat.Store.
-func (s *Store) LatestLeft(ctx context.Context, org, writer grn.GRN) (map[string]time.Time, error) {
-	rows, err := s.q.LatestLeft(ctx, db.LatestLeftParams{Writer: writer.String(), Prefix: "grn:" + org.Identifier + "/"})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "read when somebody last left mail", nil, nil)
-	}
-	out := make(map[string]time.Time, len(rows))
-	for _, r := range rows {
-		out[r.SeatGrn] = r.At.Time.UTC()
-	}
-	return out, nil
 }

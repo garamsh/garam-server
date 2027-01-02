@@ -161,9 +161,6 @@ func (s *Server) sendToBot(ctx context.Context, r *http.Request, c *caller, d di
 		return none, err
 	}
 	found = found && to.ID == d.To.String() && to.Kind == contact.Bot
-	if found && to.GRN == c.user.GRN.String() {
-		return none, directmessage.ErrSelf
-	}
 	// bot stays none where nothing takes mail there now.
 	var bot grn.GRN
 	switch {
@@ -307,9 +304,10 @@ func (s *Server) botWith(r *http.Request, c *caller, who grn.GRN) (apigen.Direct
 	if err != nil || !found || at.ID != who.String() || at.Kind != contact.Bot {
 		return out, false, err
 	}
-	out.Name, out.Look = given(at.Name), lookToAPI(at.Look)
+	named := out
+	named.Name, named.Look = given(at.Name), lookToAPI(at.Look)
 	if at.Vacant() || at.Stopped {
-		return out, false, nil
+		return named, false, nil
 	}
 	bot, err := grn.Parse(at.GRN)
 	if err != nil {
@@ -317,9 +315,10 @@ func (s *Server) botWith(r *http.Request, c *caller, who grn.GRN) (apigen.Direct
 	}
 	err = s.mayMail(policydecision.AsProbe(r.Context()), c, bot)
 	if errorx.IsKind(err, errorx.KindNotFound) {
+		// A bot the caller may read no more is not told of again.
 		return out, false, nil
 	}
-	return out, err == nil, err
+	return named, err == nil, err
 }
 
 // conversation answers what the caller and who wrote each other, the
@@ -443,15 +442,11 @@ func (s *Server) recipientsIn(r *http.Request, c *caller, orgName string, q cont
 	if err != nil {
 		return nil, err
 	}
-	left, err := s.seats.LatestLeft(ctx, c.org, c.user.GRN)
-	if err != nil {
-		return nil, err
-	}
-	for _, more := range []map[string]time.Time{mailed, left} {
-		for address, at := range more {
-			if at.After(latest[address]) {
-				latest[address] = at
-			}
+	// What waits at an empty seat dates nobody: such a seat is not
+	// listed, and the mail goes to the bot that takes it.
+	for address, at := range mailed {
+		if at.After(latest[address]) {
+			latest[address] = at
 		}
 	}
 	q.Latest = latest

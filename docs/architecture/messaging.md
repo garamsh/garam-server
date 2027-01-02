@@ -361,8 +361,7 @@ board, are kept the same way, as
 One member of an organization writes to another, one message at a time,
 and only the two read it (garam ADR-0498). Implemented by
 `platform/internal/directmessage`. It is not the queue above: nothing
-claims it, signs it or sweeps it. What a bot sends and is sent this way,
-the list of recipients and the Inbox rows are unbuilt.
+claims it, signs it or sweeps it. The Inbox rows are unbuilt.
 
 - **Sending asks `iam:message.send` on the organization**, which a
   person is allowed by themself
@@ -377,6 +376,24 @@ the list of recipients and the Inbox rows are unbuilt.
   sends 120 an hour.
 - **The messages stay** with whoever stays when the other leaves, is
   suspended or deletes their account, and go with the organization.
+- **A send to a bot is the bot's mail**: a row of
+  `registered_bot_mail` with the rights, refusals, body bound and mark
+  of any mail to it, which wakes nobody. `direct_message_mail` keeps
+  the sender's `requestId` beside it and goes with the mail. A stopped
+  bot, an empty seat and a bot that is gone take none.
+- **A conversation with a bot** is that mail both ways, what waited at
+  its seat and what the bot sent by `sendDirectMessage`, and the mail
+  goes as any mail of the bot goes.
+- **A bot writes to a person** from its address, where the policy
+  service allows it `iam:message.send` on the organization, which the
+  worker role of a live bot holds. It is counted with the people a bot
+  brings into tasks, thirty an hour on each replica, and its words carry
+  the outside mark of the work that wrote them. A restricted task sends
+  nothing.
+- **The recipients are one list over the caller's organizations**: the
+  people and the bots a send to is accepted now, the latest written
+  with first and then by name. An organization that cannot be read is
+  answered as such beside the others.
 
 ## A bot's mailbox
 

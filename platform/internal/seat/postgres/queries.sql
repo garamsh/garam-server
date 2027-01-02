@@ -518,8 +518,3 @@ WHERE seat_grn = @seat_grn AND person_grn = @writer::text
   AND (sqlc.narg('before')::timestamptz IS NULL OR (created_at, id) < (sqlc.narg('before')::timestamptz, @before_id::text))
 ORDER BY created_at DESC, id DESC
 LIMIT @max;
-
--- name: LatestLeft :many
-SELECT seat_grn, max(created_at)::timestamptz AS at FROM bot_seat_mail
-WHERE person_grn = @writer::text AND starts_with(seat_grn, @prefix::text)
-GROUP BY seat_grn;

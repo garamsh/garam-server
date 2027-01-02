@@ -910,42 +910,6 @@ func (q *Queries) InsertTerms(ctx context.Context, arg InsertTermsParams) error 
 	return err
 }
 
-const latestLeft = `-- name: LatestLeft :many
-SELECT seat_grn, max(created_at)::timestamptz AS at FROM bot_seat_mail
-WHERE person_grn = $1::text AND starts_with(seat_grn, $2::text)
-GROUP BY seat_grn
-`
-
-type LatestLeftParams struct {
-	Writer string
-	Prefix string
-}
-
-type LatestLeftRow struct {
-	SeatGrn string
-	At      pgtype.Timestamptz
-}
-
-func (q *Queries) LatestLeft(ctx context.Context, arg LatestLeftParams) ([]LatestLeftRow, error) {
-	rows, err := q.db.Query(ctx, latestLeft, arg.Writer, arg.Prefix)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []LatestLeftRow
-	for rows.Next() {
-		var i LatestLeftRow
-		if err := rows.Scan(&i.SeatGrn, &i.At); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const leaveOut = `-- name: LeaveOut :exec
 UPDATE bot_seat_request_rights SET left_out = true WHERE request_id = $1 AND right_id = $2
 `
