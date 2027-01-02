@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -23,6 +24,7 @@ type askedSends struct {
 	agentemail.Sends
 	asking []agentemail.Asking
 	named  [][]string
+	files  [][]agentemail.OutFile
 }
 
 func (a *askedSends) Admit(context.Context, grn.GRN, grn.GRN, agentemail.Asked) error { return nil }
@@ -30,6 +32,7 @@ func (a *askedSends) Admit(context.Context, grn.GRN, grn.GRN, agentemail.Asked) 
 func (a *askedSends) Ask(_ context.Context, _, _ grn.GRN, m agentemail.Making) (agentemail.Send, bool, error) {
 	a.asking = append(a.asking, m.Asking)
 	a.named = append(a.named, m.Named)
+	a.files = append(a.files, m.Files)
 	return agentemail.Send{ID: m.Asked.ID, State: agentemail.SendWaiting}, true, nil
 }
 
@@ -129,4 +132,33 @@ func TestSendBotEmail_NamesTheServicesItsRunRead(t *testing.T) {
 		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 		assert.Equal(t, [][]string{want}, sends.named, "read: %v", read)
 	}
+}
+
+// A run sends pages along as they are, two in one request made with one
+// proof, where its token reads pages. Without that nothing is asked.
+func TestSendBotEmail_GoesWithThePagesItNames(t *testing.T) {
+	d := newRunReading(t)
+	sends := &askedSends{}
+	d.f.server.WithEmailSends(&agentemail.Outbound{Sends: sends, Logger: slog.New(slog.DiscardHandler)})
+	run := botrun.Standing{ID: uuid.NewString(), Kind: botrun.KindOwner}
+	d.runs.standing[run.ID] = run
+	of := "grn:" + d.bot.Organization + "/iam/document/"
+	send := func(scope ...string) *httptest.ResponseRecorder {
+		return d.send(t, http.MethodPost, d.f.path("/bots/"+d.slug+"/email/sends"),
+			`{"id":"`+uuid.NewString()+`","from":"`+uuid.NewString()+`","to":["kim@x.test"],"subject":"s","text":"t",`+
+				`"attachments":["`+of+cleanPage+`","`+of+markedPage+`"]}`,
+			d.issueRun(t, run.ID, scope...), d.proving)
+	}
+
+	rec := send(org.ActionEmailSend, org.ActionDocumentRead)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	require.Len(t, sends.files, 1)
+	require.Len(t, sends.files[0], 2)
+	assert.Equal(t, "Clean.md", sends.files[0][0].Name)
+	assert.Equal(t, "Theirs.md", sends.files[0][1].Name)
+	assert.Contains(t, string(sends.files[0][1].Content), "their words")
+
+	rec = send(org.ActionEmailSend)
+	assert.NotEqual(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Len(t, sends.files, 1)
 }
