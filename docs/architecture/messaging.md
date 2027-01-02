@@ -373,6 +373,9 @@ the list of recipients and the Inbox rows are unbuilt.
 - **The body is sealed under the organization's key**, bound to both
   ends, and no record, log, event or download of the organization holds
   it.
+- **A message bears the mark of outside words** as other words do, set
+  by the database from who writes, and it is not taken back. One whose
+  writer is not known is read as outside words.
 - **A send is made once** under its sender's `requestId`, and a person
   sends 120 an hour.
 - **The messages stay** with whoever stays when the other leaves, is
