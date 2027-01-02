@@ -57,7 +57,7 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.mybots.registered": "등록",
   "shell.mybots.nameless": "삭제할 봇을 알려 주세요.",
   "shell.menu.chat": "채팅",
-  "shell.menu.inbox": "받은 편지함",
+  "shell.menu.inbox": "인박스",
   "shell.menu.cowork": "Cowork",
   "shell.cowork.cowork": "Cowork",
   "shell.menu.bots": "봇",

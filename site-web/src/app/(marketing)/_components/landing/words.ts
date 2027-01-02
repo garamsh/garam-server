@@ -152,7 +152,7 @@ export const WORDS: Record<Locale, Words> = {
       kai: "카이",
       myBot: "내 봇",
       devTeam: "개발팀",
-      inbox: "받은 편지함",
+      inbox: "인박스",
       myBots: "내 봇",
       documents: "내 문서",
       skills: "스킬",
