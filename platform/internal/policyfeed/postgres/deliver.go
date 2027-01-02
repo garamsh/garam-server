@@ -116,7 +116,7 @@ WITH RECURSIVE classed AS (
 )
 SELECT b.entity_type, b.entity_id, b.generation, b.class,
 	coalesce(r.listed, false), r.home_bot, r.home_owner,
-	s.held, s.org, s.members, s.parent_types, s.parent_ids, s.operations,
+	s.held, s.org, s.members, s.parent_types, s.parent_ids, s.operations, s.author,
 	CASE WHEN b.entity_type = 'Iam::Bot'
 	     THEN (SELECT g.owner_grn FROM registered_bots g WHERE g.grn = b.entity_id) END
 FROM batch b
@@ -125,7 +125,7 @@ LEFT JOIN LATERAL (SELECT true AS held, e.* FROM policy_entity_state(b.entity_ty
 ORDER BY b.class, b.depth, b.entity_type, b.entity_id`
 
 const readState = `SELECT org, members, parent_types, parent_ids,
-	operations FROM policy_entity_state($1, $2)`
+	operations, author FROM policy_entity_state($1, $2)`
 
 // readBotOwner is the member a registered bot acts for. A bot with no
 // registration is declared by its organization and has no owner.
@@ -549,11 +549,12 @@ func scanMark(row pgx.CollectableRow) (mark, error) {
 		listed                 bool
 		homeBot, homeOwner     *string
 		held                   *bool
-		org, members, owner    *string
+		org, members, author   *string
+		owner                  *string
 		types, ids, operations []string
 	)
 	err := row.Scan(&m.entity.Type, &m.entity.ID, &m.generation, &m.class, &listed, &homeBot, &homeOwner,
-		&held, &org, &members, &types, &ids, &operations, &owner)
+		&held, &org, &members, &types, &ids, &operations, &author, &owner)
 	if err != nil {
 		return m, err
 	}
@@ -564,7 +565,7 @@ func scanMark(row pgx.CollectableRow) (mark, error) {
 			Listed: listed, Bot: deref(homeBot), Owner: deref(homeOwner),
 		}
 	case held != nil:
-		m.state = stateOf(org, members, types, ids, operations)
+		m.state = stateOf(org, members, author, types, ids, operations)
 		if owner != nil {
 			m.state.Owner = &policyfeed.Entity{Type: policyfeed.UserType, ID: *owner}
 		}
@@ -798,21 +799,21 @@ func readBotOwners(ctx context.Context, tx pgx.Tx, entries []policyfeed.Entry) e
 // owners no longer hold, and a nil state.
 func scanState(row pgx.Row) (*policyfeed.State, error) {
 	var (
-		org, members *string
-		types, ids   []string
-		operations   []string
+		org, members, author *string
+		types, ids           []string
+		operations           []string
 	)
-	switch err := row.Scan(&org, &members, &types, &ids, &operations); {
+	switch err := row.Scan(&org, &members, &types, &ids, &operations, &author); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, nil
 	case err != nil:
 		return nil, err
 	}
-	return stateOf(org, members, types, ids, operations), nil
+	return stateOf(org, members, author, types, ids, operations), nil
 }
 
 // stateOf is a row of policy_entity_state as a state.
-func stateOf(org, members *string, types, ids, operations []string) *policyfeed.State {
+func stateOf(org, members, author *string, types, ids, operations []string) *policyfeed.State {
 	state := &policyfeed.State{
 		Parents:    make([]policyfeed.Entity, len(types)),
 		Operations: operations,
@@ -822,6 +823,9 @@ func stateOf(org, members *string, types, ids, operations []string) *policyfeed.
 	}
 	if members != nil {
 		state.Members = &policyfeed.Entity{Type: "Iam::OrgMembers", ID: *members}
+	}
+	if author != nil {
+		state.Author = &policyfeed.Entity{Type: policyfeed.UserType, ID: *author}
 	}
 	for i := range types {
 		state.Parents[i] = policyfeed.Entity{Type: types[i], ID: ids[i]}

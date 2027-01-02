@@ -99,17 +99,24 @@ func (s *Sender) sendDocumentRestrict(ctx context.Context, a policyfeed.Document
 		return errorx.Wrap(err, "document restriction page", errorx.KindInternal)
 	}
 	orgGRN := grn.Org(doc.Organization)
+	narrowed := grn.New(doc.Organization, "policy", docPolicyID("narrowed", "", a.Doc)).String()
+	// What this forbid was written under while its text let no author
+	// through. An identifier keeps its text for as long as it is held, so
+	// the new one is there before the old one goes.
 	listed := grn.New(doc.Organization, "policy", docPolicyID("listed", "", a.Doc)).String()
 	home := grn.New(doc.Organization, "policy", docPolicyID("home", "", a.Doc)).String()
 	if a.Listed {
 		source := listedForbid(doc, a.Doc)
-		err = s.writeBody(ctx, orgGRN, listed, "document listed only", &policyv1.PolicyBody{
+		err = s.writeBody(ctx, orgGRN, narrowed, "document listed only", &policyv1.PolicyBody{
 			Body: &policyv1.PolicyBody_Guardrail{Guardrail: source},
 		})
 	} else {
-		err = s.removePolicy(ctx, orgGRN, listed)
+		err = s.removePolicy(ctx, orgGRN, narrowed)
 	}
 	if err != nil {
+		return err
+	}
+	if err := s.removePolicy(ctx, orgGRN, listed); err != nil {
 		return err
 	}
 	if a.Bot == "" {
@@ -146,6 +153,16 @@ func (s *Sender) sendDocumentDefault(ctx context.Context, a policyfeed.DocumentA
 	if err != nil {
 		return err
 	}
+	author := grn.New(orgGRN.Identifier, "policy", docPolicyID("author", "", orgGRN.String())).String()
+	if held != "" {
+		err = s.writeBody(ctx, orgGRN, author, "document author",
+			&policyv1.PolicyBody{Body: &policyv1.PolicyBody_Permit{Permit: authorPermit(a.Org)}})
+	} else {
+		err = s.removePolicy(ctx, orgGRN, author)
+	}
+	if err != nil {
+		return err
+	}
 	if held != "" {
 		source := fmt.Sprintf(
 			"permit (principal is Iam::User in Iam::OrgMembers::%q, action in [%s], resource in Iam::Org::%q);",
@@ -166,6 +183,18 @@ func (s *Sender) sendDocumentDefault(ctx context.Context, a policyfeed.DocumentA
 	}
 	return nil
 }
+
+// authorPermit is the one permit of an organization's members on what
+// they wrote: to read it, comment on it and write it, while it names them
+// its author, and not what is under it (ADR-0507 decision 23).
+func authorPermit(org string) string {
+	return fmt.Sprintf("permit (principal is Iam::User in Iam::OrgMembers::%q, action in [%s], resource is Iam::Document in Iam::Org::%q)\n"+
+		"  when { %s }\n  unless { %s };", org, actionList(cowork.RoleEdit), org, wroteIt, askedWhole)
+}
+
+// wroteIt is that the principal is the asked page's author. A page with
+// none answers false rather than failing.
+const wroteIt = "resource has author && principal == resource.author"
 
 // heldRole reads the role a share or a default names, empty where it
 // names none, which is the removal.
@@ -234,12 +263,14 @@ func actionNames(actions []cowork.Action) string {
 // than the highest role the list gives them, whatever permit reaches the
 // page: a share of a page above or under it, the default role, a role on
 // the organization, or a permit the organization wrote (ADR-0373
-// decision 2). Where restricted pages nest, the forbid of each holds, so
-// the lowest of the lists is the most there is. Whom the page alone is
-// shared with is in listings of their own, which pass on the page itself
-// and on nothing under it, nor where it is asked about with that (garam
-// ADR-0377). The role is told by the
-// listing and not by the policy, so its text never changes.
+// decision 2). A page under it with a scope of its own is not under it
+// for the service (ADR-0507 decision 3). Who wrote a page that follows
+// it passes on that page alone, and never to manage it: the author named
+// is the asked page's own. Whom the page alone is shared with is in
+// listings of their own, which pass on the page itself and on nothing
+// under it, nor where it is asked about with that (garam ADR-0377). The
+// role is told by the listing and not by the policy, so its text never
+// changes.
 func listedForbid(doc grn.GRN, docGRN string) string {
 	all := cowork.RoleManage.Actions()
 	var passes []string
@@ -259,6 +290,9 @@ func listedForbid(doc grn.GRN, docGRN string) string {
 		pass(role, doc.Identifier+"-page-"+string(role))
 	}
 	passes = append(whole, fmt.Sprintf("(resource == Iam::Document::%q && !(%s) && (%s))", docGRN, askedWhole, strings.Join(passes, " || ")))
+	author := fmt.Sprintf("(%s && !(action in [%s]) && !(%s))",
+		wroteIt, actionNames(all[len(cowork.RoleEdit.Actions()):]), askedWhole)
+	passes = append([]string{author}, passes...)
 	return fmt.Sprintf("forbid (principal, action, resource in Iam::Document::%q)\n  unless { %s };",
 		docGRN, strings.Join(passes, "\n    || "))
 }

@@ -56,6 +56,8 @@ const DOCUMENT_WORDS: [string, MessageKey, MessageKey][] = [
 
 // The rule every member's documents start from.
 const MEMBER_DEFAULT = "document default ";
+// The rule that lets who wrote a document keep it.
+const AUTHOR = "document author";
 
 // A grant of an install is stored as `<app slug> <action>`.
 const GRANT = /^(\S+) ([a-z-]+:\S+)$/;
@@ -132,6 +134,7 @@ export function ruleName(policy: IamPolicy, named: Named): string {
     if (policy.name.startsWith(MEMBER_DEFAULT)) {
       return t("permissions.link.name.memberDefault");
     }
+    if (policy.name === AUTHOR) return t("permissions.link.name.author");
     const known = DOCUMENT_WORDS.find(([stored]) =>
       policy.name.startsWith(stored),
     );

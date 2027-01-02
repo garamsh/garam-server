@@ -66,6 +66,7 @@ const WRITTEN: [string, string, IamPolicy["body"]?][] = [
   ["document listed only", "documents"],
   ["document bot home", "documents"],
   ["document default view", "documents"],
+  ["document author", "documents"],
   ["garam-bot-connector iam:bot.host", "clusters"],
   ["notes-app iam:something.new", "clusters"],
 ];

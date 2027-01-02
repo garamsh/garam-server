@@ -45,6 +45,10 @@ type State struct {
 	// policy service refuses a question whose actor is not the
 	// subject's bot by it (ADR-0367 decision 3).
 	Owner *Entity
+	// Author is the person who wrote a document, or who answers for the
+	// bot that did, while it is open as the page above it is. Nil says
+	// nobody (ADR-0507 decision 23).
+	Author *Entity
 }
 
 // The mark kinds of the entities themselves, as policy_outbox_track

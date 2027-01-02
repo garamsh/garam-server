@@ -15,6 +15,7 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.link.name.documentListed": "문서 목록에만 보이기",
   "permissions.link.name.documentBot": "문서 봇 전용",
   "permissions.link.name.memberDefault": "구성원 기본 권한",
+  "permissions.link.name.author": "쓴 사람의 권한",
   "permissions.link.name.clusterProgram": "클러스터 관리 프로그램",
   "permissions.link.name.anApp": "연결한 프로그램",
   "permissions.link.name.grant": "{program}의 {action} 권한",

@@ -13,6 +13,7 @@ export const permissionsEn = {
   "permissions.link.name.documentListed": "Document listed only",
   "permissions.link.name.documentBot": "Document for its bot only",
   "permissions.link.name.memberDefault": "Members' default permissions",
+  "permissions.link.name.author": "Permissions of who wrote it",
   "permissions.link.name.clusterProgram": "Cluster management program",
   "permissions.link.name.anApp": "Connected program",
   "permissions.link.name.grant": "{program}: {action}",
