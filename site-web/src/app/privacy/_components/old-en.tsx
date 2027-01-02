@@ -1,13 +1,17 @@
 import Link from "next/link";
 
-import { CookieTable, LegalPage, Part } from "../../_components/legal-page";
-import { EFFECTIVE_DATE } from "../../_components/legal-dates";
+import {
+  CookieTable,
+  LegalPage,
+  List,
+  Part,
+} from "../../_components/legal-page";
+import { EditionBanner } from "./edition-banner";
+import { EditionHistory } from "./edition-history";
+import { standingOf } from "./editions";
 
-/**
- * The text served until `EFFECTIVE_DATE`, word for word: at the page's
- * own address until then, and at `/previous` below it afterwards.
- */
-export function OldPrivacy({ at }: { at: "" | "/previous" }) {
+/** The text of 2027-01-04, word for word. */
+export function OldPrivacy({ at }: { at: string }) {
   return (
     <LegalPage
       lang="en"
@@ -15,110 +19,348 @@ export function OldPrivacy({ at }: { at: "" | "/previous" }) {
       other={{ href: `/privacy/ko${at}`, label: "한국어", lang: "ko" }}
       home="Back to the home page"
     >
-      {at === "/previous" ? (
-        <p>
-          This is the previous version.{" "}
-          <Link className="underline" href="/privacy">
-            See the current version
-          </Link>
-        </p>
-      ) : (
-        <p>
-          A new version takes effect on {EFFECTIVE_DATE}.{" "}
-          <Link className="underline" href="/privacy/upcoming">
-            See the new version
-          </Link>
-        </p>
-      )}
+      <EditionBanner lang="en" day="2027-01-04" />
       <p>
-        What garam keeps about you, why, and how it is deleted. This covers
-        garam.sh, the console and garam&rsquo;s server.
+        garam is run by garam (가람), a sole proprietorship in Korea. This page
+        says what garam keeps about you, why, and how it is deleted. It covers
+        garam.sh, the console and garam&rsquo;s server. garam keeps only what
+        its purposes need. garam is for people aged 14 and over. Signing up asks
+        you to confirm that you are, and does not ask your date of birth.
       </p>
 
-      <Part title="Your account">
-        <ul className="flex list-disc flex-col gap-2 pl-5">
+      <Part title="What garam keeps, why, and on what basis">
+        <p>
+          To make and perform its contract with you (Personal Information
+          Protection Act, Article 15(1)4):
+        </p>
+        <List>
           <li>
-            Signing in with Google, garam asks Google for your name and email
-            address. It keeps your Google account ID, to know you again, and
-            your name, as your nickname. Where Google gives no name, your email
-            address becomes the nickname instead. Your photo is not read.
+            To sign you in with an email address: your nickname, a hash of your
+            address and not the address, and your password only as an Argon2id
+            hash.
           </li>
           <li>
-            Signing in with Apple, garam keeps an ID made from your Apple
-            account ID, and your email address as your nickname unless it is
-            Apple&rsquo;s private relay address.
+            For an account made earlier with a username: the username, and the
+            password only as an Argon2id hash.
           </li>
           <li>
-            A password account keeps your username, and your password only as an
-            Argon2id hash.
+            To show garam your way: your language and notification settings
+            (chats, work handed to you, bot problems, and email as well).
           </li>
           <li>
-            Your nickname, language and notification settings are kept on your
-            account. You change them in garam&rsquo;s settings.
+            Your profile photo, if you add one: garam keeps a 512×512 picture
+            made from the part you choose. Your browser or the app makes it
+            before uploading, so the original file, and information in it such
+            as where it was taken, is not sent to garam. It is shown beside your
+            name to members of your organizations.
           </li>
-        </ul>
+          <li>
+            To run your organization&rsquo;s work: what is listed under
+            Organizations and bots.
+          </li>
+          <li>To send mail: what is listed under Email.</li>
+        </List>
+        <p>
+          For its legitimate interest in protecting accounts and running the
+          service (Article 15(1)6):
+        </p>
+        <List>
+          <li>
+            To stop guessing at accounts and floods of requests: asking for a
+            confirmation code keeps a hash of the address and your IP address;
+            trying a password keeps a hash of the name and your IP address;
+            trying to sign up keeps your IP address; a browser that has signed
+            in keeps a hash of a random value in a cookie.
+          </li>
+          <li>
+            To run the service and fix problems: a server log line for each
+            request, with the time, what was asked, the result, your account
+            identifier and a trace number, and no name or email address. The
+            gateway&rsquo;s access log holds the time, method, path, status,
+            time taken and service, and no IP address and nothing after the
+            question mark of an address. While requests are passed on and
+            counted to see whether there are too many, IP addresses are in the
+            server&rsquo;s memory, and are gone when it restarts.
+          </li>
+        </List>
       </Part>
 
-      <Part title="Your organizations and bots">
+      <Part title="What garam receives from someone other than you">
         <p>
-          For each organization, garam keeps what is made in it, such as its
-          members and their roles, groups, bots&rsquo; records, chats and
-          messages, Cowork pages, files, schedules and to-dos. It keeps them in
-          its database to show them to the organization&rsquo;s members and
-          bots.
+          If you choose to sign in with Google, garam receives your name, email
+          address and Google account ID from Google, to make and perform its
+          contract with you (Article 15(1)4).
         </p>
         <p>
-          Bots run on a PC or cluster your organization connects, never on
-          garam&rsquo;s servers.
-        </p>
-      </Part>
-
-      <Part title="Invitations by email">
-        <p>
-          When an organization&rsquo;s administrator invites you by email, garam
-          hands the invitation to its mail service to deliver, and keeps only a
-          hash of your address, never the address.
-        </p>
-        <p>
-          When you sign in with Google or Apple, garam keeps a hash of the email
-          address they verified for you, and not the address, so that an
-          invitation sent to another address can&rsquo;t be accepted by your
-          account. An Apple private relay address is not kept. Signing in again
-          replaces the hash.
-        </p>
-        <p>
-          If mail to your address bounces for good, or you mark it as spam, the
-          mail service tells garam, and garam keeps the hash so it sends that
-          address nothing more.
-        </p>
-      </Part>
-
-      <Part title="Keys">
-        <p>
-          garam does not receive your model API keys. They are registered on
-          your organization&rsquo;s cluster, and garam knows each only by its
-          name and state.
-        </p>
-        <p>
-          An app connection&rsquo;s tokens and a private plugin registry&rsquo;s
-          sign-in are kept encrypted. garam opens them only to let a bot the
-          connection allows use the app, or to read the registry.
+          It keeps your Google account ID, to know you again, and your name, as
+          your nickname. Where Google gives no name, your nickname is
+          &ldquo;User&rdquo; until you change it. Your photo is not read.
         </p>
       </Part>
 
-      <Part title="Logs">
+      <Part title="Email">
         <p>
-          An organization&rsquo;s audit log records who joined or left and role
-          changes, the credentials garam issued to its clusters and bots, its
-          app connections, and who sent each message to whom, never what it
-          said. Members it is shared with read it, and it is kept until the
-          organization is deleted.
+          garam mails you an invitation to an organization, a confirmation code,
+          and a notice that your password was changed with a code. A mail
+          service delivers them. garam keeps a hash of an address, never the
+          address.
         </p>
         <p>
-          A password sign-up without an invitation records the address it came
-          from, to limit sign-ups. The record lapses after 10 minutes and the
-          next sign-up deletes it.
+          When you sign in with Google, garam also keeps a hash of the email
+          address Google verified, so that an invitation sent to another address
+          can&rsquo;t be accepted by your account.
         </p>
+        <p>
+          If mail to an address bounces for good, or it is marked as spam, garam
+          keeps the hash so it sends that address nothing more.
+        </p>
+      </Part>
+
+      <Part title="Organizations and bots">
+        <p>
+          For each organization, garam keeps the following and shows it to the
+          members and bots that have access:
+        </p>
+        <List>
+          <li>
+            Members and their roles, invitations, teams, projects, and who is
+            online.
+          </li>
+          <li>
+            Bot seats&rsquo; names, roles and instructions, bots&rsquo; records
+            (state and model usage), and the steps of a bot&rsquo;s work.
+          </li>
+          <li>
+            Chats and messages, mail to bots and teams, and mail to every
+            member.
+          </li>
+          <li>
+            Cowork pages and their earlier versions, files, comments, tasks,
+            questions and answers, schedules, to-dos, meetings and chat room
+            messages.
+          </li>
+          <li>
+            Products, store orders and their attached files, connected apps,
+            connected PCs and clusters, and the audit log.
+          </li>
+        </List>
+        <p>
+          Bots run on your PC, or on a PC or cluster your organization connects,
+          never on garam&rsquo;s servers. Personal documents and folders on your
+          PC are not sent to garam. An organization&rsquo;s cluster is the
+          organization&rsquo;s own.
+        </p>
+        <p>
+          garam does not receive your model API keys. A bot reaches its model
+          provider with your own or your organization&rsquo;s account or key,
+          and that provider is yours, not one that works for garam.
+        </p>
+      </Part>
+
+      <Part title="How long it is kept">
+        <List>
+          <li>Your account: until you delete it.</li>
+          <li>
+            What belongs to an organization: until it is deleted. Its audit log,
+            which records who joined or left, role changes, credentials, app
+            connections and who sent a message to whom (never what it said), is
+            kept until the organization is deleted. Records of refused requests
+            are kept 90 days.
+          </li>
+          <li>
+            Sign-ins: on the web, 7 days from signing in. In the desktop app,
+            until it is unused for 90 days; on the command line, for 30 days.
+          </li>
+          <li>
+            A confirmation code request, with its address hash and IP address:
+            one day. A tried password&rsquo;s name hash and IP address, and the
+            IP address of a try at signing up: 10 minutes. All are deleted
+            within 10 minutes after that.
+          </li>
+          <li>A browser that has signed in: 180 days.</li>
+          <li>The gateway&rsquo;s access log: 7 days.</li>
+          <li>
+            Server logs: no set number of days. They are removed by size, the
+            oldest first, at about 50 MB for each server process, and when the
+            process is replaced.
+          </li>
+          <li>
+            A deleted Cowork file: removed from the store 7 days later, and from
+            its backup copy up to 30 days after that.
+          </li>
+          <li>
+            Your profile photo: when you delete it or replace it, the earlier
+            picture stops being shown right away and is removed from the store
+            within a day. It is deleted with your account. It is removed from
+            its backup copy up to 30 days after that.
+          </li>
+          <li>Backups: see below.</li>
+        </List>
+      </Part>
+
+      <Part title="Deleting your account">
+        <List>
+          <li>
+            You can delete your account in settings at any time. You have to
+            sign in again to do it.
+          </li>
+          <li>
+            As soon as you ask, you are signed out on every device and your bots
+            can no longer reach garam. To cancel the deletion, sign in again
+            within 7 days and choose &ldquo;Keep account&rdquo;. Signing in
+            alone does not cancel it.
+          </li>
+          <li>
+            After 7 days garam permanently deletes your name, profile photo,
+            settings, sign-in details, your bots&rsquo; registrations, your
+            chats with bots (also in organizations you have left), your notices,
+            and the copies of personal documents you shared.
+          </li>
+          <li>
+            Documents, comments and tasks you wrote for an organization, and
+            your messages with other members, stay in the organization. Your
+            name is removed and you show as &ldquo;Former member&rdquo;. A name
+            someone else typed into their writing stays.
+          </li>
+          <li>
+            The name and instructions of a bot you registered in an organization
+            stay with its seat there, until the organization deletes the seat.
+          </li>
+          <li>
+            Documents only you could see in an organization become visible to
+            its owners.
+          </li>
+          <li>
+            Apps you connected to an organization are disconnected as soon as
+            you ask, and cancelling does not connect them again.
+          </li>
+          <li>
+            An organization&rsquo;s audit log keeps your account&rsquo;s
+            identifier without your name, and is deleted with the organization.
+            A record of what was sent between two organizations stays until both
+            are deleted. garam also keeps the identifier and when the account
+            was deleted, to delete it again if a backup is restored. For an
+            account made earlier, that identifier was made from its Google
+            account ID or username.
+          </li>
+          <li>
+            garam cannot delete the bots, their memory or the documents on your
+            PC. Delete them in the app.
+          </li>
+          <li>
+            If you are the only owner of an organization, you cannot delete your
+            account, even if it has no other member. Hand over ownership or
+            delete the organization first. If you become the only owner of one
+            within the 7 days, your account is not erased until it has another
+            owner or is deleted, and until then you can cancel.
+          </li>
+        </List>
+      </Part>
+
+      <Part title="Other deleting">
+        <List>
+          <li>Signing out deletes that sign-in.</li>
+          <li>
+            Leaving an organization, or being removed, deletes your membership.
+          </li>
+          <li>
+            An owner deleting an organization deletes what garam keeps for it,
+            its audit log included.
+          </li>
+          <li>
+            Deleted information stays in backups for up to 70 more days, and is
+            then gone.
+          </li>
+          <li>
+            Destroying it means deleting the database records and the stored
+            files.
+          </li>
+        </List>
+      </Part>
+
+      <Part title="Who handles data for garam">
+        <p>
+          garam does not provide your personal information to third parties
+          except where the law requires it. Below are those it entrusts with
+          processing to run the service.
+        </p>
+        <List>
+          <li>
+            Cloudflare answers for the address of garam.sh (DNS). Normally your
+            requests do not pass through Cloudflare and go straight to the
+            server. Only while an attack has to be blocked does it carry the
+            traffic, and then it handles your IP address and what is sent and
+            received.
+          </li>
+          <li>
+            Amazon Web Services, in its Seoul region, holds backup copies of the
+            database, of Cowork&rsquo;s files and of profile photos, and sends
+            garam&rsquo;s mail.
+          </li>
+          <li>
+            If you choose to sign in with Google, Google handles that sign-in.
+          </li>
+        </List>
+      </Part>
+
+      <Part title="Where it is, and transfer abroad">
+        <p>
+          garam&rsquo;s servers and database are in the Republic of Korea, and
+          garam runs them itself, without a hosting provider. Backup copies are
+          in Seoul. Normally requests go straight to the server in Korea. Only
+          while the service has to be protected from an attack do requests reach
+          the server through Cloudflare&rsquo;s network around the world. The
+          HTTPS connection is then decrypted at Cloudflare, so your sign-in
+          session and what is sent and received pass through it, and information
+          is transferred abroad:
+        </p>
+        <List>
+          <li>
+            Basis: Personal Information Protection Act, Article 28-8(1)3
+            (outsourced processing or storage abroad needed to perform the
+            contract).
+          </li>
+          <li>
+            What: your IP address and what your requests carry, your sign-in
+            session included.
+          </li>
+          <li>To whom: Cloudflare, Inc. (privacyquestions@cloudflare.com).</li>
+          <li>
+            Countries: Cloudflare says it mainly stores information in the
+            United States and the European Economic Area, and may transfer and
+            access it from around the world. The countries its documents name
+            are the United States, the European Economic Area (with subsidiaries
+            in Germany, Portugal, France, the Netherlands and Sweden), the
+            United Kingdom, Switzerland, Canada, Mexico, Japan, Singapore,
+            Malaysia, India, Australia and the United Arab Emirates (
+            <a
+              className="underline"
+              href="https://www.cloudflare.com/privacypolicy/"
+            >
+              privacy policy
+            </a>
+            ,{" "}
+            <a
+              className="underline"
+              href="https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/"
+            >
+              sub-processor list
+            </a>
+            ).
+          </li>
+          <li>
+            When and how: over the network, each time you use garam while it
+            goes through Cloudflare to block an attack.
+          </li>
+          <li>
+            Why and how long: to block attacks and carry the traffic, for as
+            long as Cloudflare&rsquo;s terms say.
+          </li>
+          <li>
+            To refuse: do not use garam while it goes through Cloudflare. All
+            its web traffic goes this way then.
+          </li>
+        </List>
       </Part>
 
       <Part title="Cookies">
@@ -126,42 +368,125 @@ export function OldPrivacy({ at }: { at: "" | "/previous" }) {
         <CookieTable
           head={["Cookie", "For", "Kept"]}
           rows={[
+            ["garam_session", "Keeps you signed in", "7 days at most"],
             [
-              "garam_session",
-              "Keeps you signed in",
-              "Until you sign out or it expires",
+              "garam_known",
+              "Knows a browser that has signed in, to count its tries apart",
+              "180 days",
             ],
             [
               "garam_sign_in, garam_oauth_state, garam_oauth_verifier, garam_oauth_nickname",
               "Finish one sign-in",
               "10 minutes",
             ],
+            [
+              "__Host-garam_held_sign_in",
+              "Holds a proven sign-in while you go on with it",
+              "10 minutes",
+            ],
+            [
+              "garam_sign_in_address",
+              "Fills in the email address you signed in with, and mails changes to it",
+              "10 minutes",
+            ],
+            ["garam_preview", "Shows a preview of a bot\u2019s work", "1 hour"],
+            ["garam_org", "The organization you opened last", "1 year"],
             ["garam-locale", "The language you chose", "1 year"],
             ["garam-tz", "Your time zone, to show times", "1 year"],
+            [
+              "garam-terms-closed",
+              "Keeps a terms notice you closed from showing again",
+              "1 year",
+            ],
+            [
+              "garam-sign-in-changes-closed",
+              "Keeps a sign-in change notice you closed from showing again",
+              "60 days",
+            ],
           ]}
         />
+        <p>
+          You can block or delete cookies in your browser&rsquo;s settings.
+          Without them you cannot stay signed in. The console also keeps screen
+          settings and unsent writing in your browser&rsquo;s own storage.
+        </p>
       </Part>
 
-      <Part title="Deleting">
-        <ul className="flex list-disc flex-col gap-2 pl-5">
-          <li>Signing out deletes your session.</li>
+      <Part title="How it is protected">
+        <List>
+          <li>Your connection to garam.sh is encrypted (HTTPS).</li>
           <li>
-            Leaving an organization, or being removed, deletes your membership.
+            Passwords are kept only as Argon2id hashes, and email addresses and
+            confirmation codes only as hashes.
           </li>
           <li>
-            An owner deleting an organization deletes everything garam keeps for
-            it, its audit log included.
+            App connection tokens and private plugin registry sign-ins are kept
+            encrypted.
           </li>
-          <li>Your browser deletes the cookies when you clear them.</li>
-        </ul>
+          <li>Tries at passwords and codes are limited.</li>
+          <li>
+            The text of chats and mail, and what you write in Cowork (titles,
+            bodies, comments, chat room messages and files), and your profile
+            photo, are stored encrypted.
+          </li>
+          <li>
+            Access is controlled: what an organization keeps is shown only to
+            those it lets see it.
+          </li>
+        </List>
+      </Part>
+
+      <Part title="Your rights">
+        <p>
+          You may ask to see, correct or delete what garam keeps about you, or
+          to stop its use. You may change your nickname and settings and delete
+          your account yourself. For anything else, write to support@garam.sh.
+          Someone you authorize may ask for you.
+        </p>
+      </Part>
+
+      <Part title="Privacy contact and complaints">
+        <p>
+          garam&rsquo;s privacy officer (가람 개인정보 보호 담당):{" "}
+          <a className="underline" href="mailto:support@garam.sh">
+            support@garam.sh
+          </a>
+        </p>
+        <p>
+          In Korea you can also get help from the Personal Information
+          Infringement Report Center (118), the Personal Information Dispute
+          Mediation Committee (1833-6972) or the National Police Agency (182,
+          ecrm.police.go.kr).
+        </p>
+      </Part>
+
+      <Part title="Changes to this page">
+        <p>
+          We tell you 7 days before a change takes effect, in a notice in garam
+          and at the top of this page, and 30 days before where it is to your
+          disadvantage.
+        </p>
+      </Part>
+
+      <Part title="History">
+        <List>
+          <EditionHistory lang="en" day="2027-01-04" />
+        </List>
       </Part>
 
       <p>
         The{" "}
-        <Link className="underline" href={`/terms${at}`}>
+        <Link
+          className="underline"
+          href={
+            standingOf("2027-01-04") === "upcoming"
+              ? "/terms/upcoming"
+              : "/terms"
+          }
+        >
           terms
         </Link>{" "}
-        say what garam is.
+        say how garam may be used.
       </p>
     </LegalPage>
   );
