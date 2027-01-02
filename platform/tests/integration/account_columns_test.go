@@ -99,7 +99,7 @@ bot_answerers: person_grn
 // record they are in, and nothing beside the GRN says whose it is.
 const columnsKept = `
 emails: content_sealed
-email_sends: content_sealed
+email_sends: content_sealed asked_by
 email_send_attachments: what_sealed
 audit_account_events: subject_grn
 audit_bot_reach_changes: actor_grn

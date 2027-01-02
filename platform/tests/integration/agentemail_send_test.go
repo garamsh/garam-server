@@ -2,7 +2,6 @@ package integration_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -129,7 +128,8 @@ func TestAgentEmailSend_HoldsTheLinesItIsToName(t *testing.T) {
 	m := w.making("kim@elsewhere.test")
 	m.Named = []string{line}
 	first := w.sent(m)
-	assert.True(t, strings.HasSuffix(first.Content.Text, "\n\n"+line), first.Content.Text)
+	assert.Contains(t, first.Content.Text, "\n\n"+line+"\n\nThis email was written by an AI of ",
+		"the line that says an AI wrote it is the last")
 
 	m.Named = nil
 	again, created, err := w.ask(m)

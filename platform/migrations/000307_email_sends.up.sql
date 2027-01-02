@@ -15,11 +15,34 @@
 --   email_sending_states: which organization is stopped, and from when
 --       its returns are counted again.
 --   inbox_rows takes the kinds request and event for a send, and the
---       event that an organization's sending is stopped.
+--       event that an organization's sending is stopped. What 000306
+--       took stays taken.
+--   A trigger on bot_answerers moves the asks of sends to who answers
+--       for the bot now, as 000276 does for calls.
 --
 -- What this does to stored rows: nothing; inbox_rows' checks are
 -- widened and hold for every row there is.
+--
+-- The tables it changes are locked first, inbox_rows last, as its
+-- writers take them. A lock that is not had in 5 seconds is given up,
+-- and asked for again, 12 times in all, as migration 000276 does.
 SET LOCAL lock_timeout = '5s';
+DO $$
+BEGIN
+    FOR v_try IN 1..12 LOOP
+        BEGIN
+            LOCK TABLE orgs, cowork_space_keys, email_threads, bot_answerers IN SHARE ROW EXCLUSIVE MODE;
+            LOCK TABLE inbox_rows IN ACCESS EXCLUSIVE MODE;
+            RETURN;
+        EXCEPTION WHEN lock_not_available THEN
+            IF v_try = 12 THEN
+                RAISE;
+            END IF;
+        END;
+        PERFORM pg_sleep(1);
+    END LOOP;
+END
+$$;
 
 CREATE TABLE email_sends (
     -- Garam's own: the caller's id is counted for a bot alone, and this
@@ -34,6 +57,11 @@ CREATE TABLE email_sends (
         'refused', 'lapsed', 'failed', 'unclear', 'ended')),
     revision       integer NOT NULL CHECK (revision >= 1),
     why            text[] NOT NULL,
+    -- Who asked in the run it was asked in, as it was asked.
+    asked_by       text[] NOT NULL DEFAULT '{}',
+    -- It was delayed once: how it ends is then told, though nothing of
+    -- it waited for a press.
+    was_delayed    boolean NOT NULL DEFAULT false,
     automatic      boolean NOT NULL,
     answers_email  uuid,
     request_digest bytea NOT NULL CHECK (octet_length(request_digest) = 32),
@@ -138,6 +166,9 @@ ALTER TABLE inbox_rows ADD CONSTRAINT inbox_rows_of_check CHECK (
              AND notice IS NOT NULL
          OR kind = 'event' AND of_type = 'event' AND task_id IS NULL AND company IS NULL
              AND notice IS NULL AND subject IS NULL
+         -- What tells a bot that what it asked was answered (000306).
+         OR kind = 'event' AND of_type = 'call' AND task_id IS NULL AND company IS NULL
+             AND notice IS NULL AND subject IS NULL
          OR kind = 'mail' AND of_type IN ('email', 'unread') AND task_id IS NULL AND company IS NULL
          OR kind IN ('request', 'event') AND of_type = 'email_send' AND task_id IS NULL AND company IS NULL
          OR kind = 'event' AND of_type = 'email_stop' AND task_id IS NULL AND company IS NULL)
@@ -155,3 +186,36 @@ ALTER TABLE inbox_rows VALIDATE CONSTRAINT inbox_rows_of_check;
 -- One row of a kind for a send on one list.
 CREATE UNIQUE INDEX inbox_rows_of_email_send ON inbox_rows (owner_grn, org_grn, of_id, kind)
     WHERE of_type = 'email_send';
+
+-- Who answers for the bot has the sends that ask for a press in their
+-- Inbox, however they came to answer. A registration's owner answers,
+-- whatever this row says. The organization's mailbox lock keeps a send
+-- being written from being missed.
+CREATE FUNCTION email_sends_of_answerer_moved() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.person_grn = NEW.person_grn THEN
+        RETURN NULL;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('email mailboxes ' || NEW.org_grn, 0));
+    IF EXISTS (SELECT 1 FROM registered_bots r WHERE r.grn = NEW.bot_grn AND r.state = 'active') THEN
+        RETURN NULL;
+    END IF;
+    IF TG_OP = 'UPDATE' THEN
+        DELETE FROM inbox_rows i USING email_sends s
+        WHERE i.owner_grn = OLD.person_grn AND i.org_grn = NEW.org_grn AND i.of_type = 'email_send'
+          AND i.kind = 'request' AND i.of_id = s.key AND s.org_grn = NEW.org_grn AND s.bot_grn = NEW.bot_grn;
+    END IF;
+    INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
+    SELECT NEW.person_grn, s.org_grn, 'request', s.bot_grn || '/email-thread/' || s.thread_id, s.thread_id,
+        'email_send', s.key
+    FROM email_sends s
+    WHERE s.org_grn = NEW.org_grn AND s.bot_grn = NEW.bot_grn AND s.state IN ('waiting', 'unclear')
+      AND EXISTS (SELECT 1 FROM cowork_parties p
+          WHERE p.org_grn = NEW.org_grn AND p.grn = NEW.person_grn AND p.active)
+    ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER email_sends_of_answerer_moved AFTER INSERT OR UPDATE OF person_grn ON bot_answerers
+    FOR EACH ROW EXECUTE FUNCTION email_sends_of_answerer_moved();

@@ -37,7 +37,10 @@ func (a *askedSends) Ask(_ context.Context, _, _ grn.GRN, m agentemail.Making) (
 // only where the owner sent its words, and its mark goes with it.
 func TestSendBotEmail_TellsWhatBeganTheRunAndWhetherItIsMarked(t *testing.T) {
 	d := newDelegatedRead(t, deskSession{})
-	sends := &askedSends{}
+	sends, held := &askedSends{}, &heldRuns{begun: map[string]bool{}}
+	d.f.server.WithBotRuns(held)
+	// Who gave the work is named, as a run of it always names somebody.
+	d.runs.askers = []string{userGRNOf("member-sub").String()}
 	d.f.server.WithEmailSends(&agentemail.Outbound{
 		Sends: sends, Logger: slog.New(slog.DiscardHandler),
 		May: func(context.Context, grn.GRN, grn.GRN) error { return nil },
@@ -49,6 +52,7 @@ func TestSendBotEmail_TellsWhatBeganTheRunAndWhetherItIsMarked(t *testing.T) {
 		"an automation of the desktop's": {run: botrun.Standing{Kind: botrun.KindOwner}},
 		"the owner's own words":          {run: botrun.Standing{Kind: botrun.KindOwner, ByPerson: true}, person: true},
 		"a chat":                         {run: botrun.Standing{Kind: botrun.KindChat}, person: true},
+		"work that was given":            {run: botrun.Standing{Kind: botrun.KindGiven}},
 		"a marked run": {
 			run: botrun.Standing{Kind: botrun.KindOwner, ByPerson: true, Outside: true}, person: true, outside: true,
 		},
@@ -63,12 +67,15 @@ func TestSendBotEmail_TellsWhatBeganTheRunAndWhetherItIsMarked(t *testing.T) {
 		require.Equal(t, http.StatusCreated, rec.Code, "%s: %s", name, rec.Body.String())
 		require.Len(t, sends.asking, 1, name)
 		assert.Equal(t, agentemail.Asking{Run: of.run.ID, PersonBegan: of.person, Outside: of.outside}, sends.asking[0], name)
+		// A send gives the run nobody's words, so it marks none.
+		assert.Empty(t, held.marked, name)
 	}
 }
 
-// A send is asked of who asked in the run too (ADR-0475 decision 6): one
-// of them the policy does not let send has it refused, and nothing is
-// recorded.
+// A send of a run that goes by itself is asked of who asked in it too
+// (ADR-0475 decision 6): one of them the policy does not let send has it
+// refused, and nothing is recorded. A chat's askers bound only what
+// manages the organization, so a send in a chat is not asked of them.
 func TestSendBotEmail_IsRefusedWhereOneWhoAskedMayNotSend(t *testing.T) {
 	d := newRunReading(t)
 	sends := &askedSends{}

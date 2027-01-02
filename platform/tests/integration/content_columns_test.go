@@ -131,7 +131,7 @@ email_returns: org_grn address_digest kind
 email_send_addresses: org_grn bot_grn address_digest returned report
 email_send_attachments: org_grn
 email_sending_states: org_grn
-email_sends: org_grn bot_grn state why request_digest service_id
+email_sends: org_grn bot_grn state why request_digest service_id asked_by
 email_settings: org_grn bot_grn value
 email_take_failures: source_id org_grn bot_grn
 email_thread_ids: org_grn bot_grn id_digest

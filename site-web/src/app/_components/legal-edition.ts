@@ -7,14 +7,11 @@ export function isDay(value: string): boolean {
 }
 
 /**
- * Whether the new privacy page and terms are in effect: from 00:00
- * Korean time (UTC+9 all year) of `EFFECTIVE_DATE`. A page asks per
+ * Whether the new text that takes effect on `day` is in effect: from
+ * 00:00 Korean time (UTC+9 all year) of that day. A page asks per
  * request, so the text changes on the day without a deployment. An
  * empty date is never in effect.
  */
-export function inEffect(): boolean {
-  return (
-    isDay(EFFECTIVE_DATE) &&
-    Date.now() >= Date.parse(`${EFFECTIVE_DATE}T00:00:00+09:00`)
-  );
+export function inEffect(day: string = EFFECTIVE_DATE): boolean {
+  return isDay(day) && Date.now() >= Date.parse(`${day}T00:00:00+09:00`);
 }

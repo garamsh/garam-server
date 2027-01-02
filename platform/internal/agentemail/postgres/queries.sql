@@ -469,8 +469,9 @@ ORDER BY counted_at OFFSET @skip::integer LIMIT 1;
 
 -- name: InsertSend :exec
 INSERT INTO email_sends (key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, automatic,
-    answers_email, request_digest, size, attachments, created_at, state_at, content_sealed, key_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16);
+    answers_email, request_digest, size, attachments, created_at, state_at, content_sealed, key_version,
+    asked_by, was_delayed)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18);
 
 -- name: InsertSendAddress :exec
 INSERT INTO email_send_addresses (send_key, number, org_grn, bot_grn, address_digest, counted_at)
@@ -483,7 +484,7 @@ VALUES (@owner_grn, @org_grn::text, @kind::text, @link, @thread_id, 'email_send'
 -- name: SettleSend :one
 UPDATE email_sends SET state = @state, state_at = now(), service_id = sqlc.narg('service_id')
 WHERE org_grn = @org_grn AND key = @key AND state = 'sending'
-RETURNING bot_grn, thread_id, why;
+RETURNING bot_grn, thread_id, why, was_delayed;
 
 -- The sends that are not at their end, by the index of them: the ended
 -- ones grow without bound.
@@ -534,8 +535,13 @@ ORDER BY created_at DESC, key DESC
 LIMIT @most::integer;
 
 -- name: PressSend :exec
-UPDATE email_sends SET state = @state, state_at = @state_at, automatic = @automatic, again = sqlc.narg(again)
+UPDATE email_sends SET state = @state, state_at = @state_at, automatic = @automatic, again = sqlc.narg(again),
+    was_delayed = was_delayed OR @state::text = 'delayed'
 WHERE org_grn = @org_grn AND key = @key;
+
+-- UncountSendAddresses takes a send out of the limits until it is pressed.
+-- name: UncountSendAddresses :exec
+UPDATE email_send_addresses SET counted_at = NULL WHERE org_grn = @org_grn AND send_key = @send_key;
 
 -- name: RewriteSend :exec
 UPDATE email_sends SET content_sealed = @content_sealed, key_version = @key_version, size = @size
@@ -751,7 +757,7 @@ VALUES (@owner_grn, @org_grn::text, 'event', @link, 'email_stop', @of_id::uuid);
 UPDATE email_sends s SET state = 'refused', state_at = @state_at
 FROM email_addresses a
 WHERE a.id = s.address_id AND a.domain_id = @domain_id AND s.state IN ('waiting', 'delayed')
-RETURNING s.org_grn, s.bot_grn, s.key, s.thread_id, s.why;
+RETURNING s.org_grn, s.bot_grn, s.key, s.thread_id, s.why, s.was_delayed;
 
 -- ExpiredEmail is what is due to be deleted for its age: spam by when it
 -- came, and a send that did not go by when it ended. Each

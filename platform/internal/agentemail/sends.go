@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -64,7 +65,11 @@ type Send struct {
 	Content   SendContent
 	// Automatic says that it answers with nobody having pressed or asked.
 	Automatic bool
-	CreatedAt time.Time
+	// AskedBy are who asked in the run it was asked in.
+	AskedBy []string
+	// WasDelayed says that it was delayed once: how it ends is then told.
+	WasDelayed bool
+	CreatedAt  time.Time
 	// Again is the ID of the send a person made of this one, or zero.
 	Again uuid.UUID
 	// ContentDeletedAt is when what it said was deleted for its age, and
@@ -127,12 +132,18 @@ const LostAfter = 10 * time.Minute
 // Permit is what the policy said of a delayed send that is to go.
 type Permit int
 
-// The answers of the policy, and none where it was not asked.
+// The answers of the policy, and none where it was not asked. PermitOff is
+// of a bot that is switched off: what of it was delayed waits for a press.
 const (
 	PermitUnasked Permit = iota
 	PermitAllowed
 	PermitRefused
+	PermitOff
 )
+
+// ErrBotOff refuses what a bot would send by itself while it is switched
+// off. A person's press is not refused for it.
+var ErrBotOff = errorx.New(errorx.KindPermissionDenied, "this bot is switched off")
 
 // DueSend is a send that time or its domain has something to do to.
 type DueSend struct {
@@ -175,7 +186,7 @@ type Sends interface {
 	// Advance lapses a send that has waited 7 days, takes one sending for
 	// LostAfter as unclear, refuses or fails one whose address or domain
 	// is gone, and lets one that was delayed go where its domain stands
-	// again. handOver says that the send is now to be handed over.
+	// again, or has it wait for a press where its bot is switched off. handOver says that the send is now to be handed over.
 	Advance(ctx context.Context, of DueSend) (send Send, handOver bool, err error)
 	// Settle records how a handing over ended. It changes a send that is
 	// sending, and no other.

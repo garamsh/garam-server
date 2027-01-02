@@ -158,8 +158,8 @@ func TestAgentEmailSend_ClosesWhatHasNotGoneWhenItsDomainEnds(t *testing.T) {
 
 	assert.Equal(t, 2, w.count(`email_sends WHERE state = 'refused'`), "a domain connected again sends neither")
 	assert.Zero(t, w.count(`inbox_rows WHERE kind = 'request'`))
-	assert.Equal(t, 1, w.count(`inbox_rows WHERE kind = 'event' AND owner_grn = '`+w.cluster.String()+`'`),
-		"the bot is told of what waited")
+	assert.Equal(t, 2, w.count(`inbox_rows WHERE kind = 'event' AND owner_grn = '`+w.cluster.String()+`'`),
+		"the bot is told of what waited and of what was delayed")
 }
 
 // One organization's sends that keep failing do not keep another's from

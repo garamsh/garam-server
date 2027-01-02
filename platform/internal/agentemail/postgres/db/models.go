@@ -44,6 +44,8 @@ type EmailSend struct {
 	State         string
 	Revision      int32
 	Why           []string
+	AskedBy       []string
+	WasDelayed    bool
 	Automatic     bool
 	AnswersEmail  pgtype.UUID
 	RequestDigest []byte

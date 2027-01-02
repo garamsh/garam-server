@@ -70,10 +70,19 @@ func SenderName(bot, org string) string {
 
 // Signed answers the text with its last line, which says that an AI of
 // the organization wrote it, in the language the email is written in.
-func Signed(org, subject, text string) string {
+// Each of named that the text does not hold as a line of its own comes
+// before that line, a paragraph each.
+func Signed(org, subject, text string, named ...string) string {
 	line := "This email was written by an AI of " + org + "."
 	if strings.IndexFunc(subject+text, func(r rune) bool { return unicode.Is(unicode.Hangul, r) }) >= 0 {
 		line = org + "의 AI가 쓴 메일입니다."
 	}
-	return strings.TrimRight(text, " \t\r\n") + "\n\n" + line + "\n"
+	text = strings.TrimRight(text, " \t\r\n")
+	held := strings.Split(text, "\n")
+	for _, one := range named {
+		if !slices.ContainsFunc(held, func(at string) bool { return strings.TrimSpace(at) == one }) {
+			text = strings.TrimLeft(text+"\n\n"+one, "\n")
+		}
+	}
+	return text + "\n\n" + line + "\n"
 }

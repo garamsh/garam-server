@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/machine"
@@ -31,6 +32,16 @@ func (r placedRuns) Stands(_ context.Context, id string, bot, instance grn.GRN) 
 	return id == standingRun, nil
 }
 
+// automatedRuns are what automations that began runs allow, by the run.
+type automatedRuns map[string]automation.Allow
+
+func (a automatedRuns) AllowOfRun(_ context.Context, _ grn.GRN, run string) (*automation.Allow, error) {
+	if allow, ok := a[run]; ok {
+		return &allow, nil
+	}
+	return nil, nil
+}
+
 // TestGetBotRunState_AnswersTheInstanceTheBotIsPlacedOnAlone holds
 // ADR-0475 decision 11: the connector asks of the runs of the bots on
 // its own instance, and every other question has one answer.
@@ -43,7 +54,7 @@ func TestGetBotRunState_AnswersTheInstanceTheBotIsPlacedOnAlone(t *testing.T) {
 		return machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	}
 	path := func(g grn.GRN, run string) string { return "/bots/" + url.PathEscape(g.String()) + "/runs/" + run }
-	base, client := serveTLS(t, server().WithBotRuns(placedRuns{of: placed, at: listing}), listing, machineapi.ConfineApps)
+	base, client := serveTLS(t, server().WithBotRuns(placedRuns{of: placed, at: listing}, automatedRuns{}), listing, machineapi.ConfineApps)
 
 	status, body := do(t, client, http.MethodGet, base+path(placed, standingRun))
 	assert.Equal(t, http.StatusOK, status, body)
@@ -63,11 +74,23 @@ func TestGetBotRunState_AnswersTheInstanceTheBotIsPlacedOnAlone(t *testing.T) {
 	status, _ = do(t, client, http.MethodGet, base+path(placed, "run"))
 	assert.Equal(t, http.StatusBadRequest, status)
 
-	base, client = serveTLS(t, server().WithBotRuns(placedRuns{of: placed, at: placed}), placed, machineapi.ConfineApps)
+	base, client = serveTLS(t, server().WithBotRuns(placedRuns{of: placed, at: placed}, automatedRuns{}), placed, machineapi.ConfineApps)
 	status, _ = do(t, client, http.MethodGet, base+path(placed, standingRun))
 	assert.Equal(t, http.StatusNotFound, status, "a bot is no instance")
 
 	base, client = serveTLS(t, server(), listing, machineapi.ConfineApps)
 	status, _ = do(t, client, http.MethodGet, base+path(placed, standingRun))
 	assert.Equal(t, http.StatusServiceUnavailable, status, "a listener with no runs says of none that it stands")
+	base, client = serveTLS(t, server().WithBotRuns(placedRuns{of: placed, at: listing}, nil), listing, machineapi.ConfineApps)
+	status, _ = do(t, client, http.MethodGet, base+path(placed, standingRun))
+	assert.Equal(t, http.StatusServiceUnavailable, status, "nor one that cannot say what an automation allows")
+
+	// Of a run that an automation began both lists are always there.
+	base, client = serveTLS(t, server().WithBotRuns(placedRuns{of: placed, at: listing}, automatedRuns{
+		standingRun: {Tools: []string{"list_mail"}, Outputs: []string{"chat", "todo"}}, overRun: {},
+	}), listing, machineapi.ConfineApps)
+	_, body = do(t, client, http.MethodGet, base+path(placed, standingRun))
+	assert.JSONEq(t, `{"stands":true,"allow":{"tools":["list_mail"],"outputs":["chat","todo"]}}`, body)
+	_, body = do(t, client, http.MethodGet, base+path(placed, overRun))
+	assert.JSONEq(t, `{"stands":false,"allow":{"tools":[],"outputs":[]}}`, body)
 }

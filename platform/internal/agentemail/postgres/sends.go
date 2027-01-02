@@ -19,7 +19,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/blob"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
-	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -155,6 +154,7 @@ func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making,
 		return none, false, err
 	}
 
+	askedBy := []string{}
 	// The run as it stands now, and not as it stood when the request
 	// began: words from outside may have reached it since.
 	if m.Asking.Run != "" {
@@ -163,7 +163,9 @@ func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making,
 			return none, false, err
 		}
 		m.Asking.PersonBegan, m.Asking.Outside = run.ByAPerson(), run.Outside
-		m.Automatic = !m.Asking.PersonBegan
+		if askedBy, err = botrunpg.AskersOf(ctx, box.tx, m.Asking.Run); err != nil {
+			return none, false, err
+		}
 	}
 
 	now := s.now()
@@ -178,8 +180,7 @@ func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making,
 	if names.BotName == "" {
 		names.BotName = path.Base(box.bot.String())
 	}
-	content := agentemail.Compose(m.Asked, answered.original, names.BotName, names.OrgName)
-	content.Text = document.WithLines(content.Text, m.Named)
+	content := agentemail.Compose(m.Asked, answered.original, names.BotName, names.OrgName, m.Named...)
 	draft := agentemail.Draft{To: content.To, Attachments: len(m.Asked.Attachments) > 0, Answers: answered.judged}
 
 	facts, from, digests, err := s.facts(ctx, box, m.Asked.From, content.To, digestKey, now, true)
@@ -197,7 +198,7 @@ func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making,
 	}
 	out := agentemail.Send{
 		Key: uuid.New(), ID: m.Asked.ID, Thread: answered.thread, State: state, Revision: 1, Why: why,
-		AddressID: m.Asked.From, From: from, Content: content, Automatic: m.Automatic, CreatedAt: now,
+		AddressID: m.Asked.From, From: from, Content: content, Automatic: m.Automatic, CreatedAt: now, AskedBy: askedBy,
 	}
 	for _, k := range files {
 		out.Files = append(out.Files, agentemail.SendFile{Number: k.number, Name: k.what.Name, Type: k.what.Type, Size: k.size})
@@ -472,12 +473,17 @@ func (m mailbox) insertSend(ctx context.Context, send *agentemail.Send, asked ag
 	for i, reason := range send.Why {
 		why[i] = string(reason)
 	}
+	send.WasDelayed = send.State == agentemail.SendDelayed
+	if send.AskedBy == nil {
+		send.AskedBy = []string{}
+	}
 	if err := m.q.InsertSend(ctx, db.InsertSendParams{
 		Key: id(send.Key), ID: id(send.ID), OrgGrn: m.org.String(), BotGrn: m.bot.String(), ThreadID: id(send.Thread),
 		AddressID: id(send.AddressID), State: string(send.State), Why: why, Automatic: send.Automatic,
 		AnswersEmail:  pgtype.UUID{Bytes: asked.Answers, Valid: asked.Answers != uuid.Nil},
 		RequestDigest: requestDigest, Size: int64(len(plain)), Attachments: int32(len(send.Files)),
 		CreatedAt: at(send.CreatedAt), ContentSealed: sealed, KeyVersion: pgtype.Int4{Int32: version, Valid: true},
+		AskedBy: send.AskedBy, WasDelayed: send.WasDelayed,
 	}); err != nil {
 		return err
 	}
@@ -528,7 +534,8 @@ func (m mailbox) goes(ctx context.Context, send *agentemail.Send, digestKey []by
 }
 
 // tellResponsible puts a row in the responsible person's Inbox: a request
-// for one that waits, an event for one whose outcome is unknown.
+// for one that waits or whose outcome is unknown, an event for a delayed
+// one that did not go.
 func (m mailbox) tellResponsible(ctx context.Context, kind string, key, thread uuid.UUID) error {
 	owners, err := m.owners(ctx)
 	if err != nil {
@@ -543,8 +550,8 @@ func (m mailbox) tellResponsible(ctx context.Context, kind string, key, thread u
 	return nil
 }
 
-// tellBot puts a row in the bot's Inbox that says a send that waited
-// has ended.
+// tellBot puts a row in the bot's Inbox that says a send that waited or
+// was delayed has ended.
 func (m mailbox) tellBot(ctx context.Context, key, thread uuid.UUID) error {
 	return m.row(ctx, m.bot.String(), "event", key, thread)
 }
@@ -562,7 +569,7 @@ func (m mailbox) send(ctx context.Context, row db.EmailSend, all []agentemail.Ad
 	out := agentemail.Send{
 		Key: row.Key.Bytes, ID: row.ID.Bytes, Thread: row.ThreadID.Bytes, State: agentemail.SendState(row.State),
 		Revision: int(row.Revision), AddressID: row.AddressID.Bytes, Automatic: row.Automatic,
-		CreatedAt: row.CreatedAt.Time, Again: row.Again.Bytes,
+		CreatedAt: row.CreatedAt.Time, Again: row.Again.Bytes, AskedBy: row.AskedBy, WasDelayed: row.WasDelayed,
 	}
 	for _, reason := range row.Why {
 		out.Why = append(out.Why, agentemail.WaitReason(reason))
@@ -673,11 +680,14 @@ func (s *Sends) Settle(ctx context.Context, org grn.GRN, key uuid.UUID, state ag
 		if box.bot, err = grn.Parse(row.BotGrn); err != nil {
 			return err
 		}
-		// A send that waited tells the bot how it ended.
-		if len(row.Why) > 0 {
+		// A send that waited or was delayed tells the bot how it ended.
+		if len(row.Why) > 0 || row.WasDelayed {
 			if err := box.tellBot(ctx, key, row.ThreadID.Bytes); err != nil {
 				return err
 			}
+		}
+		if row.WasDelayed && state == agentemail.SendFailed {
+			return box.tellResponsible(ctx, "event", key, row.ThreadID.Bytes)
 		}
 		if state != agentemail.SendUnclear {
 			return nil
