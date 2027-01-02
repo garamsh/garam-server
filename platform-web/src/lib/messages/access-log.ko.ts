@@ -273,7 +273,7 @@ export const accessLogKo: Record<keyof typeof accessLogEn, string> = {
   "accessLog.did.sayToOrderer": "주문한 사람에게 말함",
   "accessLog.did.sendOrgMail": "모두에게 메일을 보냄",
   "accessLog.did.bot.chat-opened": "채팅을 열어 봄",
-  "accessLog.did.bot.mailbox-opened": "받은 편지함을 열어 봄",
+  "accessLog.did.bot.mailbox-opened": "인박스를 열어 봄",
   "accessLog.did.rule.created": "규칙을 만듦",
   "accessLog.did.rule.version-added": "규칙의 새 판을 저장함",
   "accessLog.did.rule.activated": "규칙을 적용함",

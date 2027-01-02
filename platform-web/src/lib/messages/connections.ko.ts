@@ -69,7 +69,7 @@ export const connectionsKo: Record<keyof typeof connectionsEn, string> = {
   "connections.bot.allow": "항상 허용",
   "connections.bot.allowHint": "묻지 않고 씁니다",
   "connections.bot.ask": "항상 물어보기",
-  "connections.bot.askHint": "보내거나 바꿀 때마다 받은 편지함으로 묻습니다",
+  "connections.bot.askHint": "보내거나 바꿀 때마다 인박스로 묻습니다",
   "connections.bot.valueOf": "{name}에서 물을지",
   "connections.bot.removeNamed": "{name} 빼기",
   "connections.bot.reconnect": "커넥터에서 다시 연결해야 합니다",
