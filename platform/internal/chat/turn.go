@@ -98,12 +98,24 @@ type Turn struct {
 	Suggest bool
 }
 
-// The kinds of a turn nobody typed: given work, and an automation that
-// came due.
+// The kinds of a turn nobody typed: given work, an automation that came
+// due, and the end of a wait.
 const (
 	KindGiven          = "given"
 	KindAutomationTurn = "automation"
+	KindWait           = "wait"
 )
+
+// Waited is the turn of a wait that came due.
+type Waited struct {
+	Turn
+	// Askers are who asked in the run that made it.
+	Askers []string
+	// Task is the one that run was on, empty for one of a chat, and Since
+	// when that run began.
+	Task  string
+	Since time.Time
+}
 
 // Given hands a bot's poll what starts by itself, which nobody typed.
 type Given interface {

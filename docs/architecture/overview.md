@@ -452,6 +452,7 @@ list below is today's tree
   read, until when, and what they were answered.
 - `platform/internal/automation/` — what people have clusters' bots do at
   set times, and starting it then.
+- `platform/internal/botwait/` — the times that clusters' bots wait for.
 - `platform/internal/webhook/` — the webhooks of a person's automations.
 
 `grn`, `errorx` and `listfilter` are the packages domains share with

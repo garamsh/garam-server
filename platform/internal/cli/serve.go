@@ -35,6 +35,7 @@ import (
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
+	botwaitpg "github.com/garamsh/garam-server/platform/internal/botwait/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -279,7 +280,7 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	inbox = agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent)
-	calls = appconnpg.NewCalls(pool, documents)
+	calls = appconnpg.NewCalls(pool, documents).WithLogger(obs.logger)
 	tasks := taskpg.New(documents.Scoped(seal.Tasks))
 	starts, err := givenLimits()
 	if err != nil {
@@ -505,6 +506,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDeskWork(givenwork.NewDesk(botrunpg.New(pool), tasks, starts)).
 		WithBotSwitches(botswitchpg.New(pool)).
 		WithAutomations(automationpg.New(documents.Scoped(seal.Words))).
+		WithWaits(botwaitpg.New(documents.Scoped(seal.Words))).
 		WithPolicyRelay(countedRelay(relay, pool)).
 		WithMemberships(policyfeedpg.NewStore(pool)).
 		WithFence(fence).
@@ -565,6 +567,15 @@ func serveAPI(cmd *cobra.Command) error {
 		}
 		go lookAtEmailDomains(ctx, domains, metrics, obs.logger)
 	}
+	// Email is deleted for its age whether or not this deployment still
+	// sends or receives any.
+	expiry := &agentemail.Expiry{
+		Repo: agentemailpg.NewExpiry(pool), Now: time.Now,
+		Clear: inbox.ClearObjects,
+	}
+	go expiry.Sweep(ctx, emailExpiredEvery, func(err error) {
+		obs.logger.Warn("what email was due to be deleted was not all deleted", slog.String("error", err.Error()))
+	})
 	if appleNotices != nil {
 		srv.WithAppleNotices(appleNotices)
 	}
@@ -882,6 +893,9 @@ const seatTasksMovedEvery = 10 * time.Second
 // historyForgottenEvery is how often `serve api` deletes what is past
 // the time a page's updates are kept (ADR-0380).
 const historyForgottenEvery = time.Hour
+
+// emailExpiredEvery is how often email that is due for its age is deleted.
+const emailExpiredEvery = time.Minute
 
 // sendsSweptEvery is how often what is due of bots' sends is done.
 const sendsSweptEvery = time.Minute

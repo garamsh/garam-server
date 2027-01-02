@@ -14,6 +14,9 @@ type DeskRuns interface {
 	Made(ctx context.Context, b botrun.Beginning) (botrun.Standing, bool, error)
 	Before(ctx context.Context, b botrun.Beginning) (botrun.Before, error)
 	Begin(ctx context.Context, b botrun.Beginning) (botrun.Standing, error)
+	Answered(ctx context.Context, b botrun.Beginning) (botrun.Answered, error)
+	Follow(ctx context.Context, b botrun.Beginning, asked botrun.Answered) error
+	GoOnFollowing(ctx context.Context, b botrun.Beginning, before botrun.Before) error
 	SplitSource(ctx context.Context, b botrun.Beginning) ([]string, error)
 	Split(ctx context.Context, b botrun.Beginning, asked []string) (string, error)
 }
@@ -23,6 +26,11 @@ type DeskWork interface {
 	Named(ctx context.Context, org, bot grn.GRN, rows []string) (botrun.Candidate, error)
 	StartAt(ctx context.Context, b botrun.Beginning, c botrun.Candidate, l botrun.Limits) (string, error)
 	GoOnAt(ctx context.Context, b botrun.Beginning, before botrun.Before, l botrun.Limits) (string, error)
+	// FollowAt and GoOnFollowingAt are [DeskRuns.Follow] and
+	// [DeskRuns.GoOnFollowing] of a run on a task, which must still be the
+	// bot's work.
+	FollowAt(ctx context.Context, b botrun.Beginning, asked botrun.Answered) error
+	GoOnFollowingAt(ctx context.Context, b botrun.Beginning, before botrun.Before) error
 }
 
 // Desk starts a registered bot on what was given to it, when its
@@ -59,10 +67,19 @@ func (d *Desk) Begin(ctx context.Context, b botrun.Beginning, may, still May) (b
 	default:
 		var before botrun.Before
 		before, err = d.runs.Before(ctx, b)
-		if err == nil && before.Kind != botrun.KindGiven {
+		switch {
+		case err != nil:
+		case before.OfCall:
+			if err = d.ask(ctx, b, before.Askers, still); err == nil {
+				if before.Task != "" {
+					err = work.GoOnFollowingAt(ctx, b, before)
+				} else {
+					err = d.runs.GoOnFollowing(ctx, b, before)
+				}
+			}
+		case before.Kind != botrun.KindGiven:
 			return d.runs.Begin(ctx, b)
-		}
-		if err == nil {
+		default:
 			err = d.goOn(ctx, work, b, before, still)
 		}
 	}
@@ -87,6 +104,19 @@ func (d *Desk) split(ctx context.Context, b botrun.Beginning, may May) error {
 }
 
 func (d *Desk) start(ctx context.Context, work DeskWork, b botrun.Beginning, may May) error {
+	asked, err := d.runs.Answered(ctx, b)
+	if err != nil {
+		return err
+	}
+	if asked.Run != "" {
+		if err := d.ask(ctx, b, asked.Askers, may); err != nil {
+			return err
+		}
+		if asked.Task != "" {
+			return work.FollowAt(ctx, b, asked)
+		}
+		return d.runs.Follow(ctx, b, asked)
+	}
 	c, err := work.Named(ctx, b.Org, b.Bot, b.Rows)
 	if err != nil {
 		return err
