@@ -86,6 +86,8 @@ type Turn struct {
 	// Run is the run garam made for this hand-out (ADR-0475), which ends
 	// with the turn or as it is handed out again.
 	Run string
+	// Outside is that the run began with the mark of outside words.
+	Outside bool
 	// Context is garam's name of the conversation the sender has with
 	// the bot, which the bot's process continues (ADR-0403), and
 	// Continued whether the bot answered a turn of it before.
@@ -96,15 +98,18 @@ type Turn struct {
 	Suggest bool
 }
 
-// KindGiven is the Kind of a turn of given work.
-const KindGiven = "given"
+// The kinds of a turn nobody typed: given work, and an automation that
+// came due.
+const (
+	KindGiven          = "given"
+	KindAutomationTurn = "automation"
+)
 
-// Given hands a bot's poll the work that was given to it, which nobody
-// typed.
+// Given hands a bot's poll what starts by itself, which nobody typed.
 type Given interface {
 	// Left ends, as the bot polls, what began and was cut off.
 	Left(ctx context.Context) error
-	// Next hands out the next given turn that waited at least waited, or
+	// Next hands out the next such turn that waited at least waited, or
 	// answers ErrNoTurn. With no wait it may start one.
 	Next(ctx context.Context, waited time.Duration) (Turn, error)
 }
