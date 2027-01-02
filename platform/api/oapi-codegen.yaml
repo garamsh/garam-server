@@ -29,4 +29,3 @@ output-options:
     - setBotAutomationPages
     - setSlackChannelUnnamed
     - takeBotSlackChannel
-    - undoOrgChange

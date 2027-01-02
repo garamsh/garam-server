@@ -1,6 +1,7 @@
 //! Which rule's writes can be undone (ADR-0473 decision 10). The list
 //! and the press ask the one condition here.
 
+use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row};
 
 use crate::error::Error;
@@ -26,9 +27,10 @@ pub enum Undoable {
         /// What undoing it does.
         reverse: Reverse,
     },
-    /// The record is of nothing that is undone, is an undoing or was
-    /// undone.
+    /// The record is of nothing that is undone, or is an undoing.
     Never,
+    /// The record was undone, by the write told of.
+    Already(Later),
     /// The rule was changed since.
     Changed(Later),
     /// The organization holds no such write.
@@ -95,7 +97,7 @@ pub async fn undoable(
     id: i64,
 ) -> Result<Undoable, Error> {
     let query = format!(
-        "SELECT r.resource, r.outcome, r.version_from,
+        "SELECT r.resource, r.outcome, r.version_from, r.undone_by,
                 ({REVERSIBLE}) IS TRUE AS reversible, ({AS_LEFT}) AS as_left
          FROM audit_records r
          WHERE r.org_grn = $1 AND r.id = $2 AND r.kind = 'write'
@@ -110,6 +112,12 @@ pub async fn undoable(
     else {
         return Ok(Undoable::Unknown);
     };
+    if let Some(by) = row
+        .try_get::<Option<i64>, _>("undone_by")
+        .map_err(Error::Store)?
+    {
+        return written(connection, org, by).await.map(Undoable::Already);
+    }
     if !row.try_get::<bool, _>("reversible").map_err(Error::Store)? {
         return Ok(Undoable::Never);
     }
@@ -137,6 +145,29 @@ pub fn reverse_of(outcome: &str, version_from: Option<i32>) -> Option<Reverse> {
     }
 }
 
+/// Who made the write `id` and when.
+async fn written(connection: &mut PgConnection, org: &str, id: i64) -> Result<Later, Error> {
+    let row = sqlx::query(
+        "SELECT subject, actor, (extract(epoch FROM first_at) * 1000000)::bigint AS at
+         FROM audit_records
+         WHERE org_grn = $1 AND kind = 'write' AND id = $2",
+    )
+    .bind(org)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(Error::Store)?;
+    row.as_ref().map_or_else(|| Ok(Later::default()), who_of)
+}
+
+fn who_of(row: &PgRow) -> Result<Later, Error> {
+    Ok(Later {
+        subject: row.try_get("subject").map_err(Error::Store)?,
+        actor: row.try_get("actor").map_err(Error::Store)?,
+        at: row.try_get("at").map_err(Error::Store)?,
+    })
+}
+
 async fn later(
     connection: &mut PgConnection,
     org: &str,
@@ -155,12 +186,7 @@ async fn later(
     .fetch_optional(connection)
     .await
     .map_err(Error::Store)?;
-    let Some(row) = row else {
-        return Ok(Undoable::Changed(Later::default()));
-    };
-    Ok(Undoable::Changed(Later {
-        subject: row.try_get("subject").map_err(Error::Store)?,
-        actor: row.try_get("actor").map_err(Error::Store)?,
-        at: row.try_get("at").map_err(Error::Store)?,
-    }))
+    row.as_ref()
+        .map_or_else(|| Ok(Later::default()), who_of)
+        .map(Undoable::Changed)
 }

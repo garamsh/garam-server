@@ -7,9 +7,11 @@ package orgchange
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -46,6 +48,8 @@ type Act struct {
 	// Number is the number [Numbering.Taken] drew for the row the
 	// request records next, 0 for none.
 	Number int64 `json:"number,omitempty"`
+	// Undoes is the row this request does the reverse of, 0 for none.
+	Undoes int64 `json:"undoes,omitempty"`
 }
 
 // cell holds an Act that is filled in while its context is in use: who
@@ -56,6 +60,14 @@ type cell struct {
 }
 
 type key struct{}
+
+// ChangedSince reports whether err is the database refusing a write
+// because what it undoes was changed since, under the state
+// org_change_undoing raises (migration 000312).
+func ChangedSince(err error) bool {
+	var refused *pgconn.PgError
+	return errors.As(err, &refused) && refused.Code == "GA001"
+}
 
 // With returns a context whose writes are recorded as act.
 func With(ctx context.Context, act Act) context.Context {

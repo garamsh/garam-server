@@ -386,10 +386,22 @@ func auditRecordOf(r *policyv1.AuditRecord, kind policyrelay.AuditKind) (policyr
 		}
 		record.Trial = &trial
 	}
+	record.Undoable = r.GetUndoable()
+	record.Undoes, record.UndoneBy = tiedOf(r.GetUndoes()), tiedOf(r.GetUndoneBy())
 	if r.GetDay() != nil {
 		record.Day = r.GetDay().AsTime()
 	}
 	return record, nil
+}
+
+func tiedOf(t *policyv1.AuditTied) *policyrelay.AuditTied {
+	if t == nil {
+		return nil
+	}
+	return &policyrelay.AuditTied{
+		ID: t.GetId(), Subject: t.GetSubject(), Actor: t.GetActor(), At: t.GetAt().AsTime(),
+		Outcome: t.GetOutcome(), VersionFrom: t.GetVersionFrom(), VersionTo: t.GetVersionTo(),
+	}
 }
 
 func auditKindOf(k policyv1.AuditRecordKind) (policyrelay.AuditKind, error) {
@@ -690,4 +702,37 @@ func managedBy(id string) policyrelay.ManagedBy {
 		}
 	}
 	return ""
+}
+
+// Undo implements policyrelay.Service.
+func (c *Client) Undo(ctx context.Context, w policyrelay.Write, line int64) (policyrelay.Undone, error) {
+	writer, err := subject(w.Writer)
+	if err != nil {
+		return policyrelay.Undone{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
+	defer cancel()
+	resp, err := c.client.UndoWrite(ctx, &policyv1.UndoWriteRequest{
+		Writer: writer, Org: w.Org.String(), Id: line, NeedsCarried: w.NeedsCarried,
+	})
+	if err != nil {
+		return policyrelay.Undone{}, relayed(err)
+	}
+	out := policyrelay.Undone{By: resp.GetChangedBy(), Actor: resp.GetChangedActor()}
+	if at := resp.GetChangedAt(); at != nil {
+		out.At = at.AsTime()
+	}
+	switch resp.GetResult() {
+	case policyv1.UndoResult_UNDO_RESULT_UNDONE:
+		out.Result = policyrelay.UndoDone
+	case policyv1.UndoResult_UNDO_RESULT_NEVER:
+		out.Result = policyrelay.UndoNever
+	case policyv1.UndoResult_UNDO_RESULT_CHANGED:
+		out.Result = policyrelay.UndoChanged
+	case policyv1.UndoResult_UNDO_RESULT_UNSPECIFIED:
+		return policyrelay.Undone{}, errorx.New(errorx.KindInternal, "policy service said nothing of the undoing")
+	default:
+		return policyrelay.Undone{}, errorx.New(errorx.KindInternal, "policy service answered an unknown undoing")
+	}
+	return out, nil
 }

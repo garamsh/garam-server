@@ -64,6 +64,9 @@ func (w written) RollBack(_ context.Context, of policyrelay.Write, _ int32) erro
 func (w written) Delete(_ context.Context, of policyrelay.Write) error            { return w.wrote(of) }
 func (w written) Rename(_ context.Context, of policyrelay.Write, _ string) error  { return w.wrote(of) }
 func (w written) Deactivate(_ context.Context, of policyrelay.Write) error        { return w.wrote(of) }
+func (w written) Undo(_ context.Context, of policyrelay.Write, _ int64) (policyrelay.Undone, error) {
+	return policyrelay.Undone{By: "a rule's writer"}, w.wrote(of)
+}
 func (w written) Purge(context.Context, policyrelay.Purge) ([]string, error) {
 	return []string{"p"}, w.wrote()
 }

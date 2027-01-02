@@ -2,7 +2,8 @@
 -- The changes of an organization under the log's conditions, before a
 -- position, newest first (ADR-0473 decision 15).
 SELECT id, at, actor_kind, actor_grn, owner_grn, asked_by, session_id, operation, event, kind,
-       item, item_name, member_grn, changed, before, after, turn_start, turn_outside
+       item, item_name, member_grn, changed, before, after, turn_start, turn_outside,
+       coalesce(undone_by, 0)::bigint AS undone_by, org_change_changed_by(id, NULL)::bigint AS changed_by
 FROM org_changes
 WHERE org_grn = @org_grn
   AND kind = ANY(@kinds::text[])
@@ -22,6 +23,34 @@ WHERE org_grn = @org_grn
   AND (at < @before_at OR at = @before_at AND (@before_all::boolean OR id < @before_id::bigint))
 ORDER BY at DESC, id DESC
 LIMIT @max_rows;
+
+-- name: PendingInvitations :many
+SELECT id::text FROM invitations
+WHERE org_grn = @org_grn AND accepted_at IS NULL AND id::text = ANY(@ids::text[]);
+
+-- name: GetChanges :many
+-- The rows of an organization with the identifiers.
+SELECT id, at, actor_kind, actor_grn, owner_grn, asked_by, session_id, operation, event, kind,
+       item, item_name, member_grn, changed, before, after, turn_start, turn_outside,
+       coalesce(undone_by, 0)::bigint AS undone_by, org_change_changed_by(id, NULL)::bigint AS changed_by
+FROM org_changes
+WHERE org_grn = @org_grn AND id = ANY(@ids::bigint[]);
+
+-- name: TiedChanges :many
+-- The rows on the other side of an undoing of those named: what undid
+-- one, and what one undid.
+SELECT id, at, actor_kind, actor_grn, owner_grn, asked_by, session_id, operation, event, kind,
+       item, item_name, member_grn, changed, before, after, turn_start, turn_outside,
+       coalesce(undone_by, 0)::bigint AS undone_by, org_change_changed_by(id, NULL)::bigint AS changed_by
+FROM org_changes
+WHERE org_grn = @org_grn
+  AND (id = ANY(@undone_by::bigint[]) OR undone_by = ANY(@ids::bigint[]));
+
+-- name: UndoneBy :one
+-- The request that undid a row, empty where none did.
+SELECT coalesce(u.request_id, '')::text AS request
+FROM org_changes c JOIN org_changes u ON u.id = c.undone_by
+WHERE c.org_grn = @org_grn AND c.id = @id;
 
 -- name: CountAutomaticChanges :one
 SELECT count(*) FROM (

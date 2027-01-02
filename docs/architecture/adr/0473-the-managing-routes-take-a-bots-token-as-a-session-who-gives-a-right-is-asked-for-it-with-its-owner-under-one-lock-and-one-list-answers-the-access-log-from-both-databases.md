@@ -14,9 +14,8 @@
 > switches, connections, the trusted signers, apps, installations,
 > instances, operators, seats, registered bots and skills, of decision 8
 > the table of kept secrets and its two routes, which nothing keeps a
-> secret in yet, of decisions 9 and 11 to 16 the access log, of
-> decision 10 the policy service's undoing of a rule's write, and
-> decision 18; garam-server's part of garam's ADR-0480;
+> secret in yet, of decisions 9 and 11 to 16 the access log,
+> decision 10 and decision 18; garam-server's part of garam's ADR-0480;
 > supersedes
 > [ADR-0471](./0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)
 > whole; amends
@@ -771,3 +770,11 @@ before a cluster's bot has one.
   organization the row is not of. An uninstall that stops after its
   purge still writes its row, which does not say that it stopped, the
   contract having no field for that.
+- 2027-01-02 — §Decision 10 has `undoable` true where the reader may do
+  the reverse now. The platform asks the reverse's action, for a member
+  above the member role an administrator's evidence and, of an owner,
+  `iam:org.delete`, and whether an invitation is still pending. The
+  press asks the rest, so a line offered may be refused. It leaves out
+  what garam's ADR-0480 decision 16 lists or implies: a skill's version
+  and switch, whose lines keep nothing of before, a team's move, and a
+  first name or first contact, since an undoing takes no value off.
