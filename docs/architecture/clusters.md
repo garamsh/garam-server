@@ -395,6 +395,12 @@ instance, first met here.
     is there. Who is not linked, or named a bot that is not there or two, is
     told so alone, once in ten minutes (`slack_notices`). These words are
     Korean and English both, as an organization says no language of its own.
+  - **Lines and answers go one at a time for an organization**
+    (`slack_turns`), so a Slack that is slow for one delays no other, and no
+    two replicas write one line.
+  - **A workspace's calls start 60 runs a minute**
+    (`GARAM_SLACK_CALLS_PER_WORKSPACE`), beside the limits of given work.
+    Past it a call waits, and its line says so.
   - **A run of a call keeps nothing of it**: it writes no memory and no wait
     (`bot.run_restricted`).
 - **Decided, not built:** a call that starts a registered bot, which waits
