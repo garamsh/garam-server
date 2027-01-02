@@ -40,6 +40,8 @@ var feedClassification = map[string]string{
 	"answerBotEmailSend":      "writes the email tables, which no trigger watches",
 	"removeEmailReturn":       "writes email_returns, which no trigger watches",
 	"nameBotEmailResponsible": "writes bot_answerers, which no trigger watches",
+	"createBotWait":           "writes bot_waits, which no trigger watches",
+	"deleteBotWait":           "writes bot_waits, which no trigger watches",
 	"createBotAutomation":     "writes bot_automations, which no trigger watches",
 	"updateBotAutomation":     "writes bot_automations and org_changes, which no trigger watches",
 	"deleteBotAutomation":     "writes bot_automations and org_changes, which no trigger watches",

@@ -108,7 +108,7 @@ func (q *Queries) CountLastHour(ctx context.Context, senderGrn string) (int64, e
 const insert = `-- name: Insert :one
 INSERT INTO direct_messages (id, org_grn, sender_grn, recipient_grn, request_id, body_sealed, key_version)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING created_at
+RETURNING created_at, outside
 `
 
 type InsertParams struct {
@@ -121,7 +121,12 @@ type InsertParams struct {
 	KeyVersion   int32
 }
 
-func (q *Queries) Insert(ctx context.Context, arg InsertParams) (pgtype.Timestamptz, error) {
+type InsertRow struct {
+	CreatedAt pgtype.Timestamptz
+	Outside   pgtype.Bool
+}
+
+func (q *Queries) Insert(ctx context.Context, arg InsertParams) (InsertRow, error) {
 	row := q.db.QueryRow(ctx, insert,
 		arg.ID,
 		arg.OrgGrn,
@@ -131,9 +136,9 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) (pgtype.Timestam
 		arg.BodySealed,
 		arg.KeyVersion,
 	)
-	var created_at pgtype.Timestamptz
-	err := row.Scan(&created_at)
-	return created_at, err
+	var i InsertRow
+	err := row.Scan(&i.CreatedAt, &i.Outside)
+	return i, err
 }
 
 const latest = `-- name: Latest :many

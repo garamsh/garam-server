@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/chat/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -170,7 +171,8 @@ func (w *Works) Stop(ctx context.Context, org, person grn.GRN, message string) e
 	if err != nil {
 		return chat.ErrNoTurn
 	}
-	return w.view(ctx, "stop a chat turn", org, func(q *db.Queries, _ openerOf) error {
+	return w.keys.WithPages(ctx, "stop a chat turn", func(tx pgx.Tx, _ seal.PageKeys) error {
+		q := db.New(tx)
 		turn, err := q.LockStopTurn(ctx, db.LockStopTurnParams{
 			MessageID: pgtype.UUID{Bytes: id, Valid: true}, OrgGrn: org.String(), PersonGrn: person.String(),
 		})
@@ -186,7 +188,7 @@ func (w *Works) Stop(ctx context.Context, org, person grn.GRN, message string) e
 		if err := q.StopChatTurn(ctx, db.StopChatTurnParams{ID: turn.ID, Waiting: turn.Waiting}); err != nil {
 			return pgxerr.Classify(err, "stop a chat turn", nil, nil)
 		}
-		return nil
+		return botrunpg.DropWaits(ctx, tx, turn.ID)
 	})
 }
 

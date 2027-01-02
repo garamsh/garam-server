@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botwait"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -98,7 +99,7 @@ func (f *fixture) withEveryStore() {
 		WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}), botplugin.Config{})).
 		WithAccounts(&fakeAccounts{f: f}).WithSkills(&madeSkills{}).
 		WithBotRuns(&heldRuns{}).WithStaffGrants(struct{ staffaccess.Grants }{}).
-		WithAutomations(struct{ automation.Store }{})
+		WithAutomations(struct{ automation.Store }{}).WithWaits(struct{ botwait.Store }{})
 }
 
 // refusedForScope says whether body is the refusal of a token whose

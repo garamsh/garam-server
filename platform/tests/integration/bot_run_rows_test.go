@@ -26,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
+	"github.com/garamsh/garam-server/platform/internal/connection"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/outside"
@@ -67,6 +68,8 @@ type deskWorld struct {
 	runs    *botrunpg.Store
 	token   string
 	session string
+	// asks are what the bot asked of its connections, nil for none.
+	asks *connection.Asks
 }
 
 func newDeskWorld(t *testing.T, name string, limits botrun.Limits) deskWorld {
@@ -100,7 +103,8 @@ func (w *deskWorld) serve(decisions policydecision.Service, limits botrun.Limits
 		WithCowork(documents).
 		WithTasks(w.tasks).
 		WithBotRuns(w.runs).
-		WithDeskWork(givenwork.NewDesk(w.runs, w.tasks, limits))
+		WithDeskWork(givenwork.NewDesk(w.runs, w.tasks, limits)).
+		WithConnectionAsks(w.asks)
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(w.server.Close)
 }

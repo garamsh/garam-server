@@ -139,8 +139,7 @@ func conversation(ctx context.Context, q *db.Queries, g Given, task pgtype.UUID)
 	}
 	name := ""
 	for _, r := range runs {
-		missing := slices.ContainsFunc(g.Askers, func(a string) bool { return !slices.Contains(r.Askers, a) })
-		if r.Outside || missing {
+		if r.Outside || !allIn(g.Askers, r.Askers) {
 			return uuid.NewString(), nil
 		}
 		name = r.Conversation.String
@@ -149,6 +148,11 @@ func conversation(ctx context.Context, q *db.Queries, g Given, task pgtype.UUID)
 		name = uuid.NewString()
 	}
 	return name, nil
+}
+
+// allIn reports whether each of who is among in.
+func allIn(who, in []string) bool {
+	return !slices.ContainsFunc(who, func(a string) bool { return !slices.Contains(in, a) })
 }
 
 // Placed reports whether the instance bot is placed on names its runs,
@@ -381,8 +385,9 @@ func (s *Store) BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, 
 	return out, err
 }
 
-// CompleteTurn ends the turn of given work that bot answered. It is
-// botrun.ErrNotFound for any other turn.
+// CompleteTurn ends the turn of no chat that bot answered: of given
+// work, or of a wait made in it. It is botrun.ErrNotFound for any other
+// turn.
 func (s *Store) CompleteTurn(ctx context.Context, bot grn.GRN, turn, claim string) error {
 	id, ok := parse(turn)
 	if !ok {
@@ -391,7 +396,7 @@ func (s *Store) CompleteTurn(ctx context.Context, bot grn.GRN, turn, claim strin
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		row, err := q.LockGivenTurn(ctx, db.LockGivenTurnParams{ID: id, BotGrn: bot.String()})
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && botrun.Kind(row.Kind) != botrun.KindGiven {
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && row.OfChat {
 			return botrun.ErrNotFound
 		}
 		if err != nil {
@@ -404,16 +409,17 @@ func (s *Store) CompleteTurn(ctx context.Context, bot grn.GRN, turn, claim strin
 	})
 }
 
-// EndLeft ends, as the bot polls, what began and was cut off, and sets
-// aside what did not begin in any of its attempts.
-func (s *Store) EndLeft(ctx context.Context, bot grn.GRN) error {
+// EndLeft ends, as the bot polls, its turns of kind, which nobody typed,
+// that began and were cut off, and sets aside those that did not begin
+// in any of their attempts.
+func (s *Store) EndLeft(ctx context.Context, bot grn.GRN, kind botrun.Kind) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		cut, err := q.CutOffGivenTurns(ctx, bot.String())
+		cut, err := q.CutOffGivenTurns(ctx, db.CutOffGivenTurnsParams{BotGrn: bot.String(), Kind: string(kind)})
 		if err != nil {
 			return pgxerr.Classify(err, "read what was cut off", nil, nil)
 		}
-		spent, err := q.SpentGivenTurns(ctx, db.SpentGivenTurnsParams{BotGrn: bot.String(), MaxAttempts: botrun.GivenAttempts})
+		spent, err := q.SpentGivenTurns(ctx, db.SpentGivenTurnsParams{BotGrn: bot.String(), Kind: string(kind), MaxAttempts: botrun.GivenAttempts})
 		if err != nil {
 			return pgxerr.Classify(err, "read what did not begin", nil, nil)
 		}

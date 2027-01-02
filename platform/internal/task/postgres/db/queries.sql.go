@@ -3171,6 +3171,52 @@ func (q *Queries) MergeChange(ctx context.Context, arg MergeChangeParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const movesSince = `-- name: MovesSince :many
+SELECT m.id, m.by_grn, m.at, m.said, m.key_version FROM task_moves m
+WHERE m.org_grn = $1 AND m.task_id = $2 AND m.at >= $3
+ORDER BY m.seq
+`
+
+type MovesSinceParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+	Since  pgtype.Timestamptz
+}
+
+type MovesSinceRow struct {
+	ID         pgtype.UUID
+	ByGrn      pgtype.Text
+	At         pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+}
+
+func (q *Queries) MovesSince(ctx context.Context, arg MovesSinceParams) ([]MovesSinceRow, error) {
+	rows, err := q.db.Query(ctx, movesSince, arg.OrgGrn, arg.TaskID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovesSinceRow
+	for rows.Next() {
+		var i MovesSinceRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ByGrn,
+			&i.At,
+			&i.Said,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const noteRowsLimit = `-- name: NoteRowsLimit :exec
 UPDATE inbox_rows SET limit_until = now() + $1::interval WHERE id = ANY($2::uuid[]) AND NOT started
 `
@@ -3417,6 +3463,67 @@ func (q *Queries) ReplaceEventRows(ctx context.Context, arg ReplaceEventRowsPara
 		arg.Event,
 	)
 	return err
+}
+
+const runAskedRows = `-- name: RunAskedRows :many
+WITH RECURSIVE asked AS (
+    SELECT $1::uuid AS id
+    UNION
+    SELECT p.id FROM asked a
+    CROSS JOIN LATERAL (
+        SELECT r.after_id AS id FROM bot_runs r WHERE r.id = a.id
+        UNION ALL
+        SELECT c.run_id FROM bot_run_rows w
+        JOIN inbox_rows i ON i.id = w.row_id AND i.of_type = 'call'
+        JOIN connection_calls c ON c.id = i.of_id
+        WHERE w.run_id = a.id
+    ) p
+    WHERE p.id IS NOT NULL
+)
+SELECT DISTINCT i.id, i.task_id, i.of_type, i.of_id
+FROM asked a
+JOIN bot_run_rows w ON w.run_id = a.id
+JOIN inbox_rows i ON i.id = w.row_id
+WHERE i.kind = 'task' AND i.task_id = $2::uuid
+`
+
+type RunAskedRowsParams struct {
+	RunID  pgtype.UUID
+	TaskID pgtype.UUID
+}
+
+type RunAskedRowsRow struct {
+	ID     pgtype.UUID
+	TaskID pgtype.UUID
+	OfType string
+	OfID   pgtype.UUID
+}
+
+// The rows of the task that started the run, or a run it follows: the one
+// it went on in place of, or whose calls it was begun for.
+func (q *Queries) RunAskedRows(ctx context.Context, arg RunAskedRowsParams) ([]RunAskedRowsRow, error) {
+	rows, err := q.db.Query(ctx, runAskedRows, arg.RunID, arg.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RunAskedRowsRow
+	for rows.Next() {
+		var i RunAskedRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.OfType,
+			&i.OfID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const runsOrg = `-- name: RunsOrg :one

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -266,27 +267,46 @@ func (s *Inbox) room(ctx context.Context, org grn.GRN, size int64) (bool, error)
 // clearedAtOnce is the most objects one clearing deletes.
 const clearedAtOnce = 500
 
-// ClearObjects deletes from the store what no email holds.
+// ClearObjects deletes from the store what no email holds. What the
+// store does not delete stays listed and keeps nothing after it waiting.
 func (s *Inbox) ClearObjects(ctx context.Context) error {
 	if s.files == nil {
 		return nil
 	}
 	q := db.New(s.pool)
+	after := db.DueDeletionsParams{
+		AfterDue: pgtype.Timestamptz{InfinityModifier: pgtype.NegativeInfinity, Valid: true}, Most: clearedAtOnce,
+	}
+	var refused error
 	for {
-		due, err := q.DueDeletions(ctx, clearedAtOnce)
+		due, err := q.DueDeletions(ctx, after)
 		if err != nil {
 			return errorx.Wrap(err, "read the objects to delete", errorx.KindUnavailable)
 		}
 		if len(due) == 0 {
-			return nil
+			break
 		}
-		if err := s.files.Delete(ctx, due); err != nil {
-			return errorx.Wrap(err, "delete attachments", errorx.KindUnavailable)
+		after.AfterDue, after.AfterObject = due[len(due)-1].DueFrom, due[len(due)-1].Object
+		names := make([]string, len(due))
+		for i, d := range due {
+			names[i] = d.Object
 		}
-		if err := q.UnlistDeletions(ctx, due); err != nil {
+		if err := s.files.Delete(ctx, names); err != nil {
+			var some *blob.NotDeletedError
+			if !errors.As(err, &some) {
+				return errorx.Wrap(err, "delete attachments", errorx.KindUnavailable)
+			}
+			refused = errors.Join(refused, err)
+			names = slices.DeleteFunc(names, func(name string) bool { return slices.Contains(some.Names, name) })
+		}
+		if err := q.UnlistDeletions(ctx, names); err != nil {
 			return errorx.Wrap(err, "unlist the deleted", errorx.KindUnavailable)
 		}
 	}
+	if refused != nil {
+		return errorx.Wrap(refused, "delete attachments", errorx.KindUnavailable)
+	}
+	return nil
 }
 
 // ForgetOldFailures drops the counts of email the source no longer has.

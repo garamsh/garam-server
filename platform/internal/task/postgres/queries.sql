@@ -136,6 +136,11 @@ WHERE m.org_grn = @org_grn AND m.task_id = @task_id
 ORDER BY m.seq DESC
 LIMIT @most;
 
+-- name: MovesSince :many
+SELECT m.id, m.by_grn, m.at, m.said, m.key_version FROM task_moves m
+WHERE m.org_grn = @org_grn AND m.task_id = @task_id AND m.at >= @since
+ORDER BY m.seq;
+
 -- name: InsertQuestion :exec
 INSERT INTO task_questions (org_grn, task_id, id, by_grn, said, key_version)
 VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);
@@ -908,3 +913,26 @@ WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
 SELECT count(DISTINCT p.grn) FROM cowork_parties p
 WHERE p.org_grn = @org_grn AND p.grn = ANY(@who::text[]) AND p.active
   AND NOT EXISTS (SELECT 1 FROM bot_switch_offs o WHERE o.bot_grn = p.grn);
+
+-- name: RunAskedRows :many
+-- The rows of the task that started the run, or a run it follows: the one
+-- it went on in place of, or whose calls it was begun for.
+WITH RECURSIVE asked AS (
+    SELECT @run_id::uuid AS id
+    UNION
+    SELECT p.id FROM asked a
+    CROSS JOIN LATERAL (
+        SELECT r.after_id AS id FROM bot_runs r WHERE r.id = a.id
+        UNION ALL
+        SELECT c.run_id FROM bot_run_rows w
+        JOIN inbox_rows i ON i.id = w.row_id AND i.of_type = 'call'
+        JOIN connection_calls c ON c.id = i.of_id
+        WHERE w.run_id = a.id
+    ) p
+    WHERE p.id IS NOT NULL
+)
+SELECT DISTINCT i.id, i.task_id, i.of_type, i.of_id
+FROM asked a
+JOIN bot_run_rows w ON w.run_id = a.id
+JOIN inbox_rows i ON i.id = w.row_id
+WHERE i.kind = 'task' AND i.task_id = @task_id::uuid;
