@@ -73,6 +73,7 @@ pub(crate) fn parse(engine: &Engine, change: &proto::EntityChange) -> Result<Ent
                 parents: upsert.parents.iter().map(uid).collect::<Result<_, _>>()?,
                 operations: upsert.operations.clone(),
                 owner: upsert.owner.as_ref().map(uid).transpose()?,
+                author: upsert.author.as_ref().map(uid).transpose()?,
             },
         )
         .map_err(Fault::Entity),
@@ -82,8 +83,9 @@ pub(crate) fn parse(engine: &Engine, change: &proto::EntityChange) -> Result<Ent
 }
 
 /// Whether a change stays inside the organization a scoped caller is
-/// bound to: its entity, its `members` and every parent are that
-/// organization's, and its `org` is that organization's own `Org`. A
+/// bound to: its entity, its `members`, `owner`, `author` and every
+/// parent are that organization's, and its `org` is that organization's
+/// own `Org`. A
 /// reference that does not parse is not judged here: [`parse`] refuses
 /// that change by itself, and nothing of it is written.
 pub(crate) fn within(principal: &Principal, change: &proto::EntityChange) -> bool {
@@ -110,6 +112,7 @@ pub(crate) fn within(principal: &Principal, change: &proto::EntityChange) -> boo
     upsert.org.as_ref().is_none_or(names_org)
         && upsert.members.as_ref().is_none_or(admitted)
         && upsert.owner.as_ref().is_none_or(admitted)
+        && upsert.author.as_ref().is_none_or(admitted)
         && upsert.parents.iter().all(admitted)
 }
 

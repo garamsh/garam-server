@@ -438,6 +438,7 @@ struct Upsert {
     parents: Option<Vec<EntityRef>>,
     operations: Option<Vec<String>>,
     owner: Option<EntityRef>,
+    author: Option<EntityRef>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -508,6 +509,10 @@ impl Changes {
                         operations: upsert.operations.unwrap_or_default(),
                         owner: upsert
                             .owner
+                            .map(|reference| entity_ref(reference, manifests))
+                            .transpose()?,
+                        author: upsert
+                            .author
                             .map(|reference| entity_ref(reference, manifests))
                             .transpose()?,
                     })),

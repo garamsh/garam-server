@@ -244,6 +244,11 @@ it through `garam policy-feed` (#1689, #1888).
   operator is written in its organization's `Iam::OrgMembers` and
   `Iam::Org`, as a user is, and the platform's feed does not yet write
   that parent or either attribute.
+- **A page may name who wrote it.** An `EntityUpsert` of an
+  `Iam::Document` may name `author`, the `Iam::User` who wrote the page
+  or answers for the bot that did (ADR-0507 decision 23). An entity of
+  another type carrying it, and an author that is no `Iam::User`, refuse
+  that entry. The platform does not send it yet.
 - **Tenant isolation has no exception.** The isolation `forbid` holds
   for every action, principal and resource type, and nothing lifts it
   (#2975 removed the consent exception ADR-0147 carried). A

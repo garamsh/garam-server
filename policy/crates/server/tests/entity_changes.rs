@@ -376,6 +376,42 @@ async fn operations_are_written_on_their_own_type_and_refused_on_any_other() {
 }
 
 #[tokio::test]
+async fn an_author_is_written_on_a_page_and_refused_on_any_other_type() {
+    let (mut client, reached) = served().await;
+    let by_lee = |entity: EntityRef, author: EntityRef| EntityChange {
+        entity: Some(entity),
+        sequence: 1,
+        operation: Some(Operation::Upsert(EntityUpsert {
+            org: Some(named("Iam::Org", ACME)),
+            parents: vec![named("Iam::Org", ACME)],
+            author: Some(author),
+            ..EntityUpsert::default()
+        })),
+    };
+    let lee = || named("Iam::User", "grn:acme/iam/user/lee");
+    let page = || named("Iam::Document", "grn:acme/iam/document/plan");
+
+    let answer = apply(
+        &mut client,
+        vec![
+            by_lee(page(), lee()),
+            by_lee(
+                named("Iam::Listing", "grn:acme/iam/listing/plan-view"),
+                lee(),
+            ),
+            by_lee(page(), named("Iam::Bot", "grn:acme/iam/bot/bot")),
+        ],
+    )
+    .await
+    .unwrap();
+
+    let refused: Vec<u32> = answer.refusals.iter().map(|r| r.index).collect();
+    assert_eq!(refused, [1, 2]);
+    assert_eq!(answer.written, 1, "{answer:?}");
+    assert_eq!(reached.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
 async fn more_operations_than_the_bound_refuse_the_entry() {
     let (mut client, reached) = served().await;
     let org = || Some(named("Iam::Org", ACME));
