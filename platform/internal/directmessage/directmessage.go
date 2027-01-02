@@ -48,6 +48,9 @@ type Draft struct {
 	RequestID string
 	From, To  grn.GRN
 	Body      string
+	// Admit is set of a bot's send, which it counts against what reaches
+	// someone, and refuses past that. A send made again is not counted.
+	Admit func() error
 }
 
 // Validate refuses a draft that is none.
@@ -93,6 +96,12 @@ type Store interface {
 	// Send keeps d in org and answers it, or the message already kept
 	// under its request id.
 	Send(ctx context.Context, org grn.GRN, d Draft) (Message, error)
+	// SendToBot keeps d as mail of bot, which is at the address d.To,
+	// and answers it likewise.
+	SendToBot(ctx context.Context, org grn.GRN, d Draft, bot grn.GRN) (Message, error)
+	// Latest answers, by their address, when me and each other one of a
+	// message kept here last wrote.
+	Latest(ctx context.Context, org, me grn.GRN) (map[string]time.Time, error)
 	// Other answers where other stands in org to me.
 	Other(ctx context.Context, org, me, other grn.GRN) (Other, error)
 	// Conversation answers the messages between me and other, the latest

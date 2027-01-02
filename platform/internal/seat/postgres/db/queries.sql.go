@@ -910,6 +910,42 @@ func (q *Queries) InsertTerms(ctx context.Context, arg InsertTermsParams) error 
 	return err
 }
 
+const latestLeft = `-- name: LatestLeft :many
+SELECT seat_grn, max(created_at)::timestamptz AS at FROM bot_seat_mail
+WHERE person_grn = $1::text AND starts_with(seat_grn, $2::text)
+GROUP BY seat_grn
+`
+
+type LatestLeftParams struct {
+	Writer string
+	Prefix string
+}
+
+type LatestLeftRow struct {
+	SeatGrn string
+	At      pgtype.Timestamptz
+}
+
+func (q *Queries) LatestLeft(ctx context.Context, arg LatestLeftParams) ([]LatestLeftRow, error) {
+	rows, err := q.db.Query(ctx, latestLeft, arg.Writer, arg.Prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LatestLeftRow
+	for rows.Next() {
+		var i LatestLeftRow
+		if err := rows.Scan(&i.SeatGrn, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const leaveOut = `-- name: LeaveOut :exec
 UPDATE bot_seat_request_rights SET left_out = true WHERE request_id = $1 AND right_id = $2
 `
@@ -922,6 +958,59 @@ type LeaveOutParams struct {
 func (q *Queries) LeaveOut(ctx context.Context, arg LeaveOutParams) error {
 	_, err := q.db.Exec(ctx, leaveOut, arg.RequestID, arg.RightID)
 	return err
+}
+
+const leftAt = `-- name: LeftAt :many
+SELECT id, seat_grn, person_grn, from_bot_grn, body, created_at, body_sealed, key_version, outside FROM bot_seat_mail
+WHERE seat_grn = $1 AND person_grn = $2::text
+  AND ($3::timestamptz IS NULL OR (created_at, id) < ($3::timestamptz, $4::text))
+ORDER BY created_at DESC, id DESC
+LIMIT $5
+`
+
+type LeftAtParams struct {
+	SeatGrn  string
+	Writer   string
+	Before   pgtype.Timestamptz
+	BeforeID string
+	Max      int32
+}
+
+// What one writer left at one empty seat, the latest first.
+func (q *Queries) LeftAt(ctx context.Context, arg LeftAtParams) ([]BotSeatMail, error) {
+	rows, err := q.db.Query(ctx, leftAt,
+		arg.SeatGrn,
+		arg.Writer,
+		arg.Before,
+		arg.BeforeID,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BotSeatMail
+	for rows.Next() {
+		var i BotSeatMail
+		if err := rows.Scan(
+			&i.ID,
+			&i.SeatGrn,
+			&i.PersonGrn,
+			&i.FromBotGrn,
+			&i.Body,
+			&i.CreatedAt,
+			&i.BodySealed,
+			&i.KeyVersion,
+			&i.Outside,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const leftSeat = `-- name: LeftSeat :one

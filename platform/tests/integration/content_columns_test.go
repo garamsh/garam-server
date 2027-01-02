@@ -51,6 +51,7 @@ var contentInPlaintext = map[string][]string{
 // which have rules of their own.
 const noContent = `
 direct_messages: org_grn sender_grn recipient_grn request_id
+direct_message_mail: org_grn sender_grn request_id recipient_grn mail_id
 app_keys: app_grn kid public_jwk
 app_slugs: slug
 apps: grn slug org_grn name visibility requested_actions instances delivery machine_operations issuer_audiences fixed_policies review_actions

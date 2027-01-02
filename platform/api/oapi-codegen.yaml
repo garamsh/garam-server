@@ -27,7 +27,6 @@ output-options:
     - listBotEmailThreads
     - listBotWaits
     - listEmailAddresses
-    - listMyDirectMessageRecipients
     - listSlackChannels
     - restoreBotEmail
     - setBotAutomationPages

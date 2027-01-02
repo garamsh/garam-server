@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -20,6 +21,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam-server/platform/internal/registration"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
@@ -68,6 +71,9 @@ func (s *Store) Send(ctx context.Context, org grn.GRN, d directmessage.Draft) (d
 		case !errors.Is(err, pgx.ErrNoRows):
 			return pgxerr.Classify(err, op, nil, nil)
 		}
+		if err := unusedByMail(ctx, q, org, d); err != nil {
+			return err
+		}
 		standing, err := other(ctx, q, org, d.From, d.To)
 		switch {
 		case err != nil:
@@ -78,30 +84,120 @@ func (s *Store) Send(ctx context.Context, org grn.GRN, d directmessage.Draft) (d
 		default:
 			return directmessage.ErrNotFound
 		}
-		sent, err := q.CountLastHour(ctx, from)
-		switch {
-		case err != nil:
-			return pgxerr.Classify(err, op, nil, nil)
-		case sent >= directmessage.HourlyLimit:
-			return directmessage.ErrLimit
+		if err := admit(ctx, q, d); err != nil {
+			return err
 		}
 		id := uuid.New()
 		body, err := sealedtext.Seal(ctx, keys, directmessage.BodyAt(org.String(), id, from, to), d.Body)
 		if err != nil {
 			return err
 		}
-		at, err := q.Insert(ctx, db.InsertParams{
+		row, err := q.Insert(ctx, db.InsertParams{
 			ID: pgtype.UUID{Bytes: id, Valid: true}, OrgGrn: org.String(), SenderGrn: from, RecipientGrn: to,
 			RequestID: d.RequestID, BodySealed: body.Sealed, KeyVersion: body.Version,
 		})
 		if err != nil {
 			return pgxerr.Classify(err, op, directmessage.ErrNotFound, nil)
 		}
-		out = directmessage.Message{ID: id.String(), From: from, To: to, Body: d.Body, CreatedAt: at.Time}
-		return auditpg.RecordSend(ctx, tx, audit.Authorized(d.From, d.To, id.String(), at.Time).Within(org))
+		out = directmessage.Message{ID: id.String(), From: from, To: to, Body: d.Body, Outside: row.Outside, CreatedAt: row.CreatedAt.Time}
+		return auditpg.RecordSend(ctx, tx, audit.Authorized(d.From, d.To, id.String(), row.CreatedAt.Time).Within(org))
 	})
 	if err != nil {
 		return directmessage.Message{}, err
+	}
+	return out, nil
+}
+
+// admit refuses a send past its sender's hour: a person's is counted in
+// what is kept, and a bot's by what d.Admit counts.
+func admit(ctx context.Context, q *db.Queries, d directmessage.Draft) error {
+	if d.Admit != nil {
+		return d.Admit()
+	}
+	sent, err := q.CountLastHour(ctx, d.From.String())
+	switch {
+	case err != nil:
+		return pgxerr.Classify(err, "count what was sent", nil, nil)
+	case sent >= directmessage.HourlyLimit:
+		return directmessage.ErrLimit
+	}
+	return nil
+}
+
+// unusedByMail refuses a request id that already names a piece of mail.
+func unusedByMail(ctx context.Context, q *db.Queries, org grn.GRN, d directmessage.Draft) error {
+	_, err := q.MailByRequest(ctx, db.MailByRequestParams{OrgGrn: org.String(), SenderGrn: d.From.String(), RequestID: d.RequestID})
+	switch {
+	case err == nil:
+		return directmessage.ErrRequestReused
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil
+	}
+	return pgxerr.Classify(err, "read a send made before", nil, nil)
+}
+
+// SendToBot implements directmessage.Store.
+func (s *Store) SendToBot(ctx context.Context, org grn.GRN, d directmessage.Draft, bot grn.GRN) (directmessage.Message, error) {
+	const op = "send a direct message to a bot"
+	var out directmessage.Message
+	from, to := d.From.String(), d.To.String()
+	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		q := s.q.WithTx(tx)
+		if err := q.LockSender(ctx, from); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		answer := func(m registration.Mail) {
+			out = directmessage.Message{ID: m.ID, From: from, To: to, Body: m.Body, Outside: m.Outside, CreatedAt: m.CreatedAt}
+		}
+		kept, err := q.MailByRequest(ctx, db.MailByRequestParams{OrgGrn: org.String(), SenderGrn: from, RequestID: d.RequestID})
+		switch {
+		case err == nil:
+			m, err := registrationpg.MailIn(ctx, tx, keys, kept.MailID)
+			if err != nil {
+				return err
+			}
+			if kept.RecipientGrn != to || m.Body != d.Body {
+				return directmessage.ErrRequestReused
+			}
+			answer(m)
+			return nil
+		case !errors.Is(err, pgx.ErrNoRows):
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		_, err = q.ByRequest(ctx, db.ByRequestParams{OrgGrn: org.String(), SenderGrn: from, RequestID: d.RequestID})
+		switch {
+		case err == nil:
+			return directmessage.ErrRequestReused
+		case !errors.Is(err, pgx.ErrNoRows):
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		m, err := registrationpg.SendIn(ctx, tx, keys, bot, d.From, d.Body)
+		if errors.Is(err, registration.ErrNotActive) || errors.Is(err, registration.ErrBotNotFound) {
+			return directmessage.ErrUnavailable
+		}
+		if err != nil {
+			return err
+		}
+		answer(m)
+		return pgxerr.Classify(q.InsertMail(ctx, db.InsertMailParams{
+			OrgGrn: org.String(), SenderGrn: from, RequestID: d.RequestID, RecipientGrn: to, MailID: m.ID,
+		}), op, nil, nil)
+	})
+	if err != nil {
+		return directmessage.Message{}, err
+	}
+	return out, nil
+}
+
+// Latest implements directmessage.Store.
+func (s *Store) Latest(ctx context.Context, org, me grn.GRN) (map[string]time.Time, error) {
+	rows, err := s.q.Latest(ctx, db.LatestParams{OrgGrn: org.String(), Me: me.String()})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read when messages were last sent", nil, nil)
+	}
+	out := make(map[string]time.Time, len(rows))
+	for _, r := range rows {
+		out[r.OtherGrn] = r.At.Time.UTC()
 	}
 	return out, nil
 }

@@ -295,7 +295,7 @@ var feedClassification = map[string]string{
 	"publishProduct":                   "writes the product tables, which no trigger watches (ADR-0266)",
 	"removeProduct":                    "writes the product tables, which no trigger watches (ADR-0266)",
 	"removeProductProcess":             "writes the product tables, which no trigger watches (ADR-0266)",
-	"sendDirectMessage":                "writes direct_messages, which no trigger watches (garam ADR-0498)",
+	"sendDirectMessage":                "writes direct_messages or registered_bot_mail, which no trigger watches (garam ADR-0498)",
 	"sendSeatMail":                     "writes registered_bot_mail, which no trigger watches (ADR-0251)",
 	"sendTeamMail":                     "writes team_mail, which no trigger watches (ADR-0394)",
 	"takeTeamMail":                     "writes team_mail, which no trigger watches (ADR-0394)",

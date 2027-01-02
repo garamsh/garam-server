@@ -25,7 +25,7 @@ SELECT count(*) FROM direct_messages WHERE sender_grn = @sender_grn AND created_
 -- name: Insert :one
 INSERT INTO direct_messages (id, org_grn, sender_grn, recipient_grn, request_id, body_sealed, key_version)
 VALUES (@id, @org_grn, @sender_grn, @recipient_grn, @request_id, @body_sealed, @key_version)
-RETURNING created_at;
+RETURNING created_at, outside;
 
 -- name: Conversation :many
 SELECT * FROM direct_messages
@@ -35,3 +35,19 @@ WHERE org_grn = @org_grn
   AND (sqlc.narg('before')::timestamptz IS NULL OR (created_at, id) < (sqlc.narg('before')::timestamptz, sqlc.narg('before_id')::uuid))
 ORDER BY created_at DESC, id DESC
 LIMIT @max;
+
+-- name: MailByRequest :one
+SELECT recipient_grn, mail_id FROM direct_message_mail
+WHERE org_grn = @org_grn AND sender_grn = @sender_grn AND request_id = @request_id;
+
+-- name: InsertMail :exec
+INSERT INTO direct_message_mail (org_grn, sender_grn, request_id, recipient_grn, mail_id)
+VALUES (@org_grn, @sender_grn, @request_id, @recipient_grn, @mail_id);
+
+-- name: Latest :many
+-- When the caller and each other one last wrote to one another.
+SELECT CASE WHEN sender_grn = @me::text THEN recipient_grn ELSE sender_grn END::text AS other_grn,
+       max(created_at)::timestamptz AS at
+FROM direct_messages
+WHERE org_grn = @org_grn AND (sender_grn = @me OR recipient_grn = @me)
+GROUP BY 1;
