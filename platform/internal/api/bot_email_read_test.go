@@ -42,16 +42,30 @@ func (c countedEmail) Threads(context.Context, grn.GRN, grn.GRN, agentemail.Fold
 	return []agentemail.Thread{{ID: uuid.New()}}, nil
 }
 
-func (c countedEmail) Thread(context.Context, grn.GRN, grn.GRN, uuid.UUID, listfilter.Filter) (agentemail.Thread, []agentemail.Message, bool, error) {
+func (c countedEmail) Thread(context.Context, grn.GRN, grn.GRN, uuid.UUID, listfilter.Filter) (agentemail.Thread, []agentemail.Message, *listfilter.Cursor, error) {
 	*c.read++
-	return agentemail.Thread{ID: uuid.New()}, nil, false, nil
+	return agentemail.Thread{ID: uuid.New()}, nil, nil, nil
 }
 
-// listedSends is the sends of a bot that has none.
-type listedSends struct{ agentemail.Sends }
+// listedSends is a bot's sends, which tell how often they were read.
+type listedSends struct {
+	agentemail.Sends
+	read *int
+}
 
-func (listedSends) List(context.Context, grn.GRN, grn.GRN, agentemail.SendQuery) ([]agentemail.Send, error) {
-	return nil, nil
+func (l listedSends) List(context.Context, grn.GRN, grn.GRN, agentemail.SendQuery) ([]agentemail.Send, error) {
+	*l.read++
+	return []agentemail.Send{{Key: uuid.New()}}, nil
+}
+
+func (l listedSends) Get(context.Context, grn.GRN, grn.GRN, uuid.UUID) (agentemail.Send, error) {
+	*l.read++
+	return agentemail.Send{}, nil
+}
+
+func (l listedSends) File(context.Context, grn.GRN, grn.GRN, uuid.UUID, int) (agentemail.OutFile, error) {
+	*l.read++
+	return agentemail.OutFile{Name: "a.txt", Content: []byte("sent")}, nil
 }
 
 // emailRead is a bot whose email member-sub reads, and a run of it that
@@ -67,7 +81,7 @@ type emailRead struct {
 func newEmailRead(t *testing.T) emailRead {
 	t.Helper()
 	d := newEmailReadSendingNone(t)
-	d.f.server.WithEmailSends(&agentemail.Outbound{Sends: listedSends{}, Logger: slog.New(slog.DiscardHandler)})
+	d.f.server.WithEmailSends(&agentemail.Outbound{Sends: listedSends{read: d.read}, Logger: slog.New(slog.DiscardHandler)})
 	return d
 }
 
@@ -87,10 +101,22 @@ func newEmailReadSendingNone(t *testing.T) emailRead {
 	return d
 }
 
-// emailPaths are the reads of a bot's email.
-func (d emailRead) emailPaths() []string {
+// threadPaths are the reads of a bot's threads.
+func (d emailRead) threadPaths() []string {
 	base := "/bots/" + d.slug + "/email/"
 	return []string{d.f.path(base + "threads"), d.f.path(base + "threads/" + uuid.NewString())}
+}
+
+// sendPaths are the reads of what a bot sent.
+func (d emailRead) sendPaths() []string {
+	one := "/bots/" + d.slug + "/email/sends"
+	of := one + "/" + uuid.NewString()
+	return []string{d.f.path(one), d.f.path(of), d.f.path(of + "/attachments/1")}
+}
+
+// emailPaths are the reads of a bot's email.
+func (d emailRead) emailPaths() []string {
+	return append(d.threadPaths(), d.sendPaths()...)
 }
 
 // asBot is the status of the bot's own read in a run a person began.
@@ -169,6 +195,32 @@ func TestBotEmailThreads_ARunThatGoesByItselfIsGivenNone(t *testing.T) {
 
 	thread := d.as(t, byItself, http.MethodGet, "/bots/"+d.slug+"/email/threads/"+uuid.NewString(), "")
 	assert.Equal(t, http.StatusForbidden, thread.Code, thread.Body.String())
+
+	sends := d.as(t, byItself, http.MethodGet, "/bots/"+d.slug+"/email/sends", "")
+	require.Equal(t, http.StatusOK, sends.Code, sends.Body.String())
+	assert.Empty(t, decodeBody[apigen.EmailSendPage](t, sends).Sends)
+	assert.Equal(t, "1", sends.Header().Get(leftOut))
+
+	one := "/bots/" + d.slug + "/email/sends/" + uuid.NewString()
+	for _, path := range []string{one, one + "/attachments/1"} {
+		rec := d.as(t, byItself, http.MethodGet, path, "")
+		assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s", path, rec.Body.String())
+	}
+}
+
+// ADR-0482 decision 16: a bot's token reads what waits and answers none
+// of it.
+func TestBotEmailSends_ATokenAnswersNoSend(t *testing.T) {
+	d := newEmailRead(t)
+	run := botrun.Standing{ID: uuid.NewString(), Kind: botrun.KindOwner, ByPerson: true}
+	d.runs.standing[run.ID] = run
+	path := d.f.path("/bots/" + d.slug + "/email/sends/" + uuid.NewString() + "/answer")
+
+	rec := d.send(t, http.MethodPost, path, `{"answer":"send","revision":1}`,
+		d.issueRun(t, run.ID, org.ActionEmailRead, org.ActionEmailSend), d.proving)
+
+	assert.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}, rec.Code, rec.Body.String())
+	assert.Zero(t, *d.read)
 }
 
 func TestBotEmailThreads_APersonReadsWhatTheRowsAndThePolicyLetThem(t *testing.T) {
@@ -179,7 +231,7 @@ func TestBotEmailThreads_APersonReadsWhatTheRowsAndThePolicyLetThem(t *testing.T
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := newEmailRead(t)
-			paths := append(d.emailPaths(), d.f.path("/bots/"+d.slug+"/email/sends"))
+			paths := d.emailPaths()
 			for _, path := range paths {
 				rec := d.f.do(t, http.MethodGet, path, "", d.f.member)
 				require.Equal(t, http.StatusOK, rec.Code, "control: %s %s", path, rec.Body.String())
@@ -199,7 +251,7 @@ func TestBotEmailThreads_APersonReadsWhatTheRowsAndThePolicyLetThem(t *testing.T
 func TestBotEmailThreads_AreReadWhereNothingIsSent(t *testing.T) {
 	d := newEmailReadSendingNone(t)
 
-	for _, path := range d.emailPaths() {
+	for _, path := range d.threadPaths() {
 		rec := d.f.do(t, http.MethodGet, path, "", d.f.member)
 		assert.Equal(t, http.StatusOK, rec.Code, "%s %s", path, rec.Body.String())
 	}
@@ -219,7 +271,7 @@ func TestBotEmailThreads_OfABotThatIsGoneAreAskedOnTheOrganization(t *testing.T)
 		return q.Resource == o && !denyOrg
 	}
 	d.f.probe, d.f.grants = probe, probe
-	paths := append(d.emailPaths(), d.f.path("/bots/"+d.slug+"/email/sends"))
+	paths := d.emailPaths()
 	status := func(path string) int { return d.f.do(t, http.MethodGet, path, "", d.f.member).Code }
 
 	for _, path := range paths {

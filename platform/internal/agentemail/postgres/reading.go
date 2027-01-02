@@ -46,14 +46,14 @@ func (s *Sends) Threads(ctx context.Context, org, bot grn.GRN, folder agentemail
 
 // Thread implements agentemail.Reading.
 func (s *Sends) Thread(ctx context.Context, org, bot grn.GRN, thread uuid.UUID,
-	page listfilter.Filter) (agentemail.Thread, []agentemail.Message, bool, error) {
+	page listfilter.Filter) (agentemail.Thread, []agentemail.Message, *listfilter.Cursor, error) {
 	var out agentemail.Thread
 	var messages []agentemail.Message
-	var short bool
+	var next *listfilter.Cursor
 	params := db.ThreadEmailsParams{OrgGrn: org.String(), Thread: id(thread), Most: int32(page.Limit)}
 	var err error
 	if params.AfterAt, params.AfterID, err = after(page.After); err != nil {
-		return out, nil, false, err
+		return out, nil, nil, err
 	}
 	err = s.read(ctx, org, bot, "read an email thread", func(box mailbox, all []agentemail.Address) error {
 		// A thread of spam alone is in the spam folder.
@@ -83,27 +83,23 @@ func (s *Sends) Thread(ctx context.Context, org, bot grn.GRN, thread uuid.UUID,
 		if err != nil {
 			return err
 		}
-		messages = make([]agentemail.Message, 0, len(went))
-		var size int64
+		lines := make([]agentemail.ThreadLine, 0, len(went))
 		for _, w := range went {
-			if size += w.Size; size > agentemail.ThreadPageBytes && len(messages) > 0 {
-				short = true
-				break
-			}
-			one, err := box.message(ctx, w.Of.Bytes, w.Sent, all)
-			// One deleted for its age since it was listed is left out.
-			if errors.Is(err, pgx.ErrNoRows) {
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			one.At = w.At.Time
-			messages = append(messages, one)
+			lines = append(lines, agentemail.ThreadLine{At: w.At.Time, ID: w.Of.Bytes, Size: w.Size})
 		}
-		return nil
+		// The filter asks for one line past the page.
+		messages, next, err = agentemail.ThreadPage(lines, page.Limit-1,
+			func(i int) (agentemail.Message, bool, error) {
+				one, err := box.message(ctx, went[i].Of.Bytes, went[i].Sent, all)
+				// One deleted for its age since it was listed is left out.
+				if errors.Is(err, pgx.ErrNoRows) {
+					return one, false, nil
+				}
+				return one, err == nil, err
+			})
+		return err
 	})
-	return out, messages, short, err
+	return out, messages, next, err
 }
 
 // after is a cursor as a query compares to it.

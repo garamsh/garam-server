@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -111,8 +112,8 @@ func (rowsEmail) Threads(context.Context, grn.GRN, grn.GRN, agentemail.Folder, l
 	return []agentemail.Thread{{ID: uuid.New()}}, nil
 }
 
-func (rowsEmail) Thread(context.Context, grn.GRN, grn.GRN, uuid.UUID, listfilter.Filter) (agentemail.Thread, []agentemail.Message, bool, error) {
-	return agentemail.Thread{ID: uuid.New()}, nil, false, nil
+func (rowsEmail) Thread(context.Context, grn.GRN, grn.GRN, uuid.UUID, listfilter.Filter) (agentemail.Thread, []agentemail.Message, *listfilter.Cursor, error) {
+	return agentemail.Thread{ID: uuid.New()}, nil, nil, nil
 }
 
 // rowsAsked is a request for each operation that says itself what of its
@@ -186,6 +187,9 @@ var rowsAsked = map[string]string{
 	"GET /bots/{bot}/connection-calls/{call}":                               ``,
 	"GET /bots/{bot}/email/threads":                                         ``,
 	"GET /bots/{bot}/email/threads/{thread}":                                ``,
+	"GET /bots/{bot}/email/sends":                                           ``,
+	"GET /bots/{bot}/email/sends/{send}":                                    ``,
+	"GET /bots/{bot}/email/sends/{send}/attachments/{attachment}":           ``,
 	"POST /cowork/nodes/{node}/live/updates":                                `{"update":"AAA="}`,
 	"POST /cowork/pages/{page}/live/updates":                                `{"update":"AAA="}`,
 	"PUT /cowork/pages/{page}/versions/{version}/name":                      `{"name":"first"}`,
@@ -205,7 +209,8 @@ func TestRun_EveryOperationThatGivesRowsAnswersARun(t *testing.T) {
 	d.f.server.WithCowork(rowsCowork{d.store}).WithChat(rowsChats{}).WithProducts(rowsProducts{}).WithWaits(rowsWaits{}).
 		WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent)}).
 		WithConnectionCalls(callsOver(&answeredCalls{}, d.held)).
-		WithAgentEmail(agentemail.NewRecipients(rowsReaders{}), nil).WithEmailReading(rowsEmail{})
+		WithAgentEmail(agentemail.NewRecipients(rowsReaders{}), nil).WithEmailReading(rowsEmail{}).
+		WithEmailSends(&agentemail.Outbound{Sends: listedSends{read: new(int)}, Logger: slog.New(slog.DiscardHandler)})
 	// A bot's email is read only where who asked in its run may read it.
 	d.held.askers = []string{userGRNOf("member-sub").String()}
 
@@ -229,8 +234,9 @@ func TestRun_EveryOperationThatGivesRowsAnswersARun(t *testing.T) {
 		method, path, said := d.asked(route, body)
 		for who, run := range map[string]botrun.Standing{"by itself": byItself, "by a person": byPerson} {
 			rec := d.as(t, run, method, path, said)
-			// Every thread bears the mark, which such a run is refused.
-			if route == "GET /bots/{bot}/email/threads/{thread}" && run.Kind.ByItself() {
+			// Every email bears the mark, which such a run is refused.
+			one := route == "GET /bots/{bot}/email/threads/{thread}" || strings.HasPrefix(route, "GET /bots/{bot}/email/sends/")
+			if one && run.Kind.ByItself() {
 				assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s: %s", route, who, rec.Body.String())
 				continue
 			}
@@ -248,7 +254,7 @@ func (d runReading) asked(route, body string) (method, path, sent string) {
 		page = cleanMemo
 	}
 	path = said.Replace(strings.NewReplacer("{bot}", d.slug, "{page}", page, "{node}", page, "{task}", uuid.NewString(),
-		"{upload}", "u1", "{comment}", "c1", "{question}", "q1", "{share}", "s1", "{version}", "1", "{view}", "all", "{call}", uuid.NewString(), "{thread}", uuid.NewString()).Replace(path))
+		"{upload}", "u1", "{comment}", "c1", "{question}", "q1", "{share}", "s1", "{version}", "1", "{view}", "all", "{call}", uuid.NewString(), "{thread}", uuid.NewString(), "{send}", uuid.NewString(), "{attachment}", "1").Replace(path))
 	return method, path, said.Replace(body)
 }
 

@@ -328,16 +328,15 @@ func TestAgentEmailRead_APageOfAThreadIsBoundedInSize(t *testing.T) {
 	require.Equal(t, 1, w.count(`email_threads`), "control")
 	id := w.threads(false, 10, listfilter.Cursor{})[0].ID
 
-	_, first, short, err := w.sends.Thread(t.Context(), w.a, w.cluster, id, listfilter.Filter{Limit: 50})
+	_, first, next, err := w.sends.Thread(t.Context(), w.a, w.cluster, id, listfilter.Filter{Limit: 50})
 	require.NoError(t, err)
 
-	assert.True(t, short)
+	require.NotNil(t, next)
 	require.NotEmpty(t, first)
 	require.Less(t, len(first), 6)
-	last := first[len(first)-1]
-	_, rest, short, err := w.sends.Thread(t.Context(), w.a, w.cluster, id,
-		listfilter.Filter{Limit: 50, After: listfilter.At(last.At, last.ID.String())})
+	_, rest, next, err := w.sends.Thread(t.Context(), w.a, w.cluster, id,
+		listfilter.Filter{Limit: 50, After: *next})
 	require.NoError(t, err)
-	assert.False(t, short)
+	assert.Nil(t, next)
 	assert.Len(t, rest, 6-len(first))
 }
