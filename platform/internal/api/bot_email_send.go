@@ -92,7 +92,7 @@ const emailSendPage = 50
 func (s *Server) ListBotEmailSends(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.BotSlug,
 	params apigen.ListBotEmailSendsParams) {
 	o, bot := orgGRN(orgSlug), registration.NewBotGRN(orgGRN(orgSlug), slug)
-	if _, err := s.emailReader(r, o, bot); err != nil {
+	if err := s.emailSendReader(r, o, bot); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -119,6 +119,11 @@ func (s *Server) ListBotEmailSends(w http.ResponseWriter, r *http.Request, orgSl
 	sends, next := listfilter.Cut(sends, page, func(one agentemail.Send) listfilter.Cursor {
 		return listfilter.At(one.CreatedAt, one.Key.String())
 	})
+	// Email bears the mark of outside words, what a bot sent of it too.
+	if sends, err = asGiven(s, r, sends, unkept[agentemail.Send]); err != nil {
+		writeError(w, err)
+		return
+	}
 	out := apigen.EmailSendPage{Sends: make([]apigen.EmailSend, 0, len(sends)), NextPageToken: next}
 	for _, one := range sends {
 		out.Sends = append(out.Sends, emailSend(one))
@@ -131,7 +136,7 @@ func (s *Server) ListBotEmailSends(w http.ResponseWriter, r *http.Request, orgSl
 func (s *Server) GetBotEmailSend(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.BotSlug,
 	send apigen.EmailSendId) {
 	o, bot := orgGRN(orgSlug), registration.NewBotGRN(orgGRN(orgSlug), slug)
-	if _, err := s.emailReader(r, o, bot); err != nil {
+	if err := s.emailSendReader(r, o, bot); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -142,6 +147,10 @@ func (s *Server) GetBotEmailSend(w http.ResponseWriter, r *http.Request, orgSlug
 	}
 	one, err := s.emailOutbound.Get(r.Context(), o, bot, id)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.givenOne(r, true); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -180,18 +189,29 @@ func (s *Server) AnswerBotEmailSend(w http.ResponseWriter, r *http.Request, orgS
 	writeJSON(w, http.StatusOK, emailSend(one))
 }
 
-// emailReader holds a request to the session of the responsible person
-// or a reader. No role opens a bot's email, and whoever may not read it
-// is told nothing is there (garam's ADR-0482 decision 9). A bot's token
-// is no session and reads nothing yet: garam does not read who asked in
-// its run.
+// emailSendReader holds a read of a bot's sends to who mayReadBotEmail
+// admits. To anybody else there is no send.
+func (s *Server) emailSendReader(r *http.Request, o, bot grn.GRN) error {
+	if err := s.mayReadBotEmail(r, o, bot, agentemail.ErrSendNotFound); err != nil {
+		return err
+	}
+	if s.emailOutbound == nil {
+		return errorx.New(errorx.KindUnavailable, "email is not sent here")
+	}
+	return nil
+}
+
+// emailReader holds a press to the session of the responsible person or
+// a reader: no bot's token answers a send. No role opens a bot's email,
+// and whoever may not read it is told nothing is there (garam's ADR-0482
+// decision 9).
 func (s *Server) emailReader(r *http.Request, o, bot grn.GRN) (grn.GRN, error) {
 	var none grn.GRN
 	u, c, err := s.emailMember(r, o)
 	if err != nil {
 		return none, err
 	}
-	may, err := s.emailRecipients.MayReadAll(r.Context(), c.org, bot, []grn.GRN{u.GRN})
+	may, err := s.mayReadEmail(r.Context(), c.org, bot, []grn.GRN{u.GRN})
 	if err != nil {
 		return none, err
 	}
@@ -331,8 +351,12 @@ func emailSend(s agentemail.Send) apigen.EmailSend {
 	if len(s.Files) > 0 {
 		files := make([]apigen.EmailAttachment, 0, len(s.Files))
 		for _, f := range s.Files {
-			name, kind, size := f.Name, f.Type, f.Size
-			files = append(files, apigen.EmailAttachment{Id: strconv.Itoa(f.Number), Name: &name, Type: &kind, Size: &size})
+			// The send holds its own copy, which the person who presses
+			// reads first.
+			name, kind, size, kept := f.Name, f.Type, f.Size, true
+			files = append(files, apigen.EmailAttachment{
+				Id: strconv.Itoa(f.Number), Name: &name, Type: &kind, Size: &size, Kept: &kept,
+			})
 		}
 		out.Attachments = &files
 	}

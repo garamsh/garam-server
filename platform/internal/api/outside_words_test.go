@@ -210,7 +210,7 @@ func (d runReading) as(t *testing.T, run botrun.Standing, method, path, body str
 	d.held.marked = nil
 	return d.send(t, method, d.f.path(path), body,
 		d.issueRun(t, run.ID, org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentComment, message.ActionSend,
-			org.ActionTaskRead, org.ActionTaskWrite, org.ActionProductRead, org.ActionBotRead, "iam:bot.tool-call"), d.proving)
+			org.ActionTaskRead, org.ActionTaskWrite, org.ActionProductRead, org.ActionBotRead, org.ActionEmailRead, "iam:bot.tool-call"), d.proving)
 }
 
 var (

@@ -124,9 +124,12 @@ func (m mailbox) tellStopped(ctx context.Context) error {
 		return err
 	}
 	of := uuid.New()
+	// A list is paged by the ID a link ends in, which the organization's
+	// own GRN has none of.
+	link := grn.NewIn(m.org.Identifier, "iam", "email-stop", of.String()).String()
 	for _, one := range administrators {
 		if err := m.q.InsertStopRow(ctx, db.InsertStopRowParams{
-			OwnerGrn: one, OrgGrn: m.org.String(), Link: m.org.String(), OfID: id(of),
+			OwnerGrn: one, OrgGrn: m.org.String(), Link: link, OfID: id(of),
 		}); err != nil {
 			return err
 		}

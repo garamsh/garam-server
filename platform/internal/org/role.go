@@ -269,6 +269,9 @@ const (
 	// ActionEmailSend is sending an email from one of a bot's addresses
 	// (ADR-0476 decision 20).
 	ActionEmailSend = "iam:email.send"
+	// ActionEmailRead is reading a bot's email, asked beside the rows
+	// that say who reads it (ADR-0476 decision 20).
+	ActionEmailRead = "iam:email.read"
 	// ActionBotRecover is asking a delegated operator to replace a
 	// bot's credential lineage, which fences every certificate it
 	// held before (ADR-0078). Membership alone does not grant it.
@@ -349,7 +352,7 @@ var actions = []string{
 	ActionBotWatch, ActionBotPcHost, ActionBotRename, ActionBotCreate,
 	ActionBotConfigure, ActionBotRecover, ActionBotReplace,
 	ActionBotTemplateRead, ActionBotTemplatePublish,
-	ActionEmailDomainManage, ActionEmailSend,
+	ActionEmailDomainManage, ActionEmailSend, ActionEmailRead,
 	ActionExecutionProfileRead, ActionBotExecutionRead,
 }
 
@@ -442,6 +445,7 @@ var machineActions = []struct {
 	{ActionBotReplace, false},
 	{ActionEmailDomainManage, false},
 	{ActionEmailSend, true},
+	{ActionEmailRead, true},
 }
 
 // machineActionsHeld returns the machine actions an owner or admin

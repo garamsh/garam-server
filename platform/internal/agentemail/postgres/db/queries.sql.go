@@ -744,6 +744,20 @@ func (q *Queries) DomainName(ctx context.Context, id pgtype.UUID) (string, error
 	return name, err
 }
 
+const dropHeld = `-- name: DropHeld :exec
+DELETE FROM emails e USING email_addresses a, email_domains d
+WHERE e.held AND a.org_grn = e.org_grn AND a.id = e.address_id AND d.id = a.domain_id
+    AND (d.state = 'ended' OR e.received_at < d.created_at)
+`
+
+// DropHeld deletes the held email whose connection ended: its domain's
+// row is ended, or the address is now on a connecting made after the
+// email came.
+func (q *Queries) DropHeld(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropHeld)
+	return err
+}
+
 const dueDeletions = `-- name: DueDeletions :many
 SELECT object, due_from FROM email_object_deletions
 WHERE due_from <= now() AND (due_from, object) > ($1::timestamptz, $2::text)
@@ -1869,6 +1883,53 @@ func (q *Queries) HeldByOther(ctx context.Context, arg HeldByOtherParams) (bool,
 	return exists, err
 }
 
+const heldDue = `-- name: HeldDue :many
+SELECT id, org_grn, bot_grn FROM (
+    SELECT e.id, e.org_grn, e.bot_grn, e.received_at,
+        row_number() OVER (PARTITION BY e.org_grn ORDER BY e.received_at, e.id) AS turn
+    FROM emails e
+    JOIN email_addresses a ON a.org_grn = e.org_grn AND a.id = e.address_id
+    JOIN email_domains d ON d.id = a.domain_id
+    WHERE e.held AND d.state IN ('connected', 'doubted') AND e.received_at >= d.created_at
+        AND e.id <> ALL($1::uuid[]) AND e.org_grn <> ALL($2::text[])
+) due
+ORDER BY turn, received_at, id LIMIT $3
+`
+
+type HeldDueParams struct {
+	Skip     []pgtype.UUID
+	SkipOrgs []string
+	Most     int32
+}
+
+type HeldDueRow struct {
+	ID     pgtype.UUID
+	OrgGrn string
+	BotGrn string
+}
+
+// HeldDue is the held email whose domain has gone on, the first received
+// first, each organization's first before any's second.
+func (q *Queries) HeldDue(ctx context.Context, arg HeldDueParams) ([]HeldDueRow, error) {
+	rows, err := q.db.Query(ctx, heldDue, arg.Skip, arg.SkipOrgs, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HeldDueRow
+	for rows.Next() {
+		var i HeldDueRow
+		if err := rows.Scan(&i.ID, &i.OrgGrn, &i.BotGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdAddress = `-- name: HoldAddress :exec
 INSERT INTO email_address_holders (address_id, org_grn, bot_grn, held_from) VALUES ($1, $2, $3, $4)
 ON CONFLICT (address_id) WHERE held_until IS NULL DO NOTHING
@@ -1932,6 +1993,30 @@ SELECT pg_advisory_xact_lock(hashtextextended('email domain ' || $1::text, 0))
 func (q *Queries) HoldName(ctx context.Context, name string) error {
 	_, err := q.db.Exec(ctx, holdName, name)
 	return err
+}
+
+const holdOrgOfDomain = `-- name: HoldOrgOfDomain :exec
+SELECT 1 FROM orgs o JOIN email_domains d ON d.org_grn = o.grn
+WHERE d.id = $1 FOR KEY SHARE OF o
+`
+
+func (q *Queries) HoldOrgOfDomain(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, holdOrgOfDomain, id)
+	return err
+}
+
+const holdOrgOfEmail = `-- name: HoldOrgOfEmail :execrows
+SELECT 1 FROM orgs WHERE grn = $1::text FOR KEY SHARE
+`
+
+// HoldOrgOfEmail keeps the organization from being deleted until the
+// transaction ends, and answers none where it went.
+func (q *Queries) HoldOrgOfEmail(ctx context.Context, orgGrn string) (int64, error) {
+	result, err := q.db.Exec(ctx, holdOrgOfEmail, orgGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const holdSending = `-- name: HoldSending :exec
@@ -2137,6 +2222,30 @@ func (q *Queries) InsertDomain(ctx context.Context, arg InsertDomainParams) erro
 		arg.NextLookAt,
 		arg.MadeAtService,
 		arg.ConnectedBy,
+	)
+	return err
+}
+
+const insertDomainRow = `-- name: InsertDomainRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice)
+VALUES ($1, $2::text, 'event', $3, 'email_domain', $4::uuid, $5::text)
+`
+
+type InsertDomainRowParams struct {
+	OwnerGrn string
+	OrgGrn   string
+	Link     string
+	OfID     pgtype.UUID
+	Notice   string
+}
+
+func (q *Queries) InsertDomainRow(ctx context.Context, arg InsertDomainRowParams) error {
+	_, err := q.db.Exec(ctx, insertDomainRow,
+		arg.OwnerGrn,
+		arg.OrgGrn,
+		arg.Link,
+		arg.OfID,
+		arg.Notice,
 	)
 	return err
 }
@@ -2738,6 +2847,42 @@ func (q *Queries) LockDomain(ctx context.Context, id pgtype.UUID) (EmailDomain, 
 	return i, err
 }
 
+const lockHeld = `-- name: LockHeld :one
+SELECT e.received_at, e.sender_known, e.spam, e.content_sealed, e.key_version
+FROM emails e
+JOIN email_addresses a ON a.org_grn = e.org_grn AND a.id = e.address_id
+JOIN email_domains d ON d.id = a.domain_id
+WHERE e.org_grn = $1 AND e.id = $2 AND e.held
+    AND d.state IN ('connected', 'doubted') AND e.received_at >= d.created_at
+FOR UPDATE OF e
+`
+
+type LockHeldParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type LockHeldRow struct {
+	ReceivedAt    pgtype.Timestamptz
+	SenderKnown   bool
+	Spam          bool
+	ContentSealed []byte
+	KeyVersion    int32
+}
+
+func (q *Queries) LockHeld(ctx context.Context, arg LockHeldParams) (LockHeldRow, error) {
+	row := q.db.QueryRow(ctx, lockHeld, arg.OrgGrn, arg.ID)
+	var i LockHeldRow
+	err := row.Scan(
+		&i.ReceivedAt,
+		&i.SenderKnown,
+		&i.Spam,
+		&i.ContentSealed,
+		&i.KeyVersion,
+	)
+	return i, err
+}
+
 const madeByGaram = `-- name: MadeByGaram :one
 SELECT EXISTS (SELECT 1 FROM email_domains WHERE name = $1 AND made_at_service)
 `
@@ -3102,6 +3247,22 @@ func (q *Queries) PendingDomains(ctx context.Context, name string) ([]EmailDomai
 	return items, nil
 }
 
+const policyKnows = `-- name: PolicyKnows :one
+SELECT (EXISTS (SELECT 1 FROM bots b WHERE b.grn = $1::text AND bot_is(b.grn, 'recorded'))
+    OR EXISTS (SELECT 1 FROM placed_bots p WHERE p.grn = $1::text)
+    OR EXISTS (SELECT 1 FROM registered_bots r WHERE r.grn = $1::text))::boolean
+`
+
+// PolicyKnows answers whether the policy service is told of the bot: by
+// the rows a bot is told of from, an ended registration among them. It
+// does not call policy_entity_state, which reads a service's tables.
+func (q *Queries) PolicyKnows(ctx context.Context, botGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, policyKnows, botGrn)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const pressDomain = `-- name: PressDomain :execrows
 UPDATE email_domains SET pressed_at = $1
 WHERE id = $2 AND (pressed_at IS NULL OR pressed_at <= $3)
@@ -3157,6 +3318,81 @@ func (q *Queries) PruneConnects(ctx context.Context, since pgtype.Timestamptz) e
 	return err
 }
 
+const readThreads = `-- name: ReadThreads :many
+SELECT t.id, t.last_at,
+    ((SELECT count(*) FROM emails e WHERE e.org_grn = t.org_grn AND e.thread_id = t.id
+            AND NOT e.held AND e.spam = $1::boolean)
+        + (SELECT count(*) FROM email_sends s WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
+            AND NOT $1::boolean AND s.state IN ('sent', 'returned', 'unclear', 'ended')))::integer AS count,
+    EXISTS (SELECT 1 FROM email_sends s WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
+        AND s.state = 'waiting') AS waiting
+FROM email_threads t
+WHERE t.org_grn = $2 AND t.bot_grn = $3
+    AND ($4::uuid IS NULL OR t.id = $4::uuid)
+    AND ($5::timestamptz IS NULL OR t.last_at < $5
+        OR (t.last_at = $5 AND t.id > $6::uuid))
+    AND (EXISTS (SELECT 1 FROM emails e WHERE e.org_grn = t.org_grn AND e.thread_id = t.id
+            AND NOT e.held AND e.spam = $1::boolean)
+        OR (NOT $1::boolean AND EXISTS (SELECT 1 FROM email_sends s
+            WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
+                AND s.state IN ('sent', 'returned', 'unclear', 'ended', 'waiting', 'delayed', 'sending'))))
+ORDER BY t.last_at DESC, t.id LIMIT $7::integer
+`
+
+type ReadThreadsParams struct {
+	Spam    bool
+	OrgGrn  string
+	BotGrn  string
+	Thread  pgtype.UUID
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+}
+
+type ReadThreadsRow struct {
+	ID      pgtype.UUID
+	LastAt  pgtype.Timestamptz
+	Count   int32
+	Waiting bool
+}
+
+// ReadThreads lists a bot's threads, the newest first: in the spam
+// folder those with spam in them, and else those with an email that is
+// no spam or a send that went or is on its way. A send that a person
+// ended may have gone, and is shown as one that did.
+func (q *Queries) ReadThreads(ctx context.Context, arg ReadThreadsParams) ([]ReadThreadsRow, error) {
+	rows, err := q.db.Query(ctx, readThreads,
+		arg.Spam,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Thread,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadThreadsRow
+	for rows.Next() {
+		var i ReadThreadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LastAt,
+			&i.Count,
+			&i.Waiting,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const receivedSince = `-- name: ReceivedSince :one
 SELECT
     ((SELECT count(*) FROM emails e WHERE e.org_grn = $1 AND e.address_id = $2 AND e.kept_at >= $3)
@@ -3191,6 +3427,24 @@ func (q *Queries) ReceivedSince(ctx context.Context, arg ReceivedSinceParams) (R
 	var i ReceivedSinceRow
 	err := row.Scan(&i.OfAddress, &i.OfOrg)
 	return i, err
+}
+
+const recordDomainChange = `-- name: RecordDomainChange :exec
+INSERT INTO org_changes (org_grn, event, kind, item, actor_kind)
+VALUES ($1::text, $2::text, 'organization', $3::text, 'garam')
+`
+
+type RecordDomainChangeParams struct {
+	OrgGrn string
+	Event  string
+	Name   string
+}
+
+// RecordDomainChange is the access log's line of a domain garam stopped
+// or ended, in the change's transaction.
+func (q *Queries) RecordDomainChange(ctx context.Context, arg RecordDomainChangeParams) error {
+	_, err := q.db.Exec(ctx, recordDomainChange, arg.OrgGrn, arg.Event, arg.Name)
+	return err
 }
 
 const recordEmailChange = `-- name: RecordEmailChange :exec
@@ -3252,6 +3506,21 @@ func (q *Queries) RegistrationOf(ctx context.Context, arg RegistrationOfParams) 
 	var i RegistrationOfRow
 	err := row.Scan(&i.OwnerGrn, &i.State)
 	return i, err
+}
+
+const releaseEmail = `-- name: ReleaseEmail :exec
+UPDATE emails SET held = false, thread_id = $1 WHERE org_grn = $2 AND id = $3
+`
+
+type ReleaseEmailParams struct {
+	ThreadID pgtype.UUID
+	OrgGrn   string
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ReleaseEmail(ctx context.Context, arg ReleaseEmailParams) error {
+	_, err := q.db.Exec(ctx, releaseEmail, arg.ThreadID, arg.OrgGrn, arg.ID)
+	return err
 }
 
 const renew = `-- name: Renew :exec
@@ -3866,6 +4135,217 @@ func (q *Queries) Team(ctx context.Context, arg TeamParams) (string, error) {
 	return grn, err
 }
 
+const threadAttachments = `-- name: ThreadAttachments :many
+SELECT number, size FROM email_attachments
+WHERE org_grn = $1 AND email_id = $2 ORDER BY number
+`
+
+type ThreadAttachmentsParams struct {
+	OrgGrn  string
+	EmailID pgtype.UUID
+}
+
+type ThreadAttachmentsRow struct {
+	Number int32
+	Size   int64
+}
+
+func (q *Queries) ThreadAttachments(ctx context.Context, arg ThreadAttachmentsParams) ([]ThreadAttachmentsRow, error) {
+	rows, err := q.db.Query(ctx, threadAttachments, arg.OrgGrn, arg.EmailID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ThreadAttachmentsRow
+	for rows.Next() {
+		var i ThreadAttachmentsRow
+		if err := rows.Scan(&i.Number, &i.Size); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const threadEmail = `-- name: ThreadEmail :one
+SELECT id, org_grn, bot_grn, thread_id, address_id, source_id, received_at, size, attachments, spam, virus, sender_known, automatic, cut, attachments_dropped, repeated, held, kept_at, virus_checked, subject_signed, message_digest, content_sealed, key_version FROM emails WHERE org_grn = $1 AND id = $2
+`
+
+type ThreadEmailParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+func (q *Queries) ThreadEmail(ctx context.Context, arg ThreadEmailParams) (Email, error) {
+	row := q.db.QueryRow(ctx, threadEmail, arg.OrgGrn, arg.ID)
+	var i Email
+	err := row.Scan(
+		&i.ID,
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.ThreadID,
+		&i.AddressID,
+		&i.SourceID,
+		&i.ReceivedAt,
+		&i.Size,
+		&i.Attachments,
+		&i.Spam,
+		&i.Virus,
+		&i.SenderKnown,
+		&i.Automatic,
+		&i.Cut,
+		&i.AttachmentsDropped,
+		&i.Repeated,
+		&i.Held,
+		&i.KeptAt,
+		&i.VirusChecked,
+		&i.SubjectSigned,
+		&i.MessageDigest,
+		&i.ContentSealed,
+		&i.KeyVersion,
+	)
+	return i, err
+}
+
+const threadEmails = `-- name: ThreadEmails :many
+SELECT of, sent, at, size FROM (
+    SELECT e.id AS of, false AS sent, e.received_at AS at, octet_length(e.content_sealed)::bigint AS size
+    FROM emails e
+    WHERE e.org_grn = $1 AND e.thread_id = $2 AND NOT e.held
+    UNION ALL
+    SELECT s.key AS of, true AS sent,
+        coalesce((SELECT min(a.counted_at) FROM email_send_addresses a WHERE a.send_key = s.key),
+            s.created_at) AS at,
+        coalesce(octet_length(s.content_sealed), 0)::bigint AS size
+    FROM email_sends s
+    WHERE s.org_grn = $1 AND s.thread_id = $2
+        AND s.state IN ('sent', 'returned', 'unclear', 'ended')
+) went
+WHERE $3::timestamptz IS NULL OR at > $3
+    OR (at = $3 AND of > $4::uuid)
+ORDER BY at, of LIMIT $5::integer
+`
+
+type ThreadEmailsParams struct {
+	OrgGrn  string
+	Thread  pgtype.UUID
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+}
+
+type ThreadEmailsRow struct {
+	Of   pgtype.UUID
+	Sent bool
+	At   pgtype.Timestamptz
+	Size int64
+}
+
+// ThreadEmails is what came and went in a thread, the oldest first, each
+// with the size of what is sealed of it. A send's time is when it was
+// first counted as handed over, not when it was asked.
+func (q *Queries) ThreadEmails(ctx context.Context, arg ThreadEmailsParams) ([]ThreadEmailsRow, error) {
+	rows, err := q.db.Query(ctx, threadEmails,
+		arg.OrgGrn,
+		arg.Thread,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ThreadEmailsRow
+	for rows.Next() {
+		var i ThreadEmailsRow
+		if err := rows.Scan(
+			&i.Of,
+			&i.Sent,
+			&i.At,
+			&i.Size,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const threadEnds = `-- name: ThreadEnds :many
+SELECT thread_id, of, sent, content_sealed, key_version FROM (
+    SELECT went.thread_id, went.of, went.sent, went.pending, went.at, went.content_sealed, went.key_version,
+        row_number() OVER (PARTITION BY went.thread_id ORDER BY went.pending, went.at, went.of) AS oldest,
+        row_number() OVER (PARTITION BY went.thread_id ORDER BY went.pending, went.at DESC, went.of DESC) AS newest
+    FROM (
+        SELECT e.thread_id, e.id AS of, false AS sent, false AS pending, e.received_at AS at,
+            e.content_sealed, e.key_version
+        FROM emails e
+        WHERE e.org_grn = $1 AND e.thread_id = ANY($2::uuid[]) AND NOT e.held
+            AND e.spam = $3::boolean
+        UNION ALL
+        SELECT s.thread_id, s.key AS of, true AS sent, s.state IN ('waiting', 'delayed', 'sending') AS pending,
+            coalesce((SELECT min(a.counted_at) FROM email_send_addresses a WHERE a.send_key = s.key),
+                s.created_at) AS at,
+            s.content_sealed, s.key_version
+        FROM email_sends s
+        WHERE s.org_grn = $1 AND s.thread_id = ANY($2::uuid[]) AND NOT $3::boolean
+            AND s.state IN ('sent', 'returned', 'unclear', 'ended', 'waiting', 'delayed', 'sending')
+    ) went
+) ends
+WHERE oldest = 1 OR newest = 1
+ORDER BY thread_id, oldest
+`
+
+type ThreadEndsParams struct {
+	OrgGrn  string
+	Threads []pgtype.UUID
+	Spam    bool
+}
+
+type ThreadEndsRow struct {
+	ThreadID      pgtype.UUID
+	Of            pgtype.UUID
+	Sent          bool
+	ContentSealed []byte
+	KeyVersion    int32
+}
+
+// ThreadEnds is the oldest and the newest of each thread in one folder,
+// by which a thread is listed: of what came and went, and only where
+// there is none of that, of what is still to go.
+func (q *Queries) ThreadEnds(ctx context.Context, arg ThreadEndsParams) ([]ThreadEndsRow, error) {
+	rows, err := q.db.Query(ctx, threadEnds, arg.OrgGrn, arg.Threads, arg.Spam)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ThreadEndsRow
+	for rows.Next() {
+		var i ThreadEndsRow
+		if err := rows.Scan(
+			&i.ThreadID,
+			&i.Of,
+			&i.Sent,
+			&i.ContentSealed,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const threadOfID = `-- name: ThreadOfID :one
 SELECT i.thread_id FROM email_thread_ids i
 JOIN email_thread_parties p ON p.thread_id = i.thread_id AND p.address_digest = $1
@@ -3891,6 +4371,46 @@ func (q *Queries) ThreadOfID(ctx context.Context, arg ThreadOfIDParams) (pgtype.
 	var thread_id pgtype.UUID
 	err := row.Scan(&thread_id)
 	return thread_id, err
+}
+
+const threadSend = `-- name: ThreadSend :one
+SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, asked_by, was_delayed, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version, cleared_at FROM email_sends WHERE org_grn = $1 AND key = $2
+`
+
+type ThreadSendParams struct {
+	OrgGrn string
+	Key    pgtype.UUID
+}
+
+func (q *Queries) ThreadSend(ctx context.Context, arg ThreadSendParams) (EmailSend, error) {
+	row := q.db.QueryRow(ctx, threadSend, arg.OrgGrn, arg.Key)
+	var i EmailSend
+	err := row.Scan(
+		&i.Key,
+		&i.ID,
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.ThreadID,
+		&i.AddressID,
+		&i.State,
+		&i.Revision,
+		&i.Why,
+		&i.AskedBy,
+		&i.WasDelayed,
+		&i.Automatic,
+		&i.AnswersEmail,
+		&i.RequestDigest,
+		&i.Size,
+		&i.Attachments,
+		&i.CreatedAt,
+		&i.StateAt,
+		&i.Again,
+		&i.ServiceID,
+		&i.ContentSealed,
+		&i.KeyVersion,
+		&i.ClearedAt,
+	)
+	return i, err
 }
 
 const touchThread = `-- name: TouchThread :exec

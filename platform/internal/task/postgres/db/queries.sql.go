@@ -410,8 +410,8 @@ func (q *Queries) CountDone(ctx context.Context, arg CountDoneParams) (int64, er
 
 const countInboxUnread = `-- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND kind NOT IN ('mail', 'slack') AND of_type NOT IN ('email_send', 'email_stop') AND read_at IS NULL AND done_at IS NULL
-    AND ($3::boolean OR kind <> 'company') AND (later IS NULL OR later <= now())
+WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND (kind NOT IN ('mail', 'slack') OR of_type = 'direct') AND of_type <> 'email_send' AND read_at IS NULL AND done_at IS NULL
+    AND ($3::boolean OR kind <> 'company' AND of_type NOT IN ('email_stop', 'email_domain')) AND (later IS NULL OR later <= now())
     AND (NOT $4::boolean OR task_id = ANY($5::uuid[]) OR task_id IS NULL AND $6::boolean)
 `
 
@@ -1217,7 +1217,7 @@ func (q *Queries) HoldsMessageOrigin(ctx context.Context, arg HoldsMessageOrigin
 
 const inboxOrgs = `-- name: InboxOrgs :many
 SELECT DISTINCT org_grn::text AS org_grn FROM inbox_rows
-WHERE owner_grn = $1 AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY($2::uuid[]) AND org_grn IS NOT NULL
+WHERE owner_grn = $1 AND (kind <> 'mail' OR of_type = 'direct') AND of_type <> 'email_send' AND id = ANY($2::uuid[]) AND org_grn IS NOT NULL
 `
 
 type InboxOrgsParams struct {
@@ -1912,12 +1912,16 @@ func (q *Queries) ListInboxLatest(ctx context.Context, arg ListInboxLatestParams
 }
 
 const listInboxLinkLatest = `-- name: ListInboxLinkLatest :many
-SELECT l.id, l.link, l.of_type, l.of_id, l.locator, l.event, l.event_kind, l.company,
+SELECT l.id, l.link,
+    (CASE WHEN l.of_type IN ('email_stop', 'email_domain') THEN 'company' ELSE l.of_type END)::text AS of_type,
+    l.of_id, l.locator, l.event, l.event_kind,
+    coalesce(CASE l.of_type WHEN 'email_stop' THEN 'email_stopped' WHEN 'email_domain' THEN l.notice
+        ELSE l.company END, '')::text AS company,
     coalesce(e.asked_by, CASE WHEN l.company = 'staff_ended' THEN g.ended_by ELSE g.allowed_by END, '')::text AS company_by, l.at, l.read_at, l.done_at, l.later FROM (
     SELECT i.id, i.seq, i.owner_grn, i.org_grn, i.kind, i.link, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later, i.company, i.notice, i.subject, i.service, i.event, i.event_kind, i.locator, i.gone_at, i.thread_id, i.started, i.weigh_after, i.limit_until, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
     WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
-        AND (i.of_type = 'event' OR $3::boolean AND i.of_type = 'company')
+        AND (i.of_type IN ('event', 'direct') OR $3::boolean AND i.of_type IN ('company', 'email_stop', 'email_domain'))
         AND i.gone_at IS NULL AND i.link = ANY($4::text[])
         AND (i.done_at IS NOT NULL) = $5::boolean AND (NOT $6::boolean OR i.read_at IS NULL)
 ) l
@@ -1945,7 +1949,7 @@ type ListInboxLinkLatestRow struct {
 	Locator   pgtype.Text
 	Event     pgtype.Int8
 	EventKind pgtype.Text
-	Company   pgtype.Text
+	Company   string
 	CompanyBy string
 	At        pgtype.Timestamptz
 	ReadAt    pgtype.Timestamptz
@@ -2003,12 +2007,13 @@ const listInboxLinks = `-- name: ListInboxLinks :many
 
 SELECT link, max(at)::timestamptz AS last_at FROM inbox_rows
 WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
-    AND (of_type = 'event' OR $3::boolean AND of_type = 'company')
+    AND (of_type IN ('event', 'direct') OR $3::boolean AND of_type IN ('company', 'email_stop', 'email_domain'))
     AND gone_at IS NULL AND (done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR read_at IS NULL)
 GROUP BY link
 HAVING $6::timestamptz IS NULL OR max(at) < $6::timestamptz
-    OR (max(at) = $6::timestamptz AND right(link, 36) > $7::text)
-ORDER BY max(at) DESC, right(link, 36)
+    OR (max(at) = $6::timestamptz AND CASE WHEN link LIKE 'grn:%/iam/direct-message/%' THEN md5(link)::uuid::text ELSE right(link, 36) END > $7::text)
+ORDER BY max(at) DESC,
+    CASE WHEN link LIKE 'grn:%/iam/direct-message/%' THEN md5(link)::uuid::text ELSE right(link, 36) END
 LIMIT $8
 `
 
@@ -2033,7 +2038,9 @@ type ListInboxLinksRow struct {
 // organization's data (ADR-0479 decision 8), which is asked for by
 // company. An event of no organization has no org_grn. A link is
 // ordered, among the links of one instant, by the ID its last 36
-// characters are.
+// characters are, and a conversation's, which ends in no ID, by the MD5
+// of the link (task.InboxGroup.Key). What administrators are told of the organization's
+// email is read as a matter of its data (garam ADR-0482 decision 3).
 func (q *Queries) ListInboxLinks(ctx context.Context, arg ListInboxLinksParams) ([]ListInboxLinksRow, error) {
 	rows, err := q.db.Query(ctx, listInboxLinks,
 		arg.Who,
@@ -2064,12 +2071,16 @@ func (q *Queries) ListInboxLinks(ctx context.Context, arg ListInboxLinksParams) 
 }
 
 const listInboxOfLink = `-- name: ListInboxOfLink :many
-SELECT i.id, i.link, i.of_type, i.of_id, i.locator, i.event, i.event_kind, i.company,
+SELECT i.id, i.link,
+    (CASE WHEN i.of_type IN ('email_stop', 'email_domain') THEN 'company' ELSE i.of_type END)::text AS of_type,
+    i.of_id, i.locator, i.event, i.event_kind,
+    coalesce(CASE i.of_type WHEN 'email_stop' THEN 'email_stopped' WHEN 'email_domain' THEN i.notice
+        ELSE i.company END, '')::text AS company,
     coalesce(e.asked_by, CASE WHEN i.company = 'staff_ended' THEN g.ended_by ELSE g.allowed_by END, '')::text AS company_by, i.at, i.read_at, i.done_at, i.later FROM inbox_rows i
 LEFT JOIN org_exports e ON e.id = i.of_id AND e.org_grn = i.org_grn AND i.company IN ('export_asked', 'export_downloaded')
 LEFT JOIN staff_grants g ON g.id = i.of_id AND g.org_grn = i.org_grn AND i.company IN ('staff_allowed', 'staff_changed', 'staff_ended')
 WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
-    AND (i.of_type = 'event' OR $3::boolean AND i.of_type = 'company')
+    AND (i.of_type IN ('event', 'direct') OR $3::boolean AND i.of_type IN ('company', 'email_stop', 'email_domain'))
     AND i.gone_at IS NULL AND i.link = $4
     AND (i.done_at IS NOT NULL) = $5::boolean AND (NOT $6::boolean OR i.read_at IS NULL)
     AND ($7::timestamptz IS NULL OR i.at < $7::timestamptz
@@ -2098,7 +2109,7 @@ type ListInboxOfLinkRow struct {
 	Locator   pgtype.Text
 	Event     pgtype.Int8
 	EventKind pgtype.Text
-	Company   pgtype.Text
+	Company   string
 	CompanyBy string
 	At        pgtype.Timestamptz
 	ReadAt    pgtype.Timestamptz
@@ -2877,8 +2888,10 @@ func (q *Queries) LiveTaskErrandsOfOwner(ctx context.Context, ownerGrn string) (
 }
 
 const lockInboxRows = `-- name: LockInboxRows :many
-SELECT id, coalesce(org_grn, '')::text AS org_grn, task_id, of_type, of_id FROM inbox_rows
-WHERE owner_grn = $1 AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY($2::uuid[]) AND gone_at IS NULL
+SELECT id, coalesce(org_grn, '')::text AS org_grn, task_id,
+    (CASE WHEN of_type IN ('email_stop', 'email_domain') THEN 'company' ELSE of_type END)::text AS of_type, of_id
+FROM inbox_rows
+WHERE owner_grn = $1 AND (kind <> 'mail' OR of_type = 'direct') AND of_type <> 'email_send' AND id = ANY($2::uuid[]) AND gone_at IS NULL
     AND ($3::text = '' OR org_grn = $3::text OR org_grn IS NULL)
 ORDER BY id
 FOR UPDATE

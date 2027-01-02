@@ -1,4 +1,4 @@
--- The checks that migration 000315 widened are asked of the rows there are.
+-- The checks that migration 000317 widened are asked of the rows there are.
 -- It reads each table, which goes on being read and written meanwhile.
 --
 -- What this does to stored rows: nothing.

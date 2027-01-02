@@ -361,8 +361,8 @@ board, are kept the same way, as
 One member of an organization writes to another, one message at a time,
 and only the two read it (garam ADR-0498). Implemented by
 `platform/internal/directmessage`. It is not the queue above: nothing
-claims it, signs it or sweeps it. What a bot sends and is sent this way,
-the list of recipients and the Inbox rows are unbuilt.
+claims it, signs it or sweeps it. What a bot sends and is sent
+this way is unbuilt.
 
 - **Sending asks `iam:message.send` on the organization**, which a
   person is allowed by themself
@@ -383,6 +383,21 @@ the list of recipients and the Inbox rows are unbuilt.
   A suspended member neither sends nor reads
   ([ADR-0366](./adr/0366-a-suspended-members-access-is-a-fact-of-the-policy-engine-that-a-system-forbid-denies-and-nothing-given-to-them-is-removed.md)
   decision 2).
+- **The recipients are one list over the caller's organizations**: the
+  people a send to is accepted now, the latest written with first and
+  then by name, one with no name to show last. An organization that
+  cannot be read is answered as such beside the others. One that keeps
+  its members from the caller lists none of its people, though a send to
+  one of them is still accepted.
+- **A search of that list** compares names with width, composition, case
+  and unseen characters set aside, and is bounded a minute as a search of
+  the contacts is.
+- **A conversation is one line of its recipient's Inbox**
+  (`inbox_rows`, kind `mail`), titled by the first sentence of the latest
+  message to them, which is opened as the list is read and kept nowhere
+  else. An answer marks the line done. The row says where its sender
+  stands now, and one whose message does not open says nothing of it. No
+  notice to a phone or a desktop carries a message.
 
 ## A bot's mailbox
 

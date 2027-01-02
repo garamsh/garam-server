@@ -14,7 +14,7 @@
 --       work in it, which is where the bot's process hears of it.
 --
 -- What this does to stored rows: nothing. The checks are widened, and
--- migration 000316 reads the rows there are for them, so that no table is
+-- migration 000318 reads the rows there are for them, so that no table is
 -- held for it here.
 --
 -- The tables it changes are locked first, in the order their writers take

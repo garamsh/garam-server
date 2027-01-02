@@ -11,6 +11,28 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addInboxRow = `-- name: AddInboxRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+VALUES ($1, $2::text, 'mail', $3, 'direct', $4::uuid)
+`
+
+type AddInboxRowParams struct {
+	OwnerGrn string
+	OrgGrn   string
+	Link     string
+	OfID     pgtype.UUID
+}
+
+func (q *Queries) AddInboxRow(ctx context.Context, arg AddInboxRowParams) error {
+	_, err := q.db.Exec(ctx, addInboxRow,
+		arg.OwnerGrn,
+		arg.OrgGrn,
+		arg.Link,
+		arg.OfID,
+	)
+	return err
+}
+
 const byRequest = `-- name: ByRequest :one
 SELECT id, org_grn, sender_grn, recipient_grn, request_id, body_sealed, key_version, outside, created_at FROM direct_messages WHERE org_grn = $1 AND sender_grn = $2 AND request_id = $3
 `
@@ -141,6 +163,45 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) (InsertRow, erro
 	return i, err
 }
 
+const latest = `-- name: Latest :many
+SELECT CASE WHEN sender_grn = $1::text THEN recipient_grn ELSE sender_grn END::text AS other_grn,
+       max(created_at)::timestamptz AS at
+FROM direct_messages
+WHERE org_grn = $2 AND (sender_grn = $1 OR recipient_grn = $1)
+GROUP BY 1
+`
+
+type LatestParams struct {
+	Me     string
+	OrgGrn string
+}
+
+type LatestRow struct {
+	OtherGrn string
+	At       pgtype.Timestamptz
+}
+
+// When the caller and each other one last wrote to one another.
+func (q *Queries) Latest(ctx context.Context, arg LatestParams) ([]LatestRow, error) {
+	rows, err := q.db.Query(ctx, latest, arg.Me, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LatestRow
+	for rows.Next() {
+		var i LatestRow
+		if err := rows.Scan(&i.OtherGrn, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockSender = `-- name: LockSender :exec
 SELECT pg_advisory_xact_lock(hashtextextended('direct_messages/' || $1::text, 0))
 `
@@ -191,4 +252,63 @@ func (q *Queries) Other(ctx context.Context, arg OtherParams) (OtherRow, error) 
 		&i.Exchanged,
 	)
 	return i, err
+}
+
+const received = `-- name: Received :many
+SELECT id, org_grn, sender_grn, recipient_grn, request_id, body_sealed, key_version, outside, created_at FROM direct_messages WHERE org_grn = $1 AND recipient_grn = $2 AND id = ANY($3::uuid[])
+`
+
+type ReceivedParams struct {
+	OrgGrn string
+	Me     string
+	Ids    []pgtype.UUID
+}
+
+// The messages of ids that were sent to me.
+func (q *Queries) Received(ctx context.Context, arg ReceivedParams) ([]DirectMessage, error) {
+	rows, err := q.db.Query(ctx, received, arg.OrgGrn, arg.Me, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DirectMessage
+	for rows.Next() {
+		var i DirectMessage
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.SenderGrn,
+			&i.RecipientGrn,
+			&i.RequestID,
+			&i.BodySealed,
+			&i.KeyVersion,
+			&i.Outside,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const settleInboxRows = `-- name: SettleInboxRows :exec
+UPDATE inbox_rows SET done_at = now()
+WHERE owner_grn = $1 AND org_grn = $2::text AND link = $3 AND of_type = 'direct'
+  AND done_at IS NULL
+`
+
+type SettleInboxRowsParams struct {
+	OwnerGrn string
+	OrgGrn   string
+	Link     string
+}
+
+// An answer is done with the rows of its conversation.
+func (q *Queries) SettleInboxRows(ctx context.Context, arg SettleInboxRowsParams) error {
+	_, err := q.db.Exec(ctx, settleInboxRows, arg.OwnerGrn, arg.OrgGrn, arg.Link)
+	return err
 }

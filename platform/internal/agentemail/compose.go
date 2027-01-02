@@ -36,7 +36,11 @@ func Compose(asked Asked, original *Original, botName, orgName string, named ...
 	if original == nil {
 		return out
 	}
-	out.ReplyTo = original.ReplyTo
+	// A press changes that From to the Reply-To, so where it is not
+	// among the recipients there is no such choice.
+	if slices.Contains(out.To, original.From) {
+		out.ReplyTo = original.ReplyTo
+	}
 	if original.MessageID != "" {
 		// They are kept as the letter's reader gives them, without the
 		// brackets a header names an ID in.

@@ -56,16 +56,34 @@ email garam itself sends has a From on a domain that is a company's. No
 run is given an email yet, so a send that answers one is answered as not
 found.
 
+**Built: what is read.** A bot's threads, one thread, what it sent and
+what went with that are answered to a person who reads its email, and to
+the bot's token with `iam:email.read` in a run where everybody who asked
+in it reads it, both by the rows and then by the policy. To anybody else
+there is neither thread nor send, and no bot's token answers a send. The
+bot itself is asked too. Where garam's rows say the policy is told of no
+such bot, as of a cluster's bot that was deleted, the same question is
+asked of the organization, so its email is read still. What is held and
+what has not gone is not answered among a thread's emails, and what is
+answered bears the mark of outside words, what was sent among it, so a
+run that goes by itself is given none of it. A thread is listed by the
+oldest and the newest of one folder, spam being a folder of its own, and
+by what is still to go only where nothing else is there; a thread's read
+has its spam too, each marked. A send a person ended is shown as one
+that may have gone, and is dated by when it was first counted as handed
+over. A page of a thread is bounded in size as in number, and the next
+one begins after the last email gone through, one that went as it was
+read among them. Nothing that came attached is said to be kept until it
+can be read.
+
 **Decided, not built:** giving a run an email; asking an administrator
-for a domain; the permission check after the rows, and the action
-`iam:email.read`; the Inbox rows and `org_changes` rows of an address's
-end; reading what was received, and what a bot's token reads of what was
-sent; leaving a bot's list without the rows its askers may not read;
-deleting a bot's email, with the bot or without it, so a deletion that
-asks for it is refused; forwarded addresses; how many emails wait at the
-source and how old the oldest is, which the queue's own measures say;
-telling the responsible person that a reader was added or that another
-now answers.
+for a domain; the Inbox rows and `org_changes` rows of an address's end;
+downloading what came attached to an email; leaving a bot's list without
+the rows its askers may not read; deleting a bot's email, with the bot
+or without it, so a deletion that asks for it is refused; forwarded
+addresses; how many emails wait at the source and how old the oldest is,
+which the queue's own measures say; telling the responsible person that
+a reader was added or that another now answers.
 
 ## Current decisions
 
@@ -85,6 +103,11 @@ now answers.
   comes, unseen. Seven days end the connection. Another organization's
   value in its place stops it at one look and hands the name over at the
   second. The next begins with rows of its own.
+- A stop and an end that garam decides write a line of the access log
+  and an Inbox row of each administrator, in the change's transaction.
+  The Inbox serves the row as one of the organization's data
+  (`InboxSubject.company`): to its owners and administrators alone, and
+  in no list of tasks.
 - **A connecting holds its place while the service and the DNS are
   asked.** A row of `email_connects` is written first and counts against
   the limits; a second connecting of the name by the organization is
@@ -148,7 +171,16 @@ now answers.
   virus check did not answer, that is kept apart, and what such an email
   holds beside its text goes to no bot.
 - Spam is deleted 30 days after it came, with its attachments.
-- Not built: releasing or deleting what is held.
+- `serve api` does what is due of the held email every minute, whether
+  or not it still receives. Once its domain is connected or in doubt
+  again, each is put in its thread and Inboxes as if it came then, the
+  first received first and organizations in turn, and spam without an
+  Inbox row. Where the connection ended, or the name was connected anew
+  since it came, it is deleted with its attachments. It
+  came while email was on, so a bot whose email was turned off since
+  gets it too, and its responsible person is told. An organization not
+  had in five seconds, or whose keys are not reached, waits for the next
+  pass.
 
 ### Keeping
 

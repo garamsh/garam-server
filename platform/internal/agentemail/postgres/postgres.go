@@ -346,6 +346,11 @@ func held(ctx context.Context, q *db.Queries, domain uuid.UUID) (agentemail.Doma
 	if err := q.HoldName(ctx, name); err != nil {
 		return agentemail.Domain{}, err
 	}
+	// A deletion of the organization holds its row and then waits for the
+	// domain's, and what is told of a change waits for the organization's.
+	if err := q.HoldOrgOfDomain(ctx, id(domain)); err != nil {
+		return agentemail.Domain{}, err
+	}
 	row, err := q.LockDomain(ctx, id(domain))
 	if err != nil {
 		return agentemail.Domain{}, err
@@ -392,6 +397,9 @@ func (s *Store) Apply(
 				return err
 			}
 		}
+		if err := tellChange(ctx, q, d, next); err != nil {
+			return err
+		}
 		out = next
 		if heir == uuid.Nil {
 			return nil
@@ -416,6 +424,42 @@ func (s *Store) Apply(
 		return agentemail.Domain{}, err
 	}
 	return out, nil
+}
+
+// tellChange records a domain that a look stopped or ended, and tells the
+// organization's administrators of it.
+func tellChange(ctx context.Context, q *db.Queries, from, to agentemail.Domain) error {
+	// The log's event and the Inbox row's word for it, as the contract
+	// names them.
+	var event, notice string
+	switch {
+	case from.State == to.State:
+		return nil
+	case to.State == agentemail.StateStopped:
+		event, notice = "email.domain_stopped", "email_domain_stopped"
+	case to.State == agentemail.StateEnded:
+		event, notice = "email.domain_ended", "email_domain_ended"
+	default:
+		return nil
+	}
+	org := to.Org.String()
+	if err := q.RecordDomainChange(ctx, db.RecordDomainChangeParams{OrgGrn: org, Event: event, Name: to.Name}); err != nil {
+		return err
+	}
+	administrators, err := q.Administrators(ctx, org)
+	if err != nil {
+		return err
+	}
+	of := uuid.New()
+	link := grn.NewIn(to.Org.Identifier, "iam", "email-domain", to.ID.String()).String()
+	for _, one := range administrators {
+		if err := q.InsertDomainRow(ctx, db.InsertDomainRowParams{
+			OwnerGrn: one, OrgGrn: org, Link: link, OfID: id(of), Notice: notice,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Press implements agentemail.Repository.
