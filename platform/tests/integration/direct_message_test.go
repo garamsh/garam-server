@@ -26,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -48,6 +49,7 @@ func newDirectHTTP(t *testing.T) *coworkHTTP {
 	t.Helper()
 	h := newCoworkHTTP(t)
 	h.api.WithDirectMessages(directmessagepg.New(h.db, keySpace(t, h.db))).
+		WithRegistrations(registrationpg.New(h.db, keySpace(t, h.db))).
 		WithContacts(contact.NewService(contactpg.New(h.db, keySpace(t, h.db))), nil)
 	who := personGRN("carol")
 	require.NoError(t, userpg.New(h.db).Create(context.Background(), user.New(who, "carol")))
@@ -374,6 +376,20 @@ func TestDirectMessage_GoesWithItsOrganization(t *testing.T) {
 	assert.NotEqual(t, http.StatusOK, gone)
 }
 
+// adasBot is ada's bot, with the address its seat has and a credential
+// that the token "bot" presents.
+func (h *coworkHTTP) adasBot() (grn.GRN, string) {
+	h.t.Helper()
+	bot := h.credentialedBot()
+	// The fake service holds no worker role of a bot, so what that
+	// role gives is permitted here.
+	h.decisions.permit(bot, "iam:message.send")
+	var address string
+	require.NoError(h.t, h.db.QueryRow(context.Background(),
+		`SELECT seat_grn FROM registered_bots WHERE grn = $1`, bot.String()).Scan(&address))
+	return bot, address
+}
+
 // Who sent to whom is recorded once, as the organization's.
 func TestDirectMessage_IsRecordedOnceInItsOrganization(t *testing.T) {
 	h := newDirectHTTP(t)
@@ -534,25 +550,222 @@ func recipientIDs(rows []map[string]any) []string {
 	return ids
 }
 
+func (h *coworkHTTP) mailKept() int {
+	h.t.Helper()
+	var n int
+	require.NoError(h.t, h.db.QueryRow(context.Background(), `SELECT count(*) FROM registered_bot_mail`).Scan(&n))
+	return n
+}
+
+func TestDirectMessage_ToABotIsItsMail(t *testing.T) {
+	h := newDirectHTTP(t)
+	bot, seat := h.adasBot()
+
+	status, sent := h.say("ada", seat, "r-1", "ask "+directWord)
+	require.Equal(t, http.StatusCreated, status, "%v", sent)
+	assert.Equal(t, seat, sent["to"])
+	assert.Equal(t, false, sent["outside"])
+	assert.Zero(t, h.kept(), "it is kept as mail and nowhere else")
+
+	// The bot reads it and answers it as any mail.
+	mailbox := "/v1/orgs/acme/registered-bots/" + bot.Identifier + "/mail"
+	status, _, waiting := h.do("bot", http.MethodGet, mailbox, nil)
+	require.Equal(t, http.StatusOK, status, "%v", waiting)
+	assert.Equal(t, "ask "+directWord, waiting["mail"].([]any)[0].(map[string]any)["body"])
+	status, _, reply := h.do("bot", http.MethodPost, mailbox+"/"+sent["id"].(string)+"/reply", map[string]any{"body": "told"})
+	require.Equal(t, http.StatusCreated, status, "%v", reply)
+
+	status, out := h.talk("ada", seat)
+	require.Equal(t, http.StatusOK, status, "%v", out)
+	assert.Equal(t, []string{"ask " + directWord, "told"}, bodiesOf(out))
+	assert.Equal(t, seat, out["messages"].([]any)[1].(map[string]any)["from"])
+	assert.Equal(t, "bot", out["with"].(map[string]any)["kind"])
+	assert.Equal(t, true, out["canSend"])
+
+	// What is no mail is refused as mail.
+	for _, none := range []string{"   ", "a\x00b"} {
+		status, out = h.say("ada", seat, "r-none", none)
+		assert.Equal(t, http.StatusBadRequest, status, "%q: %v", none, out)
+	}
+
+	// Another member's conversation with the bot is their own.
+	status, out = h.talk("bob", seat)
+	require.Equal(t, http.StatusOK, status)
+	assert.Empty(t, bodiesOf(out))
+
+	// One request id names one send, whatever it went to.
+	status, again := h.say("ada", seat, "r-1", "ask "+directWord)
+	require.Equal(t, http.StatusCreated, status)
+	assert.Equal(t, sent["id"], again["id"])
+	for _, other := range [][2]string{{seat, "else"}, {bobAt, "ask " + directWord}} {
+		status, out := h.say("ada", other[0], "r-1", other[1])
+		require.Equal(t, http.StatusConflict, status, "%v", out)
+		assert.Equal(t, "message.request_reused", out["reason"])
+	}
+	status, _ = h.say("ada", bobAt, "r-2", "person first")
+	require.Equal(t, http.StatusCreated, status)
+	status, out = h.say("ada", seat, "r-2", "person first")
+	require.Equal(t, http.StatusConflict, status, "%v", out)
+	assert.Equal(t, 2, h.mailKept())
+}
+
+func TestDirectMessage_ABotWritesToAPerson(t *testing.T) {
+	h := newDirectHTTP(t)
+	bot, seat := h.adasBot()
+
+	status, sent := h.say("bot", bobAt, "r-1", "done")
+	require.Equal(t, http.StatusCreated, status, "%v", sent)
+	assert.Equal(t, seat, sent["from"])
+	// Its credential names no run, so nothing tells whose words these are.
+	assert.Equal(t, true, sent["outside"])
+	status, _ = h.say("bot", bobAt, "r-1", "done")
+	require.Equal(t, http.StatusCreated, status)
+	assert.Equal(t, 1, h.kept())
+
+	status, out := h.talk("bob", seat)
+	require.Equal(t, http.StatusOK, status, "%v", out)
+	assert.Equal(t, []string{"done"}, bodiesOf(out))
+	status, _ = h.say("bob", seat, "r-1", "thanks")
+	require.Equal(t, http.StatusCreated, status)
+	_, out = h.talk("bob", seat)
+	assert.Equal(t, []string{"done", "thanks"}, bodiesOf(out))
+
+	status, out = h.say("bot", seat, "r-2", "to myself")
+	assert.Equal(t, http.StatusBadRequest, status)
+	assert.Equal(t, "message.self", out["reason"])
+	status, out = h.say("bot", eveAt, "r-3", "hello")
+	assert.Equal(t, http.StatusNotFound, status, "%v", out)
+
+	h.decisions.forbid(bot, "iam:message.send")
+	status, out = h.say("bot", bobAt, "r-4", "no")
+	assert.Equal(t, http.StatusForbidden, status, "%v", out)
+	assert.Equal(t, 1, h.kept())
+}
+
+func TestDirectMessage_ABotReachesThirtyAnHour(t *testing.T) {
+	h := newDirectHTTP(t)
+	h.adasBot()
+	for i := range 30 {
+		status, out := h.say("bot", bobAt, fmt.Sprint("r-", i), "x")
+		require.Equal(t, http.StatusCreated, status, "%d: %v", i, out)
+	}
+
+	status, out := h.say("bot", carolAt, "over", "x")
+	require.Equal(t, http.StatusTooManyRequests, status, "%v", out)
+	assert.Equal(t, "message.limit", out["reason"])
+	status, _ = h.say("bot", bobAt, "r-0", "x")
+	assert.Equal(t, http.StatusCreated, status, "one made again is no new one")
+	assert.Equal(t, 30, h.kept())
+}
+
+func TestDirectMessage_TakesNoMailWhereNoBotDoes(t *testing.T) {
+	cases := map[string]func(h *coworkHTTP, bot grn.GRN){
+		"switched off": func(h *coworkHTTP, bot grn.GRN) {
+			h.exec(`INSERT INTO bot_switch_offs (bot_grn, org_grn) VALUES ($1, $2)`, bot.String(), h.acme.String())
+		},
+		"ended": func(h *coworkHTTP, bot grn.GRN) {
+			require.NoError(h.t, registrationpg.New(h.db, keySpace(h.t, h.db)).End(context.Background(), bot))
+		},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := newDirectHTTP(t)
+			bot, seat := h.adasBot()
+			status, _ := h.say("ada", seat, "r-1", "before")
+			require.Equal(t, http.StatusCreated, status)
+			change(h, bot)
+
+			status, out := h.say("ada", seat, "r-2", "after")
+			require.Equal(t, http.StatusConflict, status, "%v", out)
+			assert.Equal(t, "message.recipient_unavailable", out["reason"])
+			assert.Equal(t, 1, h.mailKept())
+			status, out = h.talk("ada", seat)
+			require.Equal(t, http.StatusOK, status, "%v", out)
+			assert.Equal(t, []string{"before"}, bodiesOf(out))
+			assert.Equal(t, false, out["canSend"])
+			status, again := h.say("ada", seat, "r-1", "before")
+			assert.Equal(t, http.StatusCreated, status, "%v", again)
+
+			_, found, _ := h.recipients("ada", "")
+			assert.NotContains(t, recipientIDs(found), seat)
+		})
+	}
+}
+
+// Mail sent while a seat is empty waits there, in the same
+// conversation.
+func TestDirectMessage_HoldsWhatWaitsAtAnEmptySeat(t *testing.T) {
+	h := newDirectHTTP(t)
+	bot, seat := h.adasBot()
+	status, _ := h.say("ada", seat, "r-1", "before")
+	require.Equal(t, http.StatusCreated, status)
+	require.NoError(t, registrationpg.New(h.db, keySpace(t, h.db)).End(context.Background(), bot))
+
+	id := strings.TrimPrefix(seat, "grn:acme/iam/seat/")
+	status, _, left := h.do("ada", http.MethodPost, "/v1/orgs/acme/seats/"+id+"/mail", map[string]any{"body": "waiting"})
+	require.Equal(t, http.StatusCreated, status, "%v", left)
+
+	status, out := h.talk("ada", seat)
+	require.Equal(t, http.StatusOK, status, "%v", out)
+	assert.Equal(t, []string{"before", "waiting"}, bodiesOf(out))
+}
+
+func TestDirectMessage_TellsNothingOfABotTheCallerMayNotRead(t *testing.T) {
+	h := newDirectHTTP(t)
+	_, seat := h.adasBot()
+	status, _ := h.say("carol", seat, "r-0", "before")
+	require.Equal(t, http.StatusCreated, status)
+	h.decisions.forbid(personGRN("bob"), org.ActionBotRead)
+	h.decisions.forbid(personGRN("carol"), org.ActionBotRead)
+
+	status, missing := h.say("bob", "grn:acme/iam/seat/nobody", "r-1", "hello")
+	require.Equal(t, http.StatusNotFound, status, "%v", missing)
+	status, out := h.say("bob", seat, "r-2", "hello")
+	assert.Equal(t, http.StatusNotFound, status, "%v", out)
+	delete(missing, "instance")
+	delete(out, "instance")
+	assert.Equal(t, missing, out, "it is answered as one that is not there")
+	status, out = h.talk("bob", seat)
+	assert.Equal(t, http.StatusNotFound, status, "%v", out)
+	_, found, _ := h.recipients("bob", "")
+	assert.Equal(t, []string{adaAt, carolAt}, recipientIDs(found))
+
+	// Who wrote with it keeps what was said, and is told no more of it.
+	status, out = h.talk("carol", seat)
+	require.Equal(t, http.StatusOK, status, "%v", out)
+	assert.Equal(t, []string{"before"}, bodiesOf(out))
+	assert.Equal(t, false, out["canSend"])
+	assert.NotContains(t, out["with"], "name")
+	assert.Equal(t, 1, h.mailKept())
+}
+
 func TestDirectMessage_ListsWhomToWriteToTheLatestFirst(t *testing.T) {
 	h := newDirectHTTP(t)
+	_, seat := h.adasBot()
 
 	status, found, out := h.recipients("ada", "")
 	require.Equal(t, http.StatusOK, status, "%v", out)
 	// Not the caller, and nobody of another organization.
-	assert.Equal(t, []string{bobAt, carolAt}, recipientIDs(found))
+	assert.Equal(t, []string{bobAt, carolAt, seat}, recipientIDs(found))
 	assert.Equal(t, "acme", found[0]["org"])
 	assert.Equal(t, "person", found[0]["kind"])
+	assert.Equal(t, "bot", found[2]["kind"])
 	assert.Nil(t, found[0]["lastAt"])
 
 	// What was written either way puts a person first.
 	status, _ = h.say("carol", adaAt, "r-1", "x")
 	require.Equal(t, http.StatusCreated, status)
 	_, found, _ = h.recipients("ada", "")
-	assert.Equal(t, []string{carolAt, bobAt}, recipientIDs(found))
+	assert.Equal(t, []string{carolAt, bobAt, seat}, recipientIDs(found))
 	assert.NotNil(t, found[0]["lastAt"])
 	_, found, _ = h.recipients("bob", "")
 	assert.Nil(t, found[0]["lastAt"], "what two others wrote dates nobody")
+
+	// Mail to a bot dates it too.
+	status, _ = h.say("ada", seat, "r-2", "x")
+	require.Equal(t, http.StatusCreated, status)
+	_, found, _ = h.recipients("ada", "")
+	assert.Equal(t, []string{seat, carolAt, bobAt}, recipientIDs(found))
 
 	var paged []string
 	query := "?pageSize=1"
@@ -565,7 +778,7 @@ func TestDirectMessage_ListsWhomToWriteToTheLatestFirst(t *testing.T) {
 		}
 		query = "?pageSize=1&pageToken=" + next
 	}
-	assert.Equal(t, []string{carolAt, bobAt}, paged)
+	assert.Equal(t, []string{seat, carolAt, bobAt}, paged)
 
 	_, found, _ = h.recipients("ada", "?q=BO")
 	assert.Equal(t, []string{bobAt}, recipientIDs(found))
@@ -576,7 +789,7 @@ func TestDirectMessage_ListsWhomToWriteToTheLatestFirst(t *testing.T) {
 	h.decisions.forbid(personGRN("ada"), "iam:message.send")
 	status, found, _ = h.recipients("ada", "")
 	require.Equal(t, http.StatusOK, status)
-	assert.Empty(t, found)
+	assert.Equal(t, []string{seat}, recipientIDs(found))
 }
 
 func TestDirectMessage_ListsNobodySuspendedAndNothingToOneWhoIs(t *testing.T) {
@@ -715,4 +928,17 @@ func TestDirectMessage_ListsBySearchOnlySoOften(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, status, "%v", out)
 	status, _, out = h.recipients("ada", "")
 	assert.Equal(t, http.StatusOK, status, "%v", out)
+}
+
+func TestDirectMessage_ASuspendedMemberSendsNothingToABot(t *testing.T) {
+	h := newDirectHTTP(t)
+	_, seat := h.adasBot()
+	_, err := h.orgs.SuspendMember(context.Background(), h.acme, personGRN("bob"), org.RoleOwner)
+	require.NoError(t, err)
+
+	status, out := h.say("bob", seat, "r-1", "x")
+	assert.Equal(t, http.StatusForbidden, status, "%v", out)
+	assert.Zero(t, h.mailKept())
+	status, out = h.talk("bob", seat)
+	assert.Equal(t, http.StatusForbidden, status, "%v", out)
 }

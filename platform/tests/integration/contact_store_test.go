@@ -63,19 +63,6 @@ func TestContactStore_ReadsTheOrganizationsRows(t *testing.T) {
 	assert.Equal(t, "Answers questions about refunds", all[w.declared.String()].About)
 	assert.NotContains(t, all, w.foreign.String())
 
-	people, err := s.Entries(ctx, w.org, contact.Selection{Every: true, PeopleOnly: true})
-	require.NoError(t, err)
-	require.NotEmpty(t, people)
-	for _, e := range people {
-		assert.Equal(t, contact.Person, e.Kind, e.ID)
-		assert.Equal(t, all[e.ID], e)
-	}
-	for _, e := range all {
-		if e.Kind == contact.Person {
-			assert.Contains(t, byID(people), e.ID)
-		}
-	}
-
 	some, err := s.Entries(ctx, w.org, contact.Selection{Addresses: []string{w.declared.String(), w.foreign.String()}, Owner: w.owner.String()})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{w.declared.String(), seat}, []string{some[0].ID, some[1].ID})

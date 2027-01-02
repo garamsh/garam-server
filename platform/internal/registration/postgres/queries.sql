@@ -237,3 +237,22 @@ SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.n
 FROM registered_bots b
 WHERE b.org_grn = @org_grn AND b.grn > @after::text AND (@only::text = '' OR b.grn = @only)
 ORDER BY b.grn LIMIT @most;
+
+-- name: MailByID :one
+SELECT * FROM registered_bot_mail WHERE id = @id;
+
+-- name: ListMailBetween :many
+-- What a person and a bot wrote each other, the latest first. bots are
+-- the names its mail is kept under: its own and its seat's.
+SELECT * FROM registered_bot_mail
+WHERE bot_grn = ANY(@bots::text[]) AND person_grn = @person_grn::text
+  AND (sqlc.narg('before')::timestamptz IS NULL OR (created_at, id) < (sqlc.narg('before')::timestamptz, @before_id::text))
+ORDER BY created_at DESC, id DESC
+LIMIT @max;
+
+-- name: LatestMail :many
+-- When a person and each bot of an organization last wrote to one
+-- another. prefix is what the organization's GRNs begin with.
+SELECT bot_grn, max(created_at)::timestamptz AS at FROM registered_bot_mail
+WHERE person_grn = @person_grn::text AND starts_with(bot_grn, @prefix::text)
+GROUP BY bot_grn;

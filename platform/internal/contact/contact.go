@@ -176,8 +176,6 @@ var ErrSeat = errorx.New(errorx.KindInvalidArgument, "a seat is an address to wr
 type Selection struct {
 	// Every reads all of the organization's.
 	Every bool
-	// PeopleOnly, with Every, leaves the bots and seats unread.
-	PeopleOnly bool
 	// Addresses are those to read, a member's bot by its seat's or by its
 	// own GRN.
 	Addresses []string

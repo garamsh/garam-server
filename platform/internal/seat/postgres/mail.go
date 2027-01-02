@@ -206,3 +206,38 @@ func (s *Store) Kept(ctx context.Context, org grn.GRN, seats []grn.GRN) (map[grn
 	}
 	return out, nil
 }
+
+// LeftAt implements seat.Store.
+func (s *Store) LeftAt(ctx context.Context, address, writer grn.GRN, f listfilter.Filter) ([]seat.Mail, error) {
+	const op = "read what waits at a seat"
+	before, err := pgxtype.AfterTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	var out []seat.Mail
+	err = s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		rows, err := s.q.WithTx(tx).LeftAt(ctx, db.LeftAtParams{
+			SeatGrn: address.String(), Writer: writer.String(), Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		out = make([]seat.Mail, len(rows))
+		kept := make([]sealedtext.Kept, len(rows))
+		for i, r := range rows {
+			out[i] = seat.Mail{ID: r.ID, Seat: address, CreatedAt: r.CreatedAt.Time.UTC()}
+			if kept[i], err = keptMail(address, r.ID, sealedtext.Text{Plain: r.Body, Sealed: r.BodySealed, Version: r.KeyVersion}); err != nil {
+				return err
+			}
+		}
+		said, err := sealedtext.Open(ctx, keys, kept...)
+		if err != nil {
+			return err
+		}
+		for i := range out {
+			out[i].Body = said[i].Text
+		}
+		return nil
+	})
+	return out, err
+}

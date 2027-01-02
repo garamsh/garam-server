@@ -272,6 +272,12 @@ type Store interface {
 	// Held answers one piece of mail the bot holds, taken or not, or
 	// ErrMailNotFound.
 	Held(ctx context.Context, bot grn.GRN, id string) (Mail, error)
+	// Between answers what person and a bot wrote each other under any
+	// of the names bots, the latest first.
+	Between(ctx context.Context, bots []grn.GRN, person grn.GRN, f listfilter.Filter) ([]Mail, error)
+	// LatestMail answers, by the bot's GRN, when person and each bot of
+	// org last wrote each other.
+	LatestMail(ctx context.Context, org, person grn.GRN) (map[string]time.Time, error)
 	// Reply stores the bot's answer to mail it holds, once: a second is
 	// ErrAnswered. An answer to a bot is stored as Send stores mail.
 	Reply(ctx context.Context, bot grn.GRN, id, body string) (Mail, error)

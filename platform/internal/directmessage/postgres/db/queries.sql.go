@@ -163,6 +163,30 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) (InsertRow, erro
 	return i, err
 }
 
+const insertMail = `-- name: InsertMail :exec
+INSERT INTO direct_message_mail (org_grn, sender_grn, request_id, recipient_grn, mail_id)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertMailParams struct {
+	OrgGrn       string
+	SenderGrn    string
+	RequestID    string
+	RecipientGrn string
+	MailID       string
+}
+
+func (q *Queries) InsertMail(ctx context.Context, arg InsertMailParams) error {
+	_, err := q.db.Exec(ctx, insertMail,
+		arg.OrgGrn,
+		arg.SenderGrn,
+		arg.RequestID,
+		arg.RecipientGrn,
+		arg.MailID,
+	)
+	return err
+}
+
 const latest = `-- name: Latest :many
 SELECT CASE WHEN sender_grn = $1::text THEN recipient_grn ELSE sender_grn END::text AS other_grn,
        max(created_at)::timestamptz AS at
@@ -211,6 +235,29 @@ SELECT pg_advisory_xact_lock(hashtextextended('direct_messages/' || $1::text, 0)
 func (q *Queries) LockSender(ctx context.Context, senderGrn string) error {
 	_, err := q.db.Exec(ctx, lockSender, senderGrn)
 	return err
+}
+
+const mailByRequest = `-- name: MailByRequest :one
+SELECT recipient_grn, mail_id FROM direct_message_mail
+WHERE org_grn = $1 AND sender_grn = $2 AND request_id = $3
+`
+
+type MailByRequestParams struct {
+	OrgGrn    string
+	SenderGrn string
+	RequestID string
+}
+
+type MailByRequestRow struct {
+	RecipientGrn string
+	MailID       string
+}
+
+func (q *Queries) MailByRequest(ctx context.Context, arg MailByRequestParams) (MailByRequestRow, error) {
+	row := q.db.QueryRow(ctx, mailByRequest, arg.OrgGrn, arg.SenderGrn, arg.RequestID)
+	var i MailByRequestRow
+	err := row.Scan(&i.RecipientGrn, &i.MailID)
+	return i, err
 }
 
 const other = `-- name: Other :one

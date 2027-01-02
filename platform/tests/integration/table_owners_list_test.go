@@ -365,7 +365,7 @@ var tableOwners = map[string]map[string]companyData{
 		}),
 	},
 	"directmessage": {
-		"direct_messages": out(outChat),
+		"direct_messages": out(outChat), "direct_message_mail": out(outChat),
 	},
 	"teammail": {
 		"team_mail": out(outChat),

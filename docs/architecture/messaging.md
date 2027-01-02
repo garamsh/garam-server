@@ -361,8 +361,7 @@ board, are kept the same way, as
 One member of an organization writes to another, one message at a time,
 and only the two read it (garam ADR-0498). Implemented by
 `platform/internal/directmessage`. It is not the queue above: nothing
-claims it, signs it or sweeps it. What a bot sends and is sent
-this way is unbuilt.
+claims it, signs it or sweeps it.
 
 - **Sending asks `iam:message.send` on the organization**, which a
   person is allowed by themself
@@ -383,21 +382,36 @@ this way is unbuilt.
   A suspended member neither sends nor reads
   ([ADR-0366](./adr/0366-a-suspended-members-access-is-a-fact-of-the-policy-engine-that-a-system-forbid-denies-and-nothing-given-to-them-is-removed.md)
   decision 2).
+- **A send to a bot is the bot's mail**: a row of
+  `registered_bot_mail` with the rights, refusals, body bound and mark
+  of any mail to it, which wakes nobody. `direct_message_mail` keeps
+  the sender's `requestId` beside it and goes with the mail. A stopped
+  bot, an empty seat and a bot that is gone take none.
+- **A conversation with a bot** is that mail both ways, what waited at
+  its seat and what the bot sent by `sendDirectMessage`, and the mail
+  goes as any mail of the bot goes.
+- **A bot writes to a person** from its address, where the policy
+  service allows it `iam:message.send` on the organization, which the
+  worker role of a live bot holds. It is counted with the people a bot
+  brings into tasks, thirty an hour on each replica, and its words carry
+  the outside mark of the work that wrote them. A restricted task sends
+  nothing.
 - **The recipients are one list over the caller's organizations**: the
-  people a send to is accepted now, the latest written with first and
-  then by name, one with no name to show last. An organization that
-  cannot be read is answered as such beside the others. One that keeps
-  its members from the caller lists none of its people, though a send to
-  one of them is still accepted.
+  people and the bots a send to is accepted now, the latest written
+  with first and then by name, one with no name to show last. An
+  organization that cannot be read is answered as such beside the
+  others. One that keeps its members from the caller lists its bots and
+  none of its people, though a send to one of them is still accepted.
 - **A search of that list** compares names with width, composition, case
   and unseen characters set aside, and is bounded a minute as a search of
   the contacts is.
 - **A conversation is one line of its recipient's Inbox**
   (`inbox_rows`, kind `mail`), titled by the first sentence of the latest
   message to them, which is opened as the list is read and kept nowhere
-  else. An answer marks the line done. The row says where its sender
-  stands now, and one whose message does not open says nothing of it. No
-  notice to a phone or a desktop carries a message.
+  else. An answer marks the line done, and the line goes with its
+  message. A bot that writes is named by its contact. The row says where
+  its sender stands now, and one whose message does not open says
+  nothing of it. No notice to a phone or a desktop carries a message.
 
 ## A bot's mailbox
 

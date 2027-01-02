@@ -510,3 +510,11 @@ SELECT m.id::text AS key, json_strip_nulls(json_build_object('id', m.id, 'at', m
 FROM bot_seat_moves m
 WHERE m.org_grn = @org_grn AND m.id > coalesce(nullif(@after::text, ''), '0')::bigint
 ORDER BY m.id LIMIT @most;
+
+-- name: LeftAt :many
+-- What one writer left at one empty seat, the latest first.
+SELECT * FROM bot_seat_mail
+WHERE seat_grn = @seat_grn AND person_grn = @writer::text
+  AND (sqlc.narg('before')::timestamptz IS NULL OR (created_at, id) < (sqlc.narg('before')::timestamptz, @before_id::text))
+ORDER BY created_at DESC, id DESC
+LIMIT @max;

@@ -10,12 +10,14 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/contact"
 )
 
-func TestRecipients_ArePeopleASendIsAcceptedBy(t *testing.T) {
+func TestRecipients_ArePeopleAndBotsASendIsAcceptedBy(t *testing.T) {
 	w := small()
 	w.entries = append(w.entries,
 		contact.Entry{ID: team("pay"), Kind: contact.Team, GRN: team("pay"), Name: "Payments"},
+		contact.NewSeat(contact.Seat{Address: seat("empty"), Name: "Nobody", AnsweredFor: person("kim")}),
 		contact.NewPerson(person("away"), "Away", "", true),
 	)
+	w.refuse("iam:bot.read", bot("deploy"))
 
 	found, err := contact.NewService(w).Recipients(context.Background(), acme, w.asPerson("kim"), contact.Recipients{Limit: 10})
 	require.NoError(t, err)
@@ -24,26 +26,27 @@ func TestRecipients_ArePeopleASendIsAcceptedBy(t *testing.T) {
 	for _, r := range found.Recipients {
 		got = append(got, r.ID)
 	}
-	// By name: no team, no bot, nobody suspended and not the caller.
-	assert.Equal(t, []string{person("lee"), person("park")}, got)
+	// By name: no team, no empty seat, nobody suspended, no bot the
+	// caller may not read and not the caller.
+	assert.Equal(t, []string{seat("one"), person("lee"), person("park"), bot("refund")}, got)
+	for _, asked := range w.asked {
+		for _, q := range asked {
+			assert.NotEmpty(t, q.On, "an empty seat is asked about nowhere")
+		}
+	}
 }
 
-func TestRecipients_AreNobodyToOneWhoMayNotSeePeople(t *testing.T) {
+func TestRecipients_ArePeopleOnlyToOneWhoMaySeeThem(t *testing.T) {
 	w := small()
 	w.refuse("iam:org.member-list", acme.String())
 
 	found, err := contact.NewService(w).Recipients(context.Background(), acme, w.asPerson("kim"), contact.Recipients{Limit: 10})
 	require.NoError(t, err)
-	assert.Empty(t, found.Recipients)
-}
-
-func TestRecipients_ReadNoBots(t *testing.T) {
-	w := small()
-
-	_, err := contact.NewService(w).Recipients(context.Background(), acme, w.asPerson("kim"), contact.Recipients{Limit: 10})
-	require.NoError(t, err)
-
-	assert.Equal(t, []contact.Selection{{Every: true, PeopleOnly: true}}, w.selected)
+	var got []string
+	for _, r := range found.Recipients {
+		got = append(got, r.ID)
+	}
+	assert.Equal(t, []string{bot("deploy"), seat("one"), bot("refund")}, got)
 }
 
 // A page goes on from where the last one ended, by the name its last
@@ -56,7 +59,9 @@ func TestRecipients_GoOnFromWhereThePageBeforeEnded(t *testing.T) {
 		require.NoError(t, err)
 		ids := []string{}
 		for _, r := range found.Recipients {
-			ids = append(ids, r.ID)
+			if r.Kind == contact.Person {
+				ids = append(ids, r.ID)
+			}
 		}
 		return ids
 	}

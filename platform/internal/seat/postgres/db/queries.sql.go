@@ -924,6 +924,59 @@ func (q *Queries) LeaveOut(ctx context.Context, arg LeaveOutParams) error {
 	return err
 }
 
+const leftAt = `-- name: LeftAt :many
+SELECT id, seat_grn, person_grn, from_bot_grn, body, created_at, body_sealed, key_version, outside FROM bot_seat_mail
+WHERE seat_grn = $1 AND person_grn = $2::text
+  AND ($3::timestamptz IS NULL OR (created_at, id) < ($3::timestamptz, $4::text))
+ORDER BY created_at DESC, id DESC
+LIMIT $5
+`
+
+type LeftAtParams struct {
+	SeatGrn  string
+	Writer   string
+	Before   pgtype.Timestamptz
+	BeforeID string
+	Max      int32
+}
+
+// What one writer left at one empty seat, the latest first.
+func (q *Queries) LeftAt(ctx context.Context, arg LeftAtParams) ([]BotSeatMail, error) {
+	rows, err := q.db.Query(ctx, leftAt,
+		arg.SeatGrn,
+		arg.Writer,
+		arg.Before,
+		arg.BeforeID,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BotSeatMail
+	for rows.Next() {
+		var i BotSeatMail
+		if err := rows.Scan(
+			&i.ID,
+			&i.SeatGrn,
+			&i.PersonGrn,
+			&i.FromBotGrn,
+			&i.Body,
+			&i.CreatedAt,
+			&i.BodySealed,
+			&i.KeyVersion,
+			&i.Outside,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const leftSeat = `-- name: LeftSeat :one
 SELECT EXISTS (SELECT 1 FROM registered_bots WHERE grn = $1 AND seat_grn = $2::text AND state = 'ended')::boolean AS has_left
 `

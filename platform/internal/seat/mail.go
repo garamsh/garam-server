@@ -84,6 +84,9 @@ type MailStore interface {
 	// Left answers what writer wrote that waits at the organization's
 	// seats, the oldest first, a page of f's limit after its cursor.
 	Left(ctx context.Context, org, writer grn.GRN, f listfilter.Filter) ([]Mail, error)
+	// LeftAt answers what writer wrote that waits at one seat, the latest
+	// first.
+	LeftAt(ctx context.Context, seat, writer grn.GRN, f listfilter.Filter) ([]Mail, error)
 	// TakeMailBack deletes a piece writer left at a seat, or returns
 	// ErrMailNotFound, or ErrMailGiven.
 	TakeMailBack(ctx context.Context, org, seat, writer grn.GRN, id string) error

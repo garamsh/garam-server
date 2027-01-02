@@ -342,6 +342,44 @@ func (q *Queries) InsertRegisteredBot(ctx context.Context, arg InsertRegisteredB
 	return err
 }
 
+const latestMail = `-- name: LatestMail :many
+SELECT bot_grn, max(created_at)::timestamptz AS at FROM registered_bot_mail
+WHERE person_grn = $1::text AND starts_with(bot_grn, $2::text)
+GROUP BY bot_grn
+`
+
+type LatestMailParams struct {
+	PersonGrn string
+	Prefix    string
+}
+
+type LatestMailRow struct {
+	BotGrn string
+	At     pgtype.Timestamptz
+}
+
+// When a person and each bot of an organization last wrote to one
+// another. prefix is what the organization's GRNs begin with.
+func (q *Queries) LatestMail(ctx context.Context, arg LatestMailParams) ([]LatestMailRow, error) {
+	rows, err := q.db.Query(ctx, latestMail, arg.PersonGrn, arg.Prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LatestMailRow
+	for rows.Next() {
+		var i LatestMailRow
+		if err := rows.Scan(&i.BotGrn, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveRegisteredBots = `-- name: ListActiveRegisteredBots :many
 SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, b.engine, b.company, b.model, b.ai_told_at, b.seat_grn, b.job, b.look, b.soul_sealed, b.key_version, u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
@@ -393,6 +431,63 @@ func (q *Queries) ListActiveRegisteredBots(ctx context.Context, arg ListActiveRe
 			&i.RegisteredBot.SoulSealed,
 			&i.RegisteredBot.KeyVersion,
 			&i.OwnerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMailBetween = `-- name: ListMailBetween :many
+SELECT id, bot_grn, person_grn, direction, body, in_reply_to, created_at, taken_at, from_bot_grn, body_sealed, key_version, outside FROM registered_bot_mail
+WHERE bot_grn = ANY($1::text[]) AND person_grn = $2::text
+  AND ($3::timestamptz IS NULL OR (created_at, id) < ($3::timestamptz, $4::text))
+ORDER BY created_at DESC, id DESC
+LIMIT $5
+`
+
+type ListMailBetweenParams struct {
+	Bots      []string
+	PersonGrn string
+	Before    pgtype.Timestamptz
+	BeforeID  string
+	Max       int32
+}
+
+// What a person and a bot wrote each other, the latest first. bots are
+// the names its mail is kept under: its own and its seat's.
+func (q *Queries) ListMailBetween(ctx context.Context, arg ListMailBetweenParams) ([]RegisteredBotMail, error) {
+	rows, err := q.db.Query(ctx, listMailBetween,
+		arg.Bots,
+		arg.PersonGrn,
+		arg.Before,
+		arg.BeforeID,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RegisteredBotMail
+	for rows.Next() {
+		var i RegisteredBotMail
+		if err := rows.Scan(
+			&i.ID,
+			&i.BotGrn,
+			&i.PersonGrn,
+			&i.Direction,
+			&i.Body,
+			&i.InReplyTo,
+			&i.CreatedAt,
+			&i.TakenAt,
+			&i.FromBotGrn,
+			&i.BodySealed,
+			&i.KeyVersion,
+			&i.Outside,
 		); err != nil {
 			return nil, err
 		}
@@ -698,6 +793,30 @@ func (q *Queries) LockActiveRegisteredBot(ctx context.Context, grn string) (stri
 	var grn_2 string
 	err := row.Scan(&grn_2)
 	return grn_2, err
+}
+
+const mailByID = `-- name: MailByID :one
+SELECT id, bot_grn, person_grn, direction, body, in_reply_to, created_at, taken_at, from_bot_grn, body_sealed, key_version, outside FROM registered_bot_mail WHERE id = $1
+`
+
+func (q *Queries) MailByID(ctx context.Context, id string) (RegisteredBotMail, error) {
+	row := q.db.QueryRow(ctx, mailByID, id)
+	var i RegisteredBotMail
+	err := row.Scan(
+		&i.ID,
+		&i.BotGrn,
+		&i.PersonGrn,
+		&i.Direction,
+		&i.Body,
+		&i.InReplyTo,
+		&i.CreatedAt,
+		&i.TakenAt,
+		&i.FromBotGrn,
+		&i.BodySealed,
+		&i.KeyVersion,
+		&i.Outside,
+	)
+	return i, err
 }
 
 const markRegisteredBotTraceFull = `-- name: MarkRegisteredBotTraceFull :exec

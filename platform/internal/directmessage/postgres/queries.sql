@@ -36,6 +36,14 @@ WHERE org_grn = @org_grn
 ORDER BY created_at DESC, id DESC
 LIMIT @max;
 
+-- name: MailByRequest :one
+SELECT recipient_grn, mail_id FROM direct_message_mail
+WHERE org_grn = @org_grn AND sender_grn = @sender_grn AND request_id = @request_id;
+
+-- name: InsertMail :exec
+INSERT INTO direct_message_mail (org_grn, sender_grn, request_id, recipient_grn, mail_id)
+VALUES (@org_grn, @sender_grn, @request_id, @recipient_grn, @mail_id);
+
 -- name: AddInboxRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
 VALUES (@owner_grn, @org_grn::text, 'mail', @link, 'direct', @of_id::uuid);

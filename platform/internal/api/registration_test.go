@@ -1117,3 +1117,11 @@ func TestRegistration_ThePolicyDecidesWhoRunsABotNotItsOwnership(t *testing.T) {
 	assert.Equal(t, userGRNOf("member-sub"), f.store.find(mustGRN(t, bot.Grn)).Owner,
 		"and the bot's owner stays who registered it")
 }
+
+func (m *memoryRegistrations) Between(context.Context, []grn.GRN, grn.GRN, listfilter.Filter) ([]registration.Mail, error) {
+	return nil, nil
+}
+
+func (m *memoryRegistrations) LatestMail(context.Context, grn.GRN, grn.GRN) (map[string]time.Time, error) {
+	return nil, nil
+}

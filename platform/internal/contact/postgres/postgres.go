@@ -89,13 +89,6 @@ func (s *Store) Entries(ctx context.Context, org grn.GRN, sel contact.Selection)
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list people", nil, nil)
 	}
-	if sel.PeopleOnly {
-		entries := make([]contact.Entry, 0, len(people))
-		for _, r := range people {
-			entries = append(entries, contact.NewPerson(r.UserGrn, r.Nickname, r.Intro, r.Stopped))
-		}
-		return entries, nil
-	}
 	bots, err := s.q.ListMembersBots(ctx, db.ListMembersBotsParams{
 		OrgGrn: org.String(), Every: sel.Every, Addresses: sel.Addresses, Owner: sel.Owner,
 	})

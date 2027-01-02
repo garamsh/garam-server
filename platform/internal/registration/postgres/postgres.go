@@ -713,31 +713,38 @@ func (s *Store) mail(ctx context.Context, op string, read func(q *db.Queries) ([
 		if err != nil {
 			return err
 		}
-		out = make([]registration.Mail, len(rows))
-		kept := make([]sealedtext.Kept, len(rows))
-		for i, r := range rows {
-			if out[i], err = mail(r); err != nil {
-				return err
-			}
-			id, err := uuid.Parse(r.ID)
-			if err != nil {
-				return errorx.Wrap(err, "stored mail", errorx.KindInternal)
-			}
-			kept[i] = sealedtext.Kept{
-				Place: MailAt(out[i].Bot, id), Text: sealedtext.Text{Plain: r.Body, Sealed: r.BodySealed, Version: r.KeyVersion},
-			}
-		}
-		opened, err := sealedtext.Open(ctx, keys, kept...)
-		if err != nil {
-			return err
-		}
-		for i, o := range opened {
-			out[i].Body = o.Text
-		}
-		return nil
+		out, err = openMail(ctx, keys, rows)
+		return err
 	})
 	if err != nil {
 		return nil, err
+	}
+	return out, nil
+}
+
+// openMail answers rows with their bodies, in their order.
+func openMail(ctx context.Context, keys seal.Keys, rows []db.RegisteredBotMail) ([]registration.Mail, error) {
+	out := make([]registration.Mail, len(rows))
+	kept := make([]sealedtext.Kept, len(rows))
+	for i, r := range rows {
+		var err error
+		if out[i], err = mail(r); err != nil {
+			return nil, err
+		}
+		id, err := uuid.Parse(r.ID)
+		if err != nil {
+			return nil, errorx.Wrap(err, "stored mail", errorx.KindInternal)
+		}
+		kept[i] = sealedtext.Kept{
+			Place: MailAt(out[i].Bot, id), Text: sealedtext.Text{Plain: r.Body, Sealed: r.BodySealed, Version: r.KeyVersion},
+		}
+	}
+	opened, err := sealedtext.Open(ctx, keys, kept...)
+	if err != nil {
+		return nil, err
+	}
+	for i, o := range opened {
+		out[i].Body = o.Text
 	}
 	return out, nil
 }
@@ -758,4 +765,54 @@ func mail(r db.RegisteredBotMail) (registration.Mail, error) {
 		InReplyTo: r.InReplyTo.String, CreatedAt: r.CreatedAt.Time.UTC(),
 		Outside: !r.Outside.Valid || r.Outside.Bool,
 	}, nil
+}
+
+// SendIn stores mail from writer to botGRN in tx, as Send does, for a
+// caller that keeps something with it.
+func SendIn(ctx context.Context, tx pgx.Tx, keys seal.Keys, botGRN, writer grn.GRN, body string) (registration.Mail, error) {
+	return send(ctx, tx, db.New(tx), keys, registration.Mail{Bot: botGRN, Person: writer, Body: body})
+}
+
+// MailIn answers the piece of mail id, read in tx.
+func MailIn(ctx context.Context, tx pgx.Tx, keys seal.Keys, id string) (registration.Mail, error) {
+	row, err := db.New(tx).MailByID(ctx, id)
+	if err != nil {
+		return registration.Mail{}, pgxerr.Classify(err, "get mail", registration.ErrMailNotFound, nil)
+	}
+	out, err := openMail(ctx, keys, []db.RegisteredBotMail{row})
+	if err != nil {
+		return registration.Mail{}, err
+	}
+	return out[0], nil
+}
+
+// Between implements registration.Store.
+func (s *Store) Between(ctx context.Context, bots []grn.GRN, person grn.GRN, f listfilter.Filter) ([]registration.Mail, error) {
+	before, err := pgxtype.AfterTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(bots))
+	for i, b := range bots {
+		names[i] = b.String()
+	}
+	return s.mail(ctx, "read what a person and a bot wrote", func(q *db.Queries) ([]db.RegisteredBotMail, error) {
+		rows, err := q.ListMailBetween(ctx, db.ListMailBetweenParams{
+			Bots: names, PersonGrn: person.String(), Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+		})
+		return rows, pgxerr.Classify(err, "read what a person and a bot wrote", nil, nil)
+	})
+}
+
+// LatestMail implements registration.Store.
+func (s *Store) LatestMail(ctx context.Context, org, person grn.GRN) (map[string]time.Time, error) {
+	rows, err := s.q.LatestMail(ctx, db.LatestMailParams{PersonGrn: person.String(), Prefix: "grn:" + org.Identifier + "/"})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read when a person and bots last wrote", nil, nil)
+	}
+	out := make(map[string]time.Time, len(rows))
+	for _, r := range rows {
+		out[r.BotGrn] = r.At.Time.UTC()
+	}
+	return out, nil
 }

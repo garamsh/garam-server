@@ -58,3 +58,9 @@ the four actions.
 
 - A route asks `iam:message.send` of a person on an organization for
   something other than writing to one of its people.
+
+## Note, 2027-01-02
+
+What a bot sends and is sent, the list of recipients and the Inbox rows
+have been built since ([messaging.md](../messaging.md) §A message
+between two people).

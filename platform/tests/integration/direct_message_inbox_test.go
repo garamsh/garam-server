@@ -168,6 +168,50 @@ func TestDirectMessage_ARowSaysNothingOfAnothersMessage(t *testing.T) {
 	assert.Nil(t, rows[0]["from"])
 }
 
+// A bot's message is a line like a person's: it names the bot, is done
+// by a message to it, and goes when the bot goes.
+func TestDirectMessage_ABotsMessageIsALineToo(t *testing.T) {
+	h := newDirectInbox(t)
+	_, seat := h.adasBot()
+	status, sent := h.say("bot", bobAt, "r-1", "Done. "+directWord)
+	require.Equal(t, http.StatusCreated, status, "%v", sent)
+
+	_, rows := h.inbox("bob", myInbox)
+	require.Len(t, rows, 1)
+	from := rows[0]["from"].(map[string]any)
+	assert.Equal(t, seat, from["id"])
+	assert.NotEmpty(t, from["name"])
+	assert.Nil(t, from["deleted"])
+	assert.Equal(t, "in_org", from["standing"])
+	assert.Equal(t, "mail", rows[0]["reply"])
+	assert.Equal(t, "Done.", rows[0]["title"])
+
+	status, out := h.say("bob", seat, "r-2", "thanks")
+	require.Equal(t, http.StatusCreated, status, "%v", out)
+	_, rows = h.inbox("bob", myInbox)
+	assert.Empty(t, rows, "an answer is done with the line")
+
+	status, _ = h.say("bot", bobAt, "r-3", "again")
+	require.Equal(t, http.StatusCreated, status)
+	h.exec(`DELETE FROM registered_bots`)
+	_, rows = h.inbox("bob", myInbox)
+	assert.Empty(t, rows)
+	_, done := h.inbox("bob", myInbox+"?done=true")
+	assert.Empty(t, done)
+}
+
+func TestDirectMessage_ABotNotTakingMailOffersNoReply(t *testing.T) {
+	h := newDirectInbox(t)
+	bot, _ := h.adasBot()
+	status, _ := h.say("bot", bobAt, "r-1", "done")
+	require.Equal(t, http.StatusCreated, status)
+	h.exec(`INSERT INTO bot_switch_offs (bot_grn, org_grn) VALUES ($1, $2)`, bot.String(), h.acme.String())
+
+	_, rows := h.inbox("bob", myInbox)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "none", rows[0]["reply"])
+}
+
 // Its migration adds to the rows of the one before it and takes nothing
 // of theirs, going down alone or with it.
 func TestDirectMessage_ItsInboxMigrationGoesDownAndUp(t *testing.T) {

@@ -26,6 +26,18 @@ type BotSeat struct {
 	UnreadBot         pgtype.Text
 }
 
+type BotSeatMail struct {
+	ID         string
+	SeatGrn    string
+	PersonGrn  pgtype.Text
+	FromBotGrn pgtype.Text
+	Body       string
+	CreatedAt  pgtype.Timestamptz
+	BodySealed []byte
+	KeyVersion int32
+	Outside    pgtype.Bool
+}
+
 type BotSeatRequest struct {
 	ID        string
 	SeatGrn   string

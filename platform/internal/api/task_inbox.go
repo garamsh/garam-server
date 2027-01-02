@@ -198,7 +198,7 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 		return part, err
 	}
 	view := inboxViewing{taskViewing: v, org: c.org.Identifier, orgName: orgName, members: members}
-	if view.direct, view.answers, err = s.receivedIn(r, c, page.Groups); err != nil {
+	if view.receivedMessages, err = s.receivedIn(r, c, page.Groups); err != nil {
 		return part, err
 	}
 	part.entries = view.entries(a, page.Groups, words)
@@ -301,10 +301,7 @@ type inboxViewing struct {
 	taskViewing
 	org, orgName string
 	members      []string
-	// direct are the messages rows are of, by their id, and answers
-	// whether the reader may send one now.
-	direct  map[string]directmessage.Received
-	answers bool
+	receivedMessages
 }
 
 func (v inboxViewing) sender(id string) *apigen.InboxSender {
