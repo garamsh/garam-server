@@ -32,26 +32,97 @@ func NewStore(pool *pgxpool.Pool) *Store {
 type mark struct {
 	entity     policyfeed.Entity
 	generation int64
+	class      markClass
+	// state is what the owners hold of an entity's mark, and restriction
+	// what a page's restriction says.
+	state       *policyfeed.State
+	restriction policyfeed.DocumentAccess
 }
+
+// markClass is when in a pass a mark is sent (ADR-0507).
+type markClass int
+
+const (
+	// markShuts is a restriction put on.
+	markShuts markClass = iota
+	// markEntity is an entity but a page, and every kind of link.
+	markEntity
+	// markPage is a page.
+	markPage
+	// markAccess is a page's share and an organization's default role.
+	markAccess
+	// markLifts is a restriction taken off.
+	markLifts
+)
 
 // holdFeed locks the feed's row, and skips it when another replica
 // holds the lock, so one replica delivers at a time.
 const holdFeed = `SELECT enabled FROM policy_feed FOR UPDATE SKIP LOCKED`
 
-// readMarks reads a batch of pending marks. A page's restriction goes
-// first, so a batch cut at the limit never leaves a restriction for a
-// later pass behind the entities and shares of the pages it shuts. Its
-// shares and an organization's default role go last: a principal whose
-// role is lowered leaves the page's listing of the higher role, which the
-// restriction reads, before a permit is touched, and one whose role is
-// raised is given nothing before the listing says so.
+// readMarks reads a batch of pending marks and, as of the same moment,
+// what the entities and the restrictions among them now are, in the order
+// they are sent, so that a batch cut at the limit never leaves a page open
+// to somebody neither its old sharing nor its new one lets in (ADR-0507):
+//
+//   - a restriction put on goes first, before the pages it shuts;
+//   - then who is in which listing, which a restriction reads, before a
+//     page comes under it;
+//   - then the pages, each after every page above it that is pending, so
+//     none hangs for a while from a page that is yet to be shut in
+//     another. The pending pages above those of the batch are read with
+//     them, and a batch that outgrows the limit is cut from below;
+//   - then the shares and the default roles: a principal whose role is
+//     lowered leaves the listing of the higher role before a permit is
+//     touched, and one whose role is raised is given nothing before the
+//     listing says so;
+//   - last a restriction taken off, once the page is where its sharing
+//     says.
+//
+// One statement reads it all, since a statement sees one moment: a page's
+// place read after its mark could be one that a mark this batch does not
+// hold has yet to shut.
 const readMarks = `
-SELECT o.entity_type, o.entity_id, o.generation FROM policy_outbox o
-WHERE o.set_aside_at IS NULL
-ORDER BY CASE WHEN o.entity_type <> 'Iam::DocumentAccess' THEN 1
-              WHEN o.entity_id LIKE 'restrict %' THEN 0 ELSE 2 END,
-	o.entity_type, o.entity_id
-LIMIT $1`
+WITH RECURSIVE classed AS (
+	SELECT o.entity_type, o.entity_id, o.generation,
+		CASE WHEN o.entity_type = 'Iam::Document' THEN 2
+		     WHEN o.entity_type <> 'Iam::DocumentAccess' THEN 1
+		     WHEN o.entity_id NOT LIKE 'restrict %' THEN 3
+		     WHEN EXISTS (SELECT 1 FROM policy_document_restrict_state(o.entity_id) r
+		                  WHERE r.listed OR r.home_bot IS NOT NULL) THEN 0
+		     ELSE 4 END AS class
+	FROM policy_outbox o WHERE o.set_aside_at IS NULL
+), picked AS MATERIALIZED (
+	SELECT * FROM classed ORDER BY class, entity_type, entity_id LIMIT $1
+), chain AS (
+	SELECT p.entity_id AS page, n.id, n.parent_id, n.org_grn, 0 AS up
+	FROM picked p JOIN cowork_nodes n ON n.id = cowork_document_id(p.entity_id)
+	WHERE p.class = 2
+	UNION ALL
+	SELECT c.page, n.id, n.parent_id, n.org_grn, c.up + 1
+	FROM chain c JOIN cowork_nodes n ON n.id = c.parent_id
+), placed AS MATERIALIZED (
+	SELECT DISTINCT cowork_document_grn(org_grn, id) AS page,
+		max(up) OVER (PARTITION BY page) - up AS depth
+	FROM chain
+), batch AS MATERIALIZED (
+	SELECT b.*, coalesce(l.depth, 0) AS depth FROM (
+		SELECT * FROM picked
+		UNION
+		SELECT 'Iam::Document', o.entity_id, o.generation, 2
+		FROM placed l JOIN policy_outbox o ON o.entity_type = 'Iam::Document' AND o.entity_id = l.page
+		WHERE o.set_aside_at IS NULL
+	) b LEFT JOIN placed l ON b.class = 2 AND l.page = b.entity_id
+	ORDER BY class, depth, entity_type, entity_id LIMIT $1
+)
+SELECT b.entity_type, b.entity_id, b.generation, b.class,
+	coalesce(r.listed, false), r.home_bot, r.home_owner,
+	s.held, s.org, s.members, s.parent_types, s.parent_ids, s.operations,
+	CASE WHEN b.entity_type = 'Iam::Bot'
+	     THEN (SELECT g.owner_grn FROM registered_bots g WHERE g.grn = b.entity_id) END
+FROM batch b
+LEFT JOIN LATERAL policy_document_restrict_state(b.entity_id) r ON b.class IN (0, 4)
+LEFT JOIN LATERAL (SELECT true AS held, e.* FROM policy_entity_state(b.entity_type, b.entity_id) e) s ON b.class IN (1, 2)
+ORDER BY b.class, b.depth, b.entity_type, b.entity_id`
 
 const readState = `SELECT org, members, parent_types, parent_ids,
 	operations FROM policy_entity_state($1, $2)`
@@ -265,49 +336,39 @@ func deliver(
 		return result, err
 	}
 	result.Marks = len(marks)
-
-	entityMarks, linkMarks, scopedMarks, botMarks, teamMarks, docMarks := splitMarks(marks)
 	// A restriction goes before the entities of the pass. A page the
 	// service learns of before the forbid that shuts it is open to
 	// whoever the organization's default role and its roles reach, for as
 	// long as it takes the pass to reach the restriction, or forever
 	// where the pass is cut; a forbid it learns first holds a page it does
 	// not yet know, and a listing it does not yet know denies all.
-	restrictMarks, docMarks := splitRestrictions(docMarks)
-	restrictions, err := readDocumentAccess(ctx, tx, restrictMarks)
-	if err != nil {
-		return result, err
-	}
-	// A restriction the service refuses for good is set aside here, before
-	// the entities are read: the page and what is under it then read as
-	// pages that are not there (policy_document_shut), so they are not
-	// sent, and setting it aside marks each of them, so the next pass takes
-	// out of the service the ones it already holds. The page ends shut to
-	// everyone. Its shares go on being delivered: one taken back or lowered
-	// is taken back whatever became of the restriction, and none opens a
-	// page the service does not hold.
-	if len(restrictions) > 0 {
-		if result.DocumentSetAside, err = sender.SendDocumentAccess(ctx, restrictions); err != nil {
+	//
+	// A restriction the service refuses for good is set aside before the
+	// entities are sent, and the batch is read again: the page and what is
+	// under it then read as pages that are not there
+	// (policy_document_shut), and setting it aside marks each of them, so
+	// the ones the service already holds are taken out. The page ends shut
+	// to everyone. Its shares go on being delivered: one taken back or
+	// lowered is taken back whatever became of the restriction, and none
+	// opens a page the service does not hold. Each round sets one aside at
+	// least, so the rounds end.
+	for {
+		refused, err := sendShuts(ctx, tx, marks, sender)
+		if err != nil {
+			return result, err
+		}
+		if len(refused) == 0 {
+			break
+		}
+		result.DocumentSetAside = append(result.DocumentSetAside, refused...)
+		if marks, err = readMarkRows(ctx, tx, limit); err != nil {
 			return result, err
 		}
 	}
-	if len(result.DocumentSetAside) > 0 {
-		refused := make(map[string]bool, len(result.DocumentSetAside))
-		for _, r := range result.DocumentSetAside {
-			refused[r.Access.Doc] = true
-		}
-		isRefused := func(m mark) bool {
-			return isRestriction(m) && refused[strings.TrimPrefix(m.entity.ID, policyfeed.DocumentRestrict+" ")]
-		}
-		set := slices.DeleteFunc(slices.Clone(marks), func(m mark) bool { return !isRefused(m) })
-		if err := settleMarks(ctx, tx, set, policyfeed.Result{DocumentSetAside: result.DocumentSetAside}); err != nil {
-			return result, err
-		}
-		marks = slices.DeleteFunc(marks, isRefused)
-	}
-	entries, err := readEntries(ctx, tx, entityMarks)
-	if err != nil {
-		return result, err
+	entityMarks, linkMarks, scopedMarks, botMarks, teamMarks, docMarks := splitMarks(marks)
+	entries := make([]policyfeed.Entry, len(entityMarks))
+	for i, m := range entityMarks {
+		entries[i] = policyfeed.Entry{Entity: m.entity, State: m.state}
 	}
 	refused, err := send(ctx, tx, sender, entries)
 	if err != nil {
@@ -368,23 +429,30 @@ func deliver(
 	return result, settleMarks(ctx, tx, marks, settled)
 }
 
-// isRestriction reports whether m is the mark of a page's restriction.
-func isRestriction(m mark) bool {
-	return m.entity.Type == policyfeed.DocumentAccessType &&
-		strings.HasPrefix(m.entity.ID, policyfeed.DocumentRestrict+" ")
-}
-
-// splitRestrictions separates the marks of a page's restriction from
-// the other marks of a page's access.
-func splitRestrictions(marks []mark) (restrict, others []mark) {
+// sendShuts sends the restrictions put on among marks, and sets aside
+// those the service refuses for good.
+func sendShuts(ctx context.Context, tx pgx.Tx, marks []mark, sender policyfeed.Sender) ([]policyfeed.DocumentAccessRefusal, error) {
+	var shuts []policyfeed.DocumentAccess
 	for _, m := range marks {
-		if isRestriction(m) {
-			restrict = append(restrict, m)
-		} else {
-			others = append(others, m)
+		if m.class == markShuts {
+			shuts = append(shuts, m.restriction)
 		}
 	}
-	return restrict, others
+	if len(shuts) == 0 {
+		return nil, nil
+	}
+	refused, err := sender.SendDocumentAccess(ctx, shuts)
+	if err != nil || len(refused) == 0 {
+		return nil, err
+	}
+	pages := make(map[string]bool, len(refused))
+	for _, r := range refused {
+		pages[r.Access.Doc] = true
+	}
+	set := slices.DeleteFunc(slices.Clone(marks), func(m mark) bool {
+		return m.class != markShuts || !pages[m.restriction.Doc]
+	})
+	return refused, settleMarks(ctx, tx, set, policyfeed.Result{DocumentSetAside: refused})
 }
 
 // refusal is why the service refused a link, which a mark is kept for.
@@ -470,18 +538,47 @@ func readMarkRows(ctx context.Context, tx pgx.Tx, limit int) ([]mark, error) {
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read marks", nil, nil)
 	}
-	marks, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (mark, error) {
-		var m mark
-		err := row.Scan(&m.entity.Type, &m.entity.ID, &m.generation)
-		return m, err
-	})
+	marks, err := pgx.CollectRows(rows, scanMark)
 	return marks, pgxerr.Classify(err, "read marks", nil, nil)
 }
 
+// scanMark reads one row of readMarks.
+func scanMark(row pgx.CollectableRow) (mark, error) {
+	var (
+		m                      mark
+		listed                 bool
+		homeBot, homeOwner     *string
+		held                   *bool
+		org, members, owner    *string
+		types, ids, operations []string
+	)
+	err := row.Scan(&m.entity.Type, &m.entity.ID, &m.generation, &m.class, &listed, &homeBot, &homeOwner,
+		&held, &org, &members, &types, &ids, &operations, &owner)
+	if err != nil {
+		return m, err
+	}
+	switch {
+	case m.class == markShuts || m.class == markLifts:
+		m.restriction = policyfeed.DocumentAccess{
+			Kind: policyfeed.DocumentRestrict, Doc: strings.TrimPrefix(m.entity.ID, policyfeed.DocumentRestrict+" "),
+			Listed: listed, Bot: deref(homeBot), Owner: deref(homeOwner),
+		}
+	case held != nil:
+		m.state = stateOf(org, members, types, ids, operations)
+		if owner != nil {
+			m.state.Owner = &policyfeed.Entity{Type: policyfeed.UserType, ID: *owner}
+		}
+	}
+	return m, nil
+}
+
 // splitMarks separates the marks of the four kinds of role link and of a
-// page's access from the entities'.
+// page's access but the restrictions put on from the entities'.
 func splitMarks(marks []mark) (entities, links, scoped, bots, teams, documents []mark) {
 	for _, m := range marks {
+		if m.class == markShuts {
+			continue
+		}
 		switch m.entity.Type {
 		case policyfeed.RoleLinkType:
 			links = append(links, m)
@@ -501,9 +598,8 @@ func splitMarks(marks []mark) (entities, links, scoped, bots, teams, documents [
 }
 
 const (
-	readDocumentShareState    = `SELECT role FROM policy_document_share_state($1)`
-	readDocumentRestrictState = `SELECT listed, home_bot, home_owner FROM policy_document_restrict_state($1)`
-	readDocumentDefaultState  = `SELECT role FROM policy_document_default_state($1)`
+	readDocumentShareState   = `SELECT role FROM policy_document_share_state($1)`
+	readDocumentDefaultState = `SELECT role FROM policy_document_default_state($1)`
 )
 
 // readDocumentAccess reads what each marked page's access, share or
@@ -523,29 +619,17 @@ func readDocumentAccess(ctx context.Context, tx pgx.Tx, marks []mark) ([]policyf
 			}
 			query = readDocumentShareState
 		case policyfeed.DocumentRestrict:
-			a.Doc = rest
-			query = readDocumentRestrictState
+			access[i] = m.restriction
+			continue
 		case policyfeed.DocumentDefault:
 			a.Org = rest
 			query = readDocumentDefaultState
 		default:
 			return nil, errorx.New(errorx.KindInternal, "document access mark names no kind")
 		}
-		var err error
-		switch kind {
-		case policyfeed.DocumentRestrict:
-			var bot, owner *string
-			switch err = tx.QueryRow(ctx, query, m.entity.ID).Scan(&a.Listed, &bot, &owner); {
-			case errors.Is(err, pgx.ErrNoRows):
-				err = nil
-			case err == nil:
-				a.Bot, a.Owner = deref(bot), deref(owner)
-			}
-		default:
-			switch err = tx.QueryRow(ctx, query, m.entity.ID).Scan(&a.Role); {
-			case errors.Is(err, pgx.ErrNoRows):
-				err = nil
-			}
+		err := tx.QueryRow(ctx, query, m.entity.ID).Scan(&a.Role)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = nil
 		}
 		if err != nil {
 			return nil, pgxerr.Classify(err, "read document access state", nil, nil)
@@ -724,6 +808,11 @@ func scanState(row pgx.Row) (*policyfeed.State, error) {
 	case err != nil:
 		return nil, err
 	}
+	return stateOf(org, members, types, ids, operations), nil
+}
+
+// stateOf is a row of policy_entity_state as a state.
+func stateOf(org, members *string, types, ids, operations []string) *policyfeed.State {
 	state := &policyfeed.State{
 		Parents:    make([]policyfeed.Entity, len(types)),
 		Operations: operations,
@@ -737,7 +826,7 @@ func scanState(row pgx.Row) (*policyfeed.State, error) {
 	for i := range types {
 		state.Parents[i] = policyfeed.Entity{Type: types[i], ID: ids[i]}
 	}
-	return state, nil
+	return state
 }
 
 // send delivers entries under a fresh sequence. An entity the service

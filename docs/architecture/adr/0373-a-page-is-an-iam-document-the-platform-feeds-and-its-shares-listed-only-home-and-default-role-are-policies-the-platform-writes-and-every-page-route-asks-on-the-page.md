@@ -1,6 +1,9 @@
 # ADR 0373: A page is an `Iam::Document` the platform feeds, its shares, listed-only, home and default role are policies the platform writes, and every page route asks on the page
 
-> Status: accepted; builds ADR-0356 decision 9
+> Status: accepted; builds ADR-0356 decision 9; superseded in part by
+> [ADR-0507](./0507-a-page-with-a-scope-of-its-own-hangs-from-the-organization-in-the-policy-tree-and-the-feed-shuts-a-page-before-it-moves-it-and-opens-it-last.md)
+> (the order of the feed; and, not built, the lists above in decision 2
+> and a page's place under its parent)
 > Date: 2026-12-22
 
 Drafted by the worker building S3 of the Cowork pages plan. ADR-0356

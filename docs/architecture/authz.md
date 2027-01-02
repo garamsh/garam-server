@@ -571,9 +571,15 @@ A pass is one transaction (`platform/internal/policyfeed/postgres`):
    replica delivers and the others skip. A feed that is off ends the
    pass.
 2. Read up to 500 marks that are not set aside (see §Role links) with
-   their generations, then each entity's
-   state through `policy_entity_state`. No row is an entity the owners
-   no longer hold, which goes out as a delete.
+   their generations, and in the same statement each entity's state
+   through `policy_entity_state` and what each page's restriction says.
+   No row is an entity the owners no longer hold, which goes out as a
+   delete. They are read in the order they are sent: the restrictions of
+   pages that are put on, every entity but a page, the pages from the top
+   down with the pending ones above them, the shares and default roles,
+   and the restrictions taken off
+   ([ADR-0507](./adr/0507-a-page-with-a-scope-of-its-own-hangs-from-the-organization-in-the-policy-tree-and-the-feed-shuts-a-page-before-it-moves-it-and-opens-it-last.md)
+   decisions 12 to 14).
 3. Take the next value of `policy_feed_sequence` (migration 000068) and
    send every entity in one `ApplyEntityChanges` call under it, with a
    30 second deadline.
