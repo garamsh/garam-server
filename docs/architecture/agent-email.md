@@ -56,11 +56,17 @@ email garam itself sends has a From on a domain that is a company's. No
 run is given an email yet, so a send that answers one is answered as not
 found.
 
+**Built: what is read.** A bot's threads and one thread are answered to
+a person who reads its email, and to the bot's token with
+`iam:email.read` in a run where everybody who asked in it reads it, both
+by the rows and then by the policy. To anybody else there is no thread.
+What is held and what has not gone is not answered, spam is a folder of
+its own, and what is answered bears the mark of outside words, so a run
+that goes by itself is given none of it.
+
 **Decided, not built:** giving a run an email; asking an administrator
-for a domain; the permission check after the rows, and the action
-`iam:email.read`; the Inbox rows and `org_changes` rows of an address's
-end; reading what was received, and what a bot's token reads of what was
-sent; leaving a bot's list without the rows its askers may not read;
+for a domain; the Inbox rows and `org_changes` rows of an address's
+end; downloading what came attached to an email; leaving a bot's list without the rows its askers may not read;
 deleting a bot's email, with the bot or without it, so a deletion that
 asks for it is refused; forwarded addresses; how many emails wait at the
 source and how old the oldest is, which the queue's own measures say;
