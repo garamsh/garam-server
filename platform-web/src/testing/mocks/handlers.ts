@@ -572,7 +572,6 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     guarded: true,
     body: { bots: [reportedAgent] },
   },
-  { path: "/me/chats", guarded: true, body: { conversations: [], unread: 0 } },
   { path: "/orgs/acme/presence", guarded: true, body: { entries: [] } },
   { path: "/orgs/acme/contacts/lookup", guarded: true, body: { entries: [] } },
   { path: "/orgs/acme/registered-bots", guarded: true, body: { bots: [] } },
@@ -844,13 +843,6 @@ export const handlers = [
   // A server without skills, until a test says one has them.
   http.get(`${API_URL}/v1/orgs/:org/skills`, () =>
     problem(404, "not_found", "no such route"),
-  ),
-  // No bot has asked anything, until a test says one has.
-  http.get(`${API_URL}/v1/orgs/:org/chat/cards`, () =>
-    HttpResponse.json({ cards: [] }),
-  ),
-  http.get(`${API_URL}/v1/me/chat-cards`, () =>
-    HttpResponse.json({ cards: [] }),
   ),
   // A server that holds no tasks, until a test says one does.
   http.get(`${API_URL}/v1/me/cowork/tasks`, () =>

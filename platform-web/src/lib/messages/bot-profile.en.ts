@@ -5,7 +5,6 @@ export const botProfileEn = {
   "botProfile.label": "Profile: {name}",
   "botProfile.close": "Close the profile",
   "botProfile.resize": "Panel width",
-  "botProfile.chat": "Chat",
   "botProfile.settings": "Settings",
   "botProfile.runsOn": "Runs on",
   "botProfile.owner": "Owner",

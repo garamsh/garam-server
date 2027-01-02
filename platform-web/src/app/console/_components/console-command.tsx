@@ -1,7 +1,7 @@
 import { chooseOrg } from "./chosen-org";
 import { CommandPalette } from "./command-palette";
 import { listConsoleOrgs } from "./console-orgs";
-import { settle } from "./read-chats";
+import { settle } from "./settle";
 
 /**
  * Hands the command palette the organizations it offers. An API that

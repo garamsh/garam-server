@@ -1,8 +1,7 @@
 "use client";
 
-import { cn } from "@garam/design/lib/class-names";
-import { Menu, Package, Plus, Receipt, UserRound } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { Menu, Package, Receipt, UserRound } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { MenuColumn, useMenuWidth } from "@garam/design/menu/column.tsx";
@@ -28,7 +27,6 @@ import { useServedMenuWidth } from "@/lib/menu-width";
 import type { MessageKey } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { ChatList } from "./chat-list";
 import { ConsoleRow } from "./console-row";
 import {
   OPEN_PALETTE,
@@ -41,9 +39,7 @@ import { CoworkRowMore } from "./cowork/row-actions";
 import { ConsoleFrame, useConsoleFrame } from "./frame/frame";
 import { IntentLink } from "./intent-link";
 import {
-  MY_CHAT,
   MY_DOCUMENTS,
-  chatHref,
   isUnknownOrg,
   orgHref,
   type ConsoleOrg,
@@ -53,7 +49,6 @@ import {
   rememberChosen,
   useConsoleLocation,
   useMenuOrg,
-  useMyChats,
   useOrgShell,
 } from "./org-shell";
 import { PresenceBeat } from "./presence-beat";
@@ -148,7 +143,6 @@ function ItemRow({
 
 /** What an entry holds one level down, or null for a single page. */
 function sublistOf(entry: ShellEntry, shown: readonly ShellItem[]) {
-  if (entry.id === "chat") return "chat" as const;
   // Cowork is entered: its menu takes the column's place.
   if (entry.id === "cowork") return null;
   // An entry whose one list is its own page holds nothing further.
@@ -164,7 +158,6 @@ function homeOf(entry: ShellEntry, shown: readonly ShellItem[]) {
 const REPORTING: ReadonlySet<string> = new Set([
   "org",
   "orgs",
-  "bots",
   "documents",
   "skills",
   "settings",
@@ -181,7 +174,6 @@ function entryHref(
   if (org !== null) return orgHref(org, homeOf(entry, shown));
   // In no organization there are only the person's own rows, whose
   // pages say so.
-  if (entry.id === "chat") return MY_CHAT;
   return MY_DOCUMENTS;
 }
 
@@ -195,21 +187,13 @@ function useRows(org: string | null, onNavigate?: () => void) {
   const t = useTranslator();
   const location = useConsoleLocation();
   const shell = useOrgShell(org);
-  const chats = useMyChats(org);
-  const openChat = useSearchParams().get("with");
   const hidden = new Set(shell?.hidden);
   const segment = location.kind === "org" ? location.section.segment : null;
   // A row drawn before what the page reports would move or change where
-  // it leads under the pointer, so it is not drawn until the report is
-  // in: the organization's rows, whose addresses follow the role, and
-  // those under Chat's list while that list is unfolded and unread.
-  const reported = org !== null && REPORTING.has(location.kind);
-  const waiting = reported && shell === undefined;
-  const listing =
-    reported &&
-    chats === undefined &&
-    location.kind === "org" &&
-    entryOf(location.section.segment)?.id === "chat";
+  // it leads under the pointer, so the organization's rows, whose
+  // addresses follow the role, are not drawn until the report is in.
+  const waiting =
+    org !== null && REPORTING.has(location.kind) && shell === undefined;
 
   const row = (entry: ShellEntry): MenuRow => {
     const shown = menuItems(entry, hidden);
@@ -221,105 +205,52 @@ function useRows(org: string | null, onNavigate?: () => void) {
         : entryOf(segment)?.id === entry.id;
     const unfolded = open && sublist !== null && org !== null;
     const label = t(entry.label);
-    // What starts a chat stands on Chat's row on every screen.
-    const add =
-      sublist === "chat" &&
-      entry.action &&
-      !hidden.has(entry.action.segment) &&
-      shell?.chats?.bots !== false
-        ? entry.action
-        : undefined;
     return {
       key: entry.id,
       href: entryHref(entry, org, shown),
       // Entering Cowork keeps the sheet open over its menu.
       onSelect: entry.id === "cowork" && org !== null ? undefined : onNavigate,
       here: open,
-      // A chat on screen is marked on its own row under Chat.
       current:
         open &&
         (sublist === null ||
           segment === null ||
-          segment === homeOf(entry, shown)) &&
-        !(sublist === "chat" && openChat !== null),
+          segment === homeOf(entry, shown)),
       nests: org !== null && sublist !== null,
-      held: listing && entry.id !== "chat",
-      // The count over every conversation, not the first page's;
-      // unfolded, each chat carries its own.
-      unread:
-        entry.id === "chat" && shell?.chats?.unread
-          ? t("chat.unread", { count: shell.chats.unread })
-          : undefined,
       action:
-        add && org !== null
+        entry.id === "cowork" && org !== null
           ? {
               buttons: 1,
-              content: (
-                <IntentLink
-                  // Over the chat that is open, where leaving the dialog
-                  // goes back to it.
-                  href={
-                    openChat !== null
-                      ? `${chatHref(org, openChat)}&new=1`
-                      : orgHref(org, add.segment)
-                  }
-                  onClick={onNavigate}
-                  aria-label={t(add.label)}
-                  title={t(add.label)}
-                  className="flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring max-md:size-11"
-                >
-                  <Plus aria-hidden className="size-4" />
-                </IntentLink>
-              ),
+              quiet: true,
+              content: <CoworkRowMore org={org} onNavigate={onNavigate} />,
             }
-          : entry.id === "cowork" && org !== null
-            ? {
-                buttons: 1,
-                quiet: true,
-                content: <CoworkRowMore org={org} onNavigate={onNavigate} />,
-              }
-            : undefined,
+          : undefined,
       list: unfolded
         ? {
             out: true,
             content: (
-              <div
-                className={cn(
-                  "animate-in pt-0.5 pb-1.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none",
-                  // A chat row brings its own indent.
-                  sublist !== "chat" && "pl-4.5",
-                )}
-              >
-                {sublist === "chat" ? (
-                  <ChatList
-                    org={org}
-                    me={shell?.user?.grn ?? null}
-                    chats={chats}
-                    onNavigate={onNavigate}
-                  />
-                ) : (
-                  <ul aria-label={label} className="flex flex-col gap-px">
-                    {sublist
-                      // The entry's own row leads to its first page.
-                      .slice(1)
-                      .map((item) => (
-                        <ItemRow
-                          key={item.segment}
-                          item={item}
-                          org={org}
-                          current={
-                            entry.items.find((own) => own.segment === segment)
-                              ?.under ??
-                            segment ??
-                            ""
-                          }
-                          hidden={hidden}
-                          depth={0}
-                          onNavigate={onNavigate}
-                        />
-                      ))}
-                  </ul>
-                )}
+              <div className="animate-in pt-0.5 pb-1.5 pl-4.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
+                <ul aria-label={label} className="flex flex-col gap-px">
+                  {sublist
+                    // The entry's own row leads to its first page.
+                    .slice(1)
+                    .map((item) => (
+                      <ItemRow
+                        key={item.segment}
+                        item={item}
+                        org={org}
+                        current={
+                          entry.items.find((own) => own.segment === segment)
+                            ?.under ??
+                          segment ??
+                          ""
+                        }
+                        hidden={hidden}
+                        depth={0}
+                        onNavigate={onNavigate}
+                      />
+                    ))}
+                </ul>
               </div>
             ),
           }
@@ -616,34 +547,23 @@ export function ShellTopBar(read: Props) {
     window.addEventListener(OPEN_PALETTE, onOpen);
     return () => window.removeEventListener(OPEN_PALETTE, onOpen);
   }, []);
-  const menuOrg = useMenuOrg(props.chosen ?? null);
-  // On Chat the page is the list of chats, so the bar titles it.
-  const shell = useOrgShell(menuOrg);
-  const chatOf =
-    location.kind === "org" && location.section.segment === "chat"
-      ? location.org
-      : null;
   const own =
-    location.kind === "bots"
-      ? t("shell.menu.mybots")
-      : location.kind === "documents"
-        ? t("shell.menu.documents")
-        : location.kind === "skills"
-          ? t("skills.title")
-          : null;
+    location.kind === "documents"
+      ? t("shell.menu.documents")
+      : location.kind === "skills"
+        ? t("skills.title")
+        : null;
   const screen = settingsKeyOf(location);
   const name = screen
     ? t("prefs.title")
-    : chatOf
-      ? t("chat.title")
-      : own
-        ? own
-        : location.kind === "org"
-          ? (props.orgs?.find((org) => org.slug === location.org)?.name ??
-            location.org)
-          : location.kind === "store"
-            ? t("store.title")
-            : "garam";
+    : own
+      ? own
+      : location.kind === "org"
+        ? (props.orgs?.find((org) => org.slug === location.org)?.name ??
+          location.org)
+        : location.kind === "store"
+          ? t("store.title")
+          : "garam";
   return (
     <div className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-2 backdrop-blur group-has-[[data-own-bar]]/console:hidden group-has-[[data-thread]]/console:hidden md:hidden">
       <Sheet open={open} onOpenChange={setOpen}>
@@ -699,16 +619,6 @@ export function ShellTopBar(read: Props) {
         </SheetContent>
       </Sheet>
       <span className="min-w-0 flex-1 truncate font-semibold">{name}</span>
-      {chatOf && shell?.chats?.bots !== false && (
-        <Button asChild variant="ghost" size="icon" className="size-11">
-          <IntentLink
-            href={orgHref(chatOf, "chat?new=1")}
-            aria-label={t("chat.new")}
-          >
-            <Plus />
-          </IntentLink>
-        </Button>
-      )}
     </div>
   );
 }

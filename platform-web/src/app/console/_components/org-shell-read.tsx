@@ -5,15 +5,14 @@ import { checkPermissions } from "@/lib/permission-check";
 import { listConsoleOrgs } from "./console-orgs";
 import { CONSOLE_SECTIONS } from "./navigation";
 import { ReportOrgShell } from "./org-shell";
-import { readChats, settle } from "./read-chats";
+import { settle } from "./settle";
 
 /**
  * Reads what the shell above the organization's pages needs and
  * reports it: the organization's name and the caller, the caller's
  * role for the sidebar's menu, and which sections the server denies,
  * asked in one check, whether the caller may apply the organization's
- * skills, and the first page of the caller's chats unless
- * the chat is denied. The palette searches
+ * skills. The palette searches
  * by name when something is typed (`searchOrgObjects`), so no object
  * list is read here. Nothing here is a page's, so no failure reaches an
  * error or not-found boundary: a read that fails leaves its part empty,
@@ -47,15 +46,11 @@ export async function OrgShellRead({
       .map((entry) => entry.segment);
     return { may, hidden };
   });
-  // The chats rest on what may be read and on nothing else here.
-  const [orgs, session, members, { may, hidden }, chats] = await Promise.all([
+  const [orgs, session, members, { may, hidden }] = await Promise.all([
     settle(listConsoleOrgs()),
     settle(getSession()),
     settle(lookupOrgMembers(slug)),
     sections,
-    sections.then(({ hidden }) =>
-      hidden.includes("chat") ? null : readChats(slug),
-    ),
   ]);
 
   const name =
@@ -73,8 +68,7 @@ export async function OrgShellRead({
     session?.status !== "signed-in" ||
     members === null ||
     members.status === "unreachable" ||
-    may === null ||
-    (chats === null && !hidden.includes("chat"));
+    may === null;
 
   return (
     <ReportOrgShell
@@ -85,7 +79,6 @@ export async function OrgShellRead({
       user={user && { grn: user.grn, nickname: user.nickname }}
       role={me?.role ?? null}
       hidden={hidden}
-      chats={chats}
     />
   );
 }

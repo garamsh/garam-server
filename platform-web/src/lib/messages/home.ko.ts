@@ -4,7 +4,6 @@ import type { homeEn } from "./home.en";
 
 export const homeKo: Record<keyof typeof homeEn, string> = {
   "home.subject": "이 조직",
-  "home.answer": "답하기",
   "home.turn": "내 차례",
   "home.turn.subject": "내 차례",
   "home.turn.dueToday": "오늘까지",
@@ -12,9 +11,6 @@ export const homeKo: Record<keyof typeof homeEn, string> = {
   "home.turn.todayAt": "오늘 {time}",
   "home.turn.allDay": "오늘 종일",
   "home.turn.two": "{a}과(와) {b}",
-  "home.said": "봇이 한 일",
-  "home.said.link": "채팅",
-  "home.said.subject": "봇이 한 일",
   "home.documents": "최근 문서",
   "home.documents.link": "Cowork",
   "home.documents.subject": "최근 문서",

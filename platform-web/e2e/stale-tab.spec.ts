@@ -2,7 +2,6 @@ import type { Page } from "@playwright/test";
 
 import { expectHydrated } from "./axe";
 import { expect, test } from "./fixtures";
-import { seedOwnBot, type Seed } from "./seed";
 
 /**
  * Makes the tab an older build's: each Server Action it sends names an
@@ -30,55 +29,7 @@ async function ageTab(
   return seen;
 }
 
-/** A chat with a bot of the reader's, and its message box. */
-async function openChat(page: Page, seed: Seed) {
-  const bot = await seedOwnBot(seed);
-  await page.goto(
-    `/console/orgs/${seed.orgSlug}/chat?with=${encodeURIComponent(bot)}`,
-  );
-  await expectHydrated(page);
-  return page.locator('textarea[name="body"]');
-}
-
 test.describe("a tab opened before a deploy", () => {
-  test("loads anew on a press and keeps the written message, sent once", async ({
-    page,
-    signedIn,
-  }) => {
-    const box = await openChat(page, signedIn);
-    const seen = await ageTab(page, "written before the deploy");
-    await box.fill("written before the deploy");
-    await box.press("Enter");
-
-    await expect.poll(() => seen.loads).toBe(1);
-    await expectHydrated(page);
-    await expect(box).toHaveValue("written before the deploy");
-    expect(seen.sent).toBe(1);
-  });
-
-  test("does not load again while every action is still refused", async ({
-    page,
-    signedIn,
-  }) => {
-    const box = await openChat(page, signedIn);
-    const seen = await ageTab(page, "still refused");
-    await box.fill("still refused");
-    await box.press("Enter");
-    await expect.poll(() => seen.loads).toBe(1);
-    await expectHydrated(page);
-    await expect(box).toHaveValue("still refused");
-
-    await box.press("Enter");
-
-    await expect(page.getByText("A new version is out")).toBeVisible();
-    await page.waitForTimeout(2_000);
-    // Sent no third time: a timer refused first answers this press in
-    // the tab, without a second.
-    expect(seen.loads).toBe(1);
-    expect(seen.sent).toBeLessThanOrEqual(2);
-    await expect(box).toHaveValue("still refused");
-  });
-
   test("offers the load where the form's words are kept nowhere", async ({
     page,
     context,
@@ -105,25 +56,5 @@ test.describe("a tab opened before a deploy", () => {
     await notice.getByRole("button", { name: "Copy" }).click();
     await notice.getByRole("button", { name: "Reload" }).click();
     await expect.poll(() => seen.loads).toBe(1);
-  });
-
-  test("asks no more once a timer is refused", async ({ page, signedIn }) => {
-    let sent = 0;
-    await page.route("**/*", async (route) => {
-      const headers = route.request().headers();
-      if (!headers["next-action"]) return route.fallback();
-      sent += 1;
-      await route.fallback({
-        headers: { ...headers, "next-action": "0".repeat(42) },
-      });
-    });
-    await openChat(page, signedIn);
-
-    await expect(page.getByText("A new version is out")).toBeVisible({
-      timeout: 15_000,
-    });
-    const asked = sent;
-    await page.waitForTimeout(8_000);
-    expect(sent).toBe(asked);
   });
 });

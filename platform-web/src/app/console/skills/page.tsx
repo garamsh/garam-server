@@ -7,7 +7,7 @@ import { siteUrl } from "@/lib/site-url";
 
 import { chooseOrg } from "../_components/chosen-org";
 import { listConsoleOrgs } from "../_components/console-orgs";
-import { settle } from "../_components/read-chats";
+import { settle } from "../_components/settle";
 import { ConsoleSkillLibrary } from "../_components/skills/library";
 
 /** Head metadata for the skill library, in the request's language. */

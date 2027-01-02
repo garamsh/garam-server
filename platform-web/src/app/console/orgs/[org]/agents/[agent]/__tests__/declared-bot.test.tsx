@@ -181,29 +181,13 @@ describe("the page of a declared bot no report names", () => {
     expect(screen.queryByText("Generation")).toBeNull();
   });
 
-  it("offers a message to the bot, and states its model on the overview", async () => {
+  it("states its model on the overview", async () => {
     serveDeclared();
     await renderAgent();
 
-    expect(screen.getByRole("link", { name: "Message" })).toHaveAttribute(
-      "href",
-      expect.stringContaining("/chat"),
-    );
     expect(screen.getByRole("region", { name: "Model" })).toHaveTextContent(
       "Claude Code’s own",
     );
-  });
-
-  it("offers no message where iam:chat.post is denied", async () => {
-    serveDeclared();
-    server.use(
-      answerPermissionChecks((action) =>
-        action === "iam:chat.post" ? "deny" : "allow",
-      ),
-    );
-    await renderAgent();
-
-    expect(screen.queryByRole("link", { name: "Message" })).toBeNull();
   });
 
   it("says the cluster has no model route for a bot that signs in with a key", async () => {

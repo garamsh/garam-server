@@ -30,9 +30,6 @@ function apiRewrite(pathname: string, search: string) {
   return NextResponse.rewrite(new URL(`${env.GARAM_API_URL}/${path}${search}`));
 }
 
-/** An organization's or a share's identifier as one path segment. */
-const SEGMENT = /^[A-Za-z0-9_-]+$/;
-
 /**
  * Where an address the console had before the menu's upper group lost
  * the organization in its path leads now (ADR-0399), with its query, or
@@ -43,12 +40,6 @@ function movedTo(url: URL): URL | null {
   const [, area, first, second, third, ...more] = url.pathname.split("/");
   if (area !== "console" || more.length > 0) return null;
   const next = new URL(url);
-  if (first === "orgs" && second && SEGMENT.test(second)) {
-    if (third !== "chat") return null;
-    next.pathname = "/console/chat";
-    next.searchParams.set("org", second);
-    return next;
-  }
   if (first === "shared" && !third) {
     next.pathname = second
       ? `/console/documents/${second}`

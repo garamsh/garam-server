@@ -1,5 +1,3 @@
-import { BotAvatar } from "@garam/design/components/bot-avatar";
-import { lookOfAnswer } from "@garam/design/lib/bot-look";
 import {
   CalendarDays,
   ChevronRight,
@@ -58,7 +56,6 @@ export async function Section({
   link,
   unread,
   counted,
-  half,
 }: {
   group: Promise<Group>;
   title: string;
@@ -68,16 +65,11 @@ export async function Section({
   unread: string;
   /** Whether the title says how many there are. */
   counted?: boolean;
-  /** Whether it shares its line with another past a phone's width. */
-  half?: boolean;
 }) {
   const { rows, count, failed } = await group;
   if (rows.length === 0 && !failed) return null;
   return (
-    <section
-      aria-label={title}
-      className={`min-w-0 ${half ? "" : "sm:col-span-2 sm:pt-2"}`}
-    >
+    <section aria-label={title} className="min-w-0 sm:pt-2">
       <div className="mb-2.5 flex min-h-8 items-center justify-between gap-3 text-[15px] font-semibold sm:mb-3">
         <h2>
           {title}
@@ -103,7 +95,7 @@ export async function Section({
           className="overflow-hidden rounded-xl border bg-card"
         >
           {rows.map((row) => (
-            <HomeRow key={row.key} row={row} compact={half} />
+            <HomeRow key={row.key} row={row} />
           ))}
         </ul>
       )}
@@ -116,12 +108,12 @@ export async function Section({
   );
 }
 
-function HomeRow({ row, compact }: { row: Row; compact?: boolean }) {
+function HomeRow({ row }: { row: Row }) {
   return (
     <li className="relative not-first:before:absolute not-first:before:inset-x-4.5 not-first:before:top-0 not-first:before:border-t not-first:before:border-border">
       <IntentLink
         href={row.href}
-        className={`flex min-h-15 items-center gap-3.5 px-3.5 py-3 outline-none transition-colors hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset sm:px-4.5 sm:py-2.5 ${compact ? "" : "sm:min-h-16"}`}
+        className="flex min-h-15 items-center gap-3.5 px-3.5 py-3 outline-none transition-colors hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset sm:min-h-16 sm:px-4.5 sm:py-2.5"
       >
         <RowFace face={row.face} />
         <span className="flex min-w-0 flex-1 flex-col">
@@ -137,11 +129,6 @@ function HomeRow({ row, compact }: { row: Row; compact?: boolean }) {
             {row.time}
           </span>
         )}
-        {row.action && (
-          <span className="flex h-9 shrink-0 items-center rounded-lg border border-foreground/16 px-3 text-sm font-[550] sm:h-auto sm:px-3.75 sm:py-2">
-            {row.action}
-          </span>
-        )}
       </IntentLink>
     </li>
   );
@@ -155,18 +142,6 @@ const TILE = {
 } as const;
 
 function RowFace({ face }: { face: Face }) {
-  if (face.kind === "bot") {
-    return (
-      <span aria-hidden className="flex size-8 shrink-0 rounded-full sm:mx-0.5">
-        <BotAvatar
-          botId={face.id}
-          look={face.look && lookOfAnswer(face.look, face.id)}
-          size={32}
-          headOnly
-        />
-      </span>
-    );
-  }
   if (face.kind === "person") {
     return (
       <span

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { chooseOrg } from "./chosen-org";
 import { listConsoleOrgs } from "./console-orgs";
 import { OrgShellRead } from "./org-shell-read";
-import { settle } from "./read-chats";
+import { settle } from "./settle";
 
 /**
  * A screen of no organization, with the chosen one read for the menu as

@@ -238,7 +238,7 @@ describe("agents", () => {
     expect(researcher().querySelector(".animate-spin")).toBeNull();
   });
 
-  it("opens a bot's profile from its name, whose Chat button leads to the conversation", async () => {
+  it("opens a bot's profile from its name, which offers no chat", async () => {
     const user = userEvent.setup();
     answerClusterBot("True");
     await renderAgents();
@@ -249,10 +249,7 @@ describe("agents", () => {
       name: "Profile: Researcher",
     });
     expect(panel).toHaveFocus();
-    expect(within(panel).getByRole("link", { name: "Chat" })).toHaveAttribute(
-      "href",
-      `/console/chat?org=acme&with=${encodeURIComponent(CLUSTER_BOT)}`,
-    );
+    expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
     expect(within(panel).getByText("Lab cluster")).toBeVisible();
   });
 

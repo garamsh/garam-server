@@ -107,9 +107,7 @@ const ROUTES: Record<string, [address: string, policy: string] | null> = {
   "excalidraw/fonts/[...file]": null,
   healthz: null,
   "p/[token]": ["/p/a-token", PUBLISHED],
-  "reads/chats": null,
   "reads/cowork/[name]": null,
-  "reads/my-bots": null,
   "reads/statuses": null,
   readyz: null,
 };

@@ -2,7 +2,6 @@
 // English. Merged into `en` in en.ts.
 export const homeEn = {
   "home.subject": "this organization",
-  "home.answer": "Answer",
   "home.turn": "Your turn",
   "home.turn.subject": "what is waiting for you",
   "home.turn.dueToday": "due today",
@@ -10,9 +9,6 @@ export const homeEn = {
   "home.turn.todayAt": "Today {time}",
   "home.turn.allDay": "All day today",
   "home.turn.two": "{a} and {b}",
-  "home.said": "What your bots did",
-  "home.said.link": "Chat",
-  "home.said.subject": "what your bots did",
   "home.documents": "Recent documents",
   "home.documents.link": "Cowork",
   "home.documents.subject": "the recent documents",

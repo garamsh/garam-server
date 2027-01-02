@@ -8,9 +8,7 @@ import {
   agentDisplayName,
   lookupAgents,
   lookupChatBots,
-  lookupChats,
   lookupCoworkRecentPages,
-  lookupMyChatCards,
   lookupMyCoworkSchedule,
   lookupMyCoworkTodos,
   lookupOrgMembers,
@@ -18,14 +16,11 @@ import {
 } from "@/features/orgs";
 import type { Locale } from "@/lib/locale";
 import { translator, type Translate } from "@/lib/messages";
-import type { components } from "@garam/platform-sdk-ts/api";
 
 import { coworkHref } from "../../../../_components/cowork/links";
-import { chatHref } from "../../../../_components/navigation";
 
 /** Who a row is about, as it is drawn. */
 export type Face =
-  | { kind: "bot"; id: string; look?: components["schemas"]["BotLook"] }
   | { kind: "person"; name: string }
   | { kind: "todo" | "meeting" | "page" | "file" };
 
@@ -36,8 +31,6 @@ export type Row = {
   title: string;
   sub?: string;
   time?: string;
-  /** The word of the row's button; the row itself is the link without one. */
-  action?: string;
 };
 
 export type Group = {
@@ -48,7 +41,7 @@ export type Group = {
   failed: boolean;
 };
 
-/** How many rows "Your turn" draws, and how many the other groups. */
+/** How many rows "Your turn" draws, and how many the documents. */
 const TURNS = 5;
 const LATEST = 3;
 /** The rows meetings hold against everything else that waits. */
@@ -61,10 +54,8 @@ type Ctx = {
   t: Translate;
   now: number;
   people: ReturnType<typeof lookupOrgMembers>;
-  bots: Promise<Map<string, BotKnown>>;
+  bots: Promise<Map<string, string>>;
 };
-
-type BotKnown = { name: string; look?: components["schemas"]["BotLook"] };
 
 export type HomeReads = ReturnType<typeof readHome>;
 
@@ -73,27 +64,22 @@ export function readHome(org: string, locale: Locale, timeZone: string) {
   const agents = lookupAgents(org);
   const chatBots = lookupChatBots(org);
   const people = lookupOrgMembers(org);
-  // The organization's bots, its records and those declared on its
-  // clusters (ADR-0303), by GRN.
+  // The names of the organization's bots, its records and those
+  // declared on its clusters (ADR-0303), by GRN.
   const bots = Promise.all([agents, chatBots]).then(
     ([records, declared]) =>
-      new Map<string, BotKnown>([
+      new Map<string, string>([
         ...(records.status === "ok"
-          ? records.data.map((agent): [string, BotKnown] => [
+          ? records.data.map((agent): [string, string] => [
               agent.grn,
-              {
-                name: agentDisplayName({
-                  name: agent.name ?? null,
-                  identifier: slugFromGrn(agent.grn),
-                }),
-              },
+              agentDisplayName({
+                name: agent.name ?? null,
+                identifier: slugFromGrn(agent.grn),
+              }),
             ])
           : []),
         ...(declared.status === "ok"
-          ? declared.data.map((bot): [string, BotKnown] => [
-              bot.grn,
-              { name: bot.name, look: bot.look },
-            ])
+          ? declared.data.map((bot): [string, string] => [bot.grn, bot.name])
           : []),
       ]),
   );
@@ -111,27 +97,8 @@ export function readHome(org: string, locale: Locale, timeZone: string) {
     chatBots,
     people,
     turn: readTurn(ctx),
-    said: readSaid(ctx),
     documents: readDocuments(ctx),
   };
-}
-
-/**
- * Whether Home has nothing to draw. It answers as soon as one group
- * holds a row or went unanswered, and otherwise once every group has
- * answered, so a slow group holds the screen back only while no other
- * has anything on it.
- */
-export function holdsNothing(reads: HomeReads): Promise<boolean> {
-  return new Promise((resolve, reject) => {
-    const looked = [reads.turn, reads.said, reads.documents].map(
-      async (group) => {
-        const { rows, failed } = await group;
-        if (rows.length > 0 || failed) resolve(false);
-      },
-    );
-    Promise.all(looked).then(() => resolve(true), reject);
-  });
 }
 
 /** A page's `when`, as the server keeps a date. */
@@ -143,32 +110,18 @@ function scheduleSpan(now: number): [Date, Date] {
 }
 
 /**
- * What waits for the caller: the questions their bots asked in chat,
- * their to-dos due by today and the next one, and the meetings of today
- * that have not ended.
+ * What waits for the caller: their to-dos due by today and the next
+ * one, and the meetings of today that have not ended.
  */
 async function readTurn(ctx: Ctx): Promise<Group> {
   const { org, now, t } = ctx;
-  const [cards, todos, schedule] = await Promise.all([
-    lookupMyChatCards(undefined, org),
+  const [todos, schedule] = await Promise.all([
     lookupMyCoworkTodos(org),
     lookupMyCoworkSchedule(org, ...scheduleSpan(now)),
   ]);
 
-  // A server that holds no cards answers 404, and 403 refuses.
-  const unreadCards = cards.ok
-    ? (cards.value.orgs?.some(
-        (one) => one.org === org && one.state !== "read",
-      ) ?? false)
-    : cards.status !== 404 && cards.status !== 403;
   const failed =
-    unreadCards ||
-    todos.status === "unreachable" ||
-    schedule.status === "unreachable";
-
-  const waiting = cards.ok
-    ? cards.value.cards.filter((card) => card.org === org)
-    : [];
+    todos.status === "unreachable" || schedule.status === "unreachable";
 
   const today = dayOf(now, ctx.timeZone);
   const open =
@@ -199,37 +152,16 @@ async function readTurn(ctx: Ctx): Promise<Group> {
   });
   meetings.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
 
-  const count = waiting.length + listed.length + meetings.length;
-  // A full day of meetings must not hide what waits for an answer:
-  // past the two earliest they take only the rows nothing else needs.
-  const others = waiting.length + listed.length;
+  const count = listed.length + meetings.length;
+  // A full day of meetings must not hide what waits to be done: past
+  // the two earliest they take only the rows nothing else needs.
   const shownMeetings = meetings.slice(
     0,
-    Math.min(TURNS, Math.max(MEETINGS_KEPT, TURNS - others)),
+    Math.min(TURNS, Math.max(MEETINGS_KEPT, TURNS - listed.length)),
   );
-  let room = TURNS - shownMeetings.length;
-  const take = <T>(list: T[]) => {
-    const taken = list.slice(0, room);
-    room -= taken.length;
-    return taken;
-  };
-  // What a bot asked and waits to hear comes first, and keeps its row
-  // however much else waits.
-  const shownCards = take(waiting);
-  const shownTodos = take(listed);
+  const shownTodos = listed.slice(0, TURNS - shownMeetings.length);
 
   const [bots, people] = await Promise.all([ctx.bots, ctx.people]);
-  const cardRows = shownCards.map((card): Row => {
-    const bot = bots.get(card.bot);
-    return {
-      key: `card-${card.id}`,
-      href: chatHref(org, card.bot),
-      face: { kind: "bot", id: card.bot, look: bot?.look },
-      title: card.message,
-      sub: card.botName ?? bot?.name,
-      action: t("home.answer"),
-    };
-  });
   const todoRows = shownTodos.map((page): Row => {
     const when = due(page.properties.due);
     return {
@@ -253,7 +185,7 @@ async function readTurn(ctx: Ctx): Promise<Group> {
     // Only those the organization's reads name.
     const named = attendees.flatMap((one) => {
       if (typeof one !== "string") return [];
-      const name = names.get(one) ?? bots.get(one)?.name;
+      const name = names.get(one) ?? bots.get(one);
       return name ? [name] : [];
     });
     const at = allDay
@@ -278,38 +210,10 @@ async function readTurn(ctx: Ctx): Promise<Group> {
   });
 
   return {
-    rows: [...cardRows, ...todoRows, ...meetingRows],
+    rows: [...todoRows, ...meetingRows],
     count,
     failed,
   };
-}
-
-/** What the organization's bots last said to the caller. */
-async function readSaid(ctx: Ctx): Promise<Group> {
-  const [chats, bots] = await Promise.all([lookupChats(ctx.org), ctx.bots]);
-  const said =
-    chats.status === "ok"
-      ? chats.data.conversations
-          .flatMap((c) =>
-            c.last && bots.has(c.last.sender) && c.last.body.trim() !== ""
-              ? [{ with: c.with, last: c.last }]
-              : [],
-          )
-          .sort((a, b) => Date.parse(b.last.sentAt) - Date.parse(a.last.sentAt))
-      : [];
-  const rows = said.slice(0, LATEST).map(({ with: grn, last }): Row => {
-    const bot = bots.get(last.sender);
-    return {
-      key: `said-${grn}`,
-      href: chatHref(ctx.org, grn),
-      face: { kind: "bot", id: last.sender, look: bot?.look },
-      title: bot?.name ?? "",
-      // The bot's own words, cut by the row's width and never rewritten.
-      sub: last.body,
-      time: momentSaid(last.sentAt, ctx),
-    };
-  });
-  return { rows, count: rows.length, failed: chats.status === "unreachable" };
 }
 
 /** The pages and files that changed last. */
@@ -331,7 +235,7 @@ async function readDocuments(ctx: Ctx): Promise<Group> {
         )
       : [];
   const rows = pages.slice(0, LATEST).map((page): Row => {
-    const name = names.get(page.editor) ?? bots.get(page.editor)?.name;
+    const name = names.get(page.editor) ?? bots.get(page.editor);
     const uploaded = page.kind === "file" && page.changedAt === page.createdAt;
     return {
       key: `page-${page.id}`,
@@ -374,24 +278,6 @@ function dueSaid(due: string, today: string, { t, locale }: Ctx): string {
     timeZone: "UTC",
   }).format(new Date(`${due}T00:00:00Z`));
   return t("home.turn.dueOn", { day });
-}
-
-/** When a message came: its time today, yesterday, else its day. */
-function momentSaid(at: string, ctx: Ctx): string {
-  const { now, locale, timeZone } = ctx;
-  const day = dayOf(at, timeZone);
-  if (day === dayOf(now, timeZone)) return clock(at, ctx);
-  if (day === dayOf(now - 24 * 60 * 60 * 1000, timeZone)) {
-    return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
-      -1,
-      "day",
-    );
-  }
-  return new Intl.DateTimeFormat(locale, {
-    month: "short",
-    day: "numeric",
-    timeZone,
-  }).format(new Date(at));
 }
 
 /** How far a moment is from now, in the largest whole unit. */

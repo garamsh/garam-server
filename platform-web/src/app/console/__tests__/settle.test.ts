@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { settle } from "@/app/console/_components/read-chats";
+import { settle } from "@/app/console/_components/settle";
 import {
   GaramApiError,
   GaramContractError,

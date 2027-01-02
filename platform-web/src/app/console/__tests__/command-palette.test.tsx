@@ -267,8 +267,6 @@ describe("command palette", () => {
 
     await openPalette(user);
     expect(goTo()).toEqual([
-      "Chat",
-      "My bots",
       "My documents",
       "Skills",
       "Teams",
@@ -287,8 +285,8 @@ describe("command palette", () => {
       "General",
     ]);
 
-    await user.click(screen.getByRole("option", { name: "My bots" }));
-    expect(route.push).toHaveBeenCalledWith("/console/bots");
+    await user.click(screen.getByRole("option", { name: "My documents" }));
+    expect(route.push).toHaveBeenCalledWith("/console/documents");
   });
 
   it("offers a member no list their menu does not draw", async () => {
@@ -297,8 +295,6 @@ describe("command palette", () => {
 
     await openPalette(user);
     expect(goTo()).toEqual([
-      "Chat",
-      "My bots",
       "My documents",
       "Skills",
       "Teams",

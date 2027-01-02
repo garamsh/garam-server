@@ -25,17 +25,16 @@ async function addTodo(seed: Seed, title: string) {
 }
 
 test.describe("Home", () => {
-  test("opens on Chat when nothing is the caller's today", async ({
+  test("stays, naming the organization, when nothing is the caller's today", async ({
     page,
     signedIn,
   }) => {
-    const answer = await page.goto(`/console/orgs/${signedIn.orgSlug}`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
-    // By the server's answer, not by a page that draws and then moves.
-    expect(answer?.request().redirectedFrom()?.url()).toContain(
-      `/console/orgs/${signedIn.orgSlug}`,
-    );
+    await expect(
+      page.getByRole("heading", { level: 1, name: signedIn.orgName }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);
   });
 
   test("leads from the caller's to-do to the to-do", async ({
