@@ -484,7 +484,8 @@ LIMIT @most;
 -- What each of ids read that answered: a call, a run, a chat turn, or a
 -- message of a chat that a turn answered or was answered by. Each reads
 -- with the runs it went on in place of and the earlier turns of its
--- conversation. A chat that is deleted takes its turns, and with them
+-- conversation, by when each was handed to the bot: a turn of a wait
+-- answers a message long gone by. A chat that is deleted takes its turns, and with them
 -- what they read.
 -- name: ListContentRead :many
 WITH RECURSIVE keys AS (
@@ -501,16 +502,19 @@ WITH RECURSIVE keys AS (
     SELECT c.key, r.id, r.after_id, r.turn_id FROM chain c
     JOIN bot_runs r ON r.org_grn = @org_grn AND r.id = c.after_id
 ), named AS (
-    SELECT k.key, t.bot_grn, t.message_id, t.message_seq FROM keys k
-    JOIN bot_chat_turns t ON t.org_grn = @org_grn AND (t.id = k.key OR t.reply_id = k.key OR t.message_id = k.key)
+    SELECT k.key, t.id, t.bot_grn, t.message_id, t.created_at FROM keys k
+    JOIN bot_chat_turns t ON t.org_grn = @org_grn
+        AND (t.id = k.key OR t.reply_id = k.key OR t.message_id = k.key AND t.kind <> 'wait')
     UNION
-    SELECT c.key, t.bot_grn, t.message_id, t.message_seq FROM chain c
+    SELECT c.key, t.id, t.bot_grn, t.message_id, t.created_at FROM chain c
     JOIN bot_chat_turns t ON t.org_grn = @org_grn AND t.id = c.turn_id
 ), talk AS (
     SELECT n.key, e.id AS turn_id FROM named n
     JOIN org_messages asked ON asked.id = n.message_id
-    JOIN bot_chat_turns e ON e.org_grn = @org_grn AND e.bot_grn = n.bot_grn AND e.message_seq <= n.message_seq
+    JOIN bot_chat_turns e ON e.org_grn = @org_grn AND e.bot_grn = n.bot_grn
     JOIN org_messages before ON before.id = e.message_id AND before.sender_grn = asked.sender_grn
+    WHERE coalesce((SELECT max(r.begun_at) FROM bot_runs r WHERE r.turn_id = e.id), e.created_at)
+        <= coalesce((SELECT max(r.begun_at) FROM bot_runs r WHERE r.turn_id = n.id), n.created_at)
 ), read AS (
     SELECT t.key, a.connection, a.provider FROM talk t
     JOIN audit_connection_calls a ON a.turn_id = t.turn_id AND a.outcome = 'done'

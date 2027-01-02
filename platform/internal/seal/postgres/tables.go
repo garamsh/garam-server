@@ -4,6 +4,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botwait"
 	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
@@ -112,6 +113,12 @@ func baseTables() []Table {
 			Name: "bot_automations", From: "bot_automations t", Lock: "t", Stays: true, NeverPlain: true,
 			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "concat_ws(' ', t.org_grn, t.id, t.bot_grn, t.maker_grn)",
 			Columns: []Column{{"words", automation.ColumnWords, AsGiven}}, Scope: &seal.Words,
+		},
+		// What clusters' bots wait for, which was never in plaintext.
+		{
+			Name: "bot_waits", From: "bot_waits t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "concat_ws(' ', t.org_grn, t.id, t.bot_grn)",
+			Columns: []Column{{"words", botwait.ColumnWords, AsGiven}}, Scope: &seal.Words,
 		},
 		// An organization's tasks, which were never in plaintext.
 		{

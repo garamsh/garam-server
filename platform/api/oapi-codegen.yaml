@@ -11,10 +11,8 @@ output-options:
   exclude-operation-ids:
     - askForEmailDomain
     - confirmEmailAddress
-    - createBotWait
     - deleteBotEmail
     - deleteBotEmailThread
-    - deleteBotWait
     - forwardEmailAddress
     - getBotAutomationPages
     - getBotEmailAttachment
@@ -24,7 +22,6 @@ output-options:
     - giveEmailAddress
     - listBotEmailRunPages
     - listBotEmailThreads
-    - listBotWaits
     - listDirectMessages
     - listEmailAddresses
     - listMyDirectMessageRecipients

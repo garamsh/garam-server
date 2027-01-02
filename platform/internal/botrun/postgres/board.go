@@ -135,7 +135,10 @@ func (s *Store) Stop(ctx context.Context, id string) error {
 		if err := hold(ctx, q, run); err != nil {
 			return err
 		}
-		return pgxerr.Classify(q.TellRunToStop(ctx, run), "stop a bot run", nil, nil)
+		if err := q.TellRunToStop(ctx, run); err != nil {
+			return pgxerr.Classify(err, "stop a bot run", nil, nil)
+		}
+		return dropWaits(ctx, q, run)
 	})
 }
 
