@@ -22,6 +22,19 @@ import (
 // asked before tx locks a turn.
 type Holds func(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (bool, error)
 
+// Gives keeps in tx that the run of a call from Slack is given what is
+// written in its thread, and answers false where the call's own words are
+// gone.
+type Gives func(ctx context.Context, tx pgx.Tx, run uuid.UUID) (bool, error)
+
+// WithCalls answers the store with what gives a call from Slack its words.
+// A store without it begins none.
+func (s *Store) WithCalls(g Gives) *Store {
+	out := *s
+	out.gives = g
+	return &out
+}
+
 // SpaceKeys runs a transaction with the space keys.
 type SpaceKeys interface {
 	WithSpaceKeys(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.Keys) error) error
@@ -53,17 +66,22 @@ func (s *Store) asking(
 
 // Given is the run of given work to open.
 type Given struct {
-	Org    string
-	Bot    grn.GRN
-	Task   uuid.UUID
-	Rows   []uuid.UUID
-	Askers []string
-	Depth  int
+	Kind botrun.Kind
+	Org  string
+	Bot  grn.GRN
+	// Task is what it is on, zero for a call from Slack, and Conversation
+	// what such a one goes on in. That of a task is read here.
+	Task         uuid.UUID
+	Conversation string
+	Rows         []uuid.UUID
+	Askers       []string
+	Depth        int
 }
 
 // BeginGiven makes, in tx, the turn and the run of g, and marks its rows
 // started. It is [botrun.ErrTooMany] past a limit of l. The caller holds
-// the task's row for update, and has asked of every asker.
+// the task's row for update, or what the call from Slack said, and has
+// asked of every asker.
 func BeginGiven(ctx context.Context, tx pgx.Tx, g Given, l botrun.Limits) error {
 	q := db.New(tx)
 	if err := q.LockStartsOf(ctx, g.Org); err != nil {
@@ -72,17 +90,18 @@ func BeginGiven(ctx context.Context, tx pgx.Tx, g Given, l botrun.Limits) error 
 	if err := within(ctx, q, g, l); err != nil {
 		return err
 	}
-	turn, err := q.NewGivenTurn(ctx, db.NewGivenTurnParams{OrgGrn: g.Org, BotGrn: g.Bot.String()})
+	turn, err := q.NewGivenTurn(ctx, db.NewGivenTurnParams{OrgGrn: g.Org, BotGrn: g.Bot.String(), Kind: string(g.Kind)})
 	if err != nil {
 		return pgxerr.Classify(err, "make a turn of given work", nil, nil)
 	}
-	task := pgtype.UUID{Bytes: g.Task, Valid: true}
-	conversation, err := conversation(ctx, q, g, task)
-	if err != nil {
-		return err
+	task, in := pgtype.UUID{Bytes: g.Task, Valid: g.Task != uuid.Nil}, g.Conversation
+	if in == "" {
+		if in, err = conversation(ctx, q, g, task); err != nil {
+			return err
+		}
 	}
 	run, err := q.NewGivenRun(ctx, db.NewGivenRunParams{
-		OrgGrn: g.Org, BotGrn: g.Bot.String(), TurnID: turn, TaskID: task, Conversation: conversation, Depth: int32(g.Depth),
+		OrgGrn: g.Org, BotGrn: g.Bot.String(), Kind: string(g.Kind), TurnID: turn, TaskID: task, Conversation: in, Depth: int32(g.Depth),
 	})
 	if err != nil {
 		return pgxerr.Classify(err, "begin the run of given work", botrun.ErrNotFound, nil)
@@ -129,26 +148,22 @@ func within(ctx context.Context, q *db.Queries, g Given, l botrun.Limits) error 
 }
 
 // conversation is the name of the one the run goes on in: the latest on
-// the task where everybody who asks now asked in every run of it and
-// none of them is marked, and else a new one (garam ADR-0481 decisions 6
-// and 9).
+// the task where it may, and else a new one.
 func conversation(ctx context.Context, q *db.Queries, g Given, task pgtype.UUID) (string, error) {
 	runs, err := q.ConversationRuns(ctx, db.ConversationRunsParams{OrgGrn: g.Org, BotGrn: g.Bot.String(), TaskID: task})
 	if err != nil {
 		return "", pgxerr.Classify(err, "read the conversation of a task", nil, nil)
 	}
-	name := ""
-	for _, r := range runs {
-		if r.Outside || !allIn(g.Askers, r.Askers) {
-			return uuid.NewString(), nil
-		}
-		name = r.Conversation.String
+	if len(runs) == 0 || slices.ContainsFunc(runs, func(r db.ConversationRunsRow) bool { return !GoesOn(g.Askers, r.Askers, r.Outside) }) {
+		return uuid.NewString(), nil
 	}
-	if name == "" {
-		name = uuid.NewString()
-	}
-	return name, nil
+	return runs[0].Conversation.String, nil
 }
+
+// GoesOn reports whether a run that askers ask for may go on after one that
+// had had, which is marked or not: everybody who asks now asked then, and
+// it is not marked (garam ADR-0481 decisions 6 and 9).
+func GoesOn(askers, had []string, marked bool) bool { return !marked && allIn(askers, had) }
 
 // allIn reports whether each of who is among in.
 func allIn(who, in []string) bool {
@@ -162,18 +177,20 @@ func (s *Store) Placed(ctx context.Context, bot grn.GRN) (bool, error) {
 	return named, pgxerr.Classify(err, "read whether a bot's runs are named", nil, nil)
 }
 
-// Claim hands holder the oldest turn of given work of bot that
+// Claim hands holder the oldest turn of kind, of given work, of bot that
 // waited at least waited and did not begin, with a run for this
 // hand-out, or answers botrun.ErrNotFound.
-func (s *Store) Claim(ctx context.Context, bot grn.GRN, holder string, lease time.Duration, waited time.Duration, l botrun.Limits) (botrun.Handed, error) {
+func (s *Store) Claim(
+	ctx context.Context, bot grn.GRN, kind botrun.Kind, holder string, lease, waited time.Duration, l botrun.Limits,
+) (botrun.Handed, error) {
 	// Most polls find none, and ask no switch.
-	if has, err := s.q.HasUnbegunTurn(ctx, bot.String()); err != nil {
+	if has, err := s.q.HasUnbegunTurn(ctx, db.HasUnbegunTurnParams{BotGrn: bot.String(), Kind: string(kind)}); err != nil {
 		return botrun.Handed{}, pgxerr.Classify(err, "read whether a turn of given work waits", nil, nil)
 	} else if !has {
 		return botrun.Handed{}, botrun.ErrNotFound
 	}
 	for {
-		out, took, err := s.claimOne(ctx, bot, holder, lease, waited, l)
+		out, took, err := s.claimOne(ctx, bot, kind, holder, lease, waited, l)
 		if err != nil || !took {
 			return out, err
 		}
@@ -183,7 +200,7 @@ func (s *Store) Claim(ctx context.Context, bot grn.GRN, holder string, lease tim
 // claimOne is one try of [Store.Claim]. It takes back, and says so, a
 // turn whose run garam stopped or whose task moved on since.
 func (s *Store) claimOne(
-	ctx context.Context, bot grn.GRN, holder string, lease, waited time.Duration, l botrun.Limits,
+	ctx context.Context, bot grn.GRN, kind botrun.Kind, holder string, lease, waited time.Duration, l botrun.Limits,
 ) (botrun.Handed, bool, error) {
 	var out botrun.Handed
 	var took bool
@@ -206,7 +223,7 @@ func (s *Store) claimOne(
 		claim := uuid.New()
 		row, err := q.ClaimGivenTurn(ctx, db.ClaimGivenTurnParams{
 			ClaimID: pgtype.UUID{Bytes: claim, Valid: true}, Holder: pgtype.Text{String: holder, Valid: true},
-			Lease: interval(lease), BotGrn: bot.String(), MaxAttempts: botrun.GivenAttempts, Waited: interval(waited),
+			Lease: interval(lease), BotGrn: bot.String(), Kind: string(kind), MaxAttempts: botrun.GivenAttempts, Waited: interval(waited),
 		})
 		if err != nil {
 			return pgxerr.Classify(err, "claim a turn of given work", botrun.ErrNotFound, nil)
@@ -215,9 +232,9 @@ func (s *Store) claimOne(
 		if err != nil {
 			return pgxerr.Classify(err, "read the run of a turn", botrun.ErrNotFound, nil)
 		}
-		moved, err := q.TaskMovedOn(ctx, last.ID)
+		moved, err := q.MovedOn(ctx, last.ID)
 		if err != nil {
-			return pgxerr.Classify(err, "read the task of a run", botrun.ErrNotFound, nil)
+			return pgxerr.Classify(err, "read what a run is on", botrun.ErrNotFound, nil)
 		}
 		if last.Told || moved {
 			// Its rows wait again, to be weighed as things stand now.
@@ -238,7 +255,7 @@ func (s *Store) claimOne(
 				return err
 			}
 			run, err = q.NewGivenRun(ctx, db.NewGivenRunParams{
-				OrgGrn: row.OrgGrn, BotGrn: bot.String(), TurnID: row.ID, TaskID: last.TaskID,
+				OrgGrn: row.OrgGrn, BotGrn: bot.String(), Kind: string(kind), TurnID: row.ID, TaskID: last.TaskID,
 				Conversation: last.Conversation.String, Depth: last.Depth,
 			})
 			if err != nil {
@@ -253,7 +270,10 @@ func (s *Store) claimOne(
 		}
 		out = botrun.Handed{
 			Turn: uuid.UUID(row.ID.Bytes).String(), Claim: claim.String(), Run: uuid.UUID(run.Bytes).String(),
-			Task: uuid.UUID(last.TaskID.Bytes).String(), Attempt: int(row.Attempts), At: row.CreatedAt.Time,
+			Attempt: int(row.Attempts), At: row.CreatedAt.Time,
+		}
+		if last.TaskID.Valid {
+			out.Task = uuid.UUID(last.TaskID.Bytes).String()
 		}
 		if out.Askers, err = q.RunAskers(ctx, run); err != nil {
 			return pgxerr.Classify(err, "read who asked in a run", nil, nil)
@@ -268,9 +288,11 @@ func (s *Store) claimOne(
 			return pgxerr.Classify(err, "read what a run was started for", nil, nil)
 		}
 		for _, k := range kinds {
-			if k.OfType == "comment" {
+			switch k.OfType {
+			case "comment":
 				out.Comments = int(k.Many)
-			} else {
+			case "slack_call":
+			default:
 				out.Moves += int(k.Many)
 			}
 		}
@@ -297,7 +319,7 @@ func (s *Store) TakeBack(ctx context.Context, bot grn.GRN, turn, claim string) e
 		if err != nil {
 			return pgxerr.Classify(err, "read a turn of given work", nil, nil)
 		}
-		if botrun.Kind(row.Kind) != botrun.KindGiven || row.Begun || row.Completed || row.Stopped || claim != uuid.UUID(row.ClaimID.Bytes).String() {
+		if !botrun.Kind(row.Kind).OfRows() || row.Begun || row.Completed || row.Stopped || claim != uuid.UUID(row.ClaimID.Bytes).String() {
 			return nil
 		}
 		return takeBack(ctx, q, id)
@@ -380,6 +402,16 @@ func (s *Store) BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, 
 			out.Stop = true
 			return nil
 		}
+		if botrun.Kind(row.Kind) == botrun.KindSlack {
+			if s.gives == nil {
+				out.Stop = true
+				return nil
+			}
+			if given, err := s.gives(ctx, tx, run.ID.Bytes); err != nil || !given {
+				out.Stop = true
+				return err
+			}
+		}
 		return pgxerr.Classify(q.BeginGivenTurn(ctx, id), "begin a turn of given work", nil, nil)
 	})
 	return out, err
@@ -394,19 +426,54 @@ func (s *Store) CompleteTurn(ctx context.Context, bot grn.GRN, turn, claim strin
 		return botrun.ErrNotFound
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		row, err := q.LockGivenTurn(ctx, db.LockGivenTurnParams{ID: id, BotGrn: bot.String()})
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && row.OfChat {
-			return botrun.ErrNotFound
-		}
-		if err != nil {
-			return pgxerr.Classify(err, "read a turn of given work", nil, nil)
-		}
-		if claim != "" && claim != uuid.UUID(row.ClaimID.Bytes).String() {
-			return botrun.ErrState
-		}
-		return pgxerr.Classify(q.CompleteGivenTurn(ctx, id), "end a turn of given work", nil, nil)
+		_, err := completeTurn(ctx, tx, bot, id, claim, "", botrun.EndedDone)
+		return err
 	})
+}
+
+// CompleteCall ends in tx the turn of a call from Slack that bot answered,
+// its run as how, and answers that run, which is zero where it had ended or
+// was told to stop, so that nothing comes of the answer. It is botrun.ErrNotFound for
+// any other turn.
+func CompleteCall(ctx context.Context, tx pgx.Tx, bot grn.GRN, turn, claim string, how botrun.Ending) (uuid.UUID, error) {
+	id, ok := parse(turn)
+	if !ok {
+		return uuid.Nil, botrun.ErrNotFound
+	}
+	return completeTurn(ctx, tx, bot, id, claim, botrun.KindSlack, how)
+}
+
+// completeTurn ends the turn id of no chat, where kind is set one of it, and
+// answers the run that it ended as how.
+func completeTurn(ctx context.Context, tx pgx.Tx, bot grn.GRN, id pgtype.UUID, claim string, kind botrun.Kind, how botrun.Ending) (uuid.UUID, error) {
+	q := db.New(tx)
+	row, err := q.LockGivenTurn(ctx, db.LockGivenTurnParams{ID: id, BotGrn: bot.String()})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && (row.OfChat || kind != "" && botrun.Kind(row.Kind) != kind) {
+		return uuid.Nil, botrun.ErrNotFound
+	}
+	if err != nil {
+		return uuid.Nil, pgxerr.Classify(err, "read a turn of given work", nil, nil)
+	}
+	if claim != "" && claim != uuid.UUID(row.ClaimID.Bytes).String() {
+		return uuid.Nil, botrun.ErrState
+	}
+	run, err := q.TurnRun(ctx, id)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, pgxerr.Classify(err, "read the run of a turn", nil, nil)
+	}
+	// The run ends first: the turn's completion would end it done.
+	if !row.Completed && !row.Stopped && !run.Told && how != botrun.EndedDone {
+		if err := EndChat(ctx, tx, id, how); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	if err := q.CompleteGivenTurn(ctx, id); err != nil {
+		return uuid.Nil, pgxerr.Classify(err, "end a turn of given work", nil, nil)
+	}
+	if row.Completed || row.Stopped || !run.Open || run.Told {
+		return uuid.Nil, nil
+	}
+	return run.ID.Bytes, nil
 }
 
 // EndLeft ends, as the bot polls, its turns of kind, which nobody typed,

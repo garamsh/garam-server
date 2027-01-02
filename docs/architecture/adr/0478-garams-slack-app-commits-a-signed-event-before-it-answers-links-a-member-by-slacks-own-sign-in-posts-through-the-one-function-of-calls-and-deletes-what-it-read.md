@@ -26,6 +26,7 @@ garam-server receives, links, starts, posts and deletes.
 - Rejected alternatives
 - Consequences
 - Signs the decision was wrong
+- Errata
 
 ## Context
 
@@ -499,3 +500,13 @@ them:
 - Callers wait for longer than a minute before the line that says the bot
   is at work.
 - `unclear` posts are often there after all.
+
+## Errata
+
+- 2027-01-02 — decision 6's third line, "it tells that a message was
+  changed", took each `message_changed` for an edit. Slack sends one as
+  well where nobody changed the words: for the preview of a link it puts
+  under a message, and for an answer in its thread, garam's own line
+  among them. What is kept is deleted where the text, or the time of the
+  last edit, differs from the message before the change, or where Slack
+  does not say what was before. Else the event is nothing.

@@ -81,8 +81,10 @@ sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
 slack_channel_bots: bot_grn
+slack_channels: unnamed_bot
 slack_link_tries: user_grn session_id state_hash nonce_hash
 slack_people: slack_user user_grn name rooms
+slack_words: user_grn said
 team_mail: writer_grn for_grn holder_grn via_contact
 user_photos: user_grn photo_key
 user_sign_ins: user_grn kind value_hash address_hash
@@ -195,6 +197,11 @@ remote_push_tokens: platform language
 sign_up_attempts: client network
 org_skill_versions: applied_by name summary body
 org_skills: changed_by
+slack_answers: bot_grn said
+slack_calls: user_grn bot_grn
+slack_notices: slack_user
+slack_threads: bot_grn
+slack_words_given: bot_grn
 staff_grants: allowed_by ended_by reason
 staff_reads: staff_grn staff_name
 store_files: owner_grn name data
@@ -389,11 +396,19 @@ registered_bot_mail: id direction in_reply_to
 registered_bots: org_grn state isolation seat_grn
 sessions: signed_in_by
 sign_up_attempts: attempt_id
+slack_answers: org_grn thread
+slack_calls: org_grn team_id channel ts
 slack_channels: team_id channel name
 slack_events: event_id
 slack_link_tries: org_grn ended
+slack_lines: thread closed answer says ts
+slack_notices: team_id channel thread says
 slack_people: team_id org_grn
 slack_pictures: id team_id look
+slack_threads: thread
+slack_words: org_grn ts
+slack_words_given: org_grn
+slack_words_gone: ts
 slack_workspaces: team_id org_grn name bot_user
 staff_grant_scopes: thing_grn opens
 staff_grants: org_grn

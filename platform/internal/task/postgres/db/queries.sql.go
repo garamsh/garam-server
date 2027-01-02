@@ -410,7 +410,7 @@ func (q *Queries) CountDone(ctx context.Context, arg CountDoneParams) (int64, er
 
 const countInboxUnread = `-- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND (kind <> 'mail' OR of_type = 'direct') AND of_type <> 'email_send' AND read_at IS NULL AND done_at IS NULL
+WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND (kind NOT IN ('mail', 'slack') OR of_type = 'direct') AND of_type <> 'email_send' AND read_at IS NULL AND done_at IS NULL
     AND ($3::boolean OR kind <> 'company' AND of_type NOT IN ('email_stop', 'email_domain')) AND (later IS NULL OR later <= now())
     AND (NOT $4::boolean OR task_id = ANY($5::uuid[]) OR task_id IS NULL AND $6::boolean)
 `

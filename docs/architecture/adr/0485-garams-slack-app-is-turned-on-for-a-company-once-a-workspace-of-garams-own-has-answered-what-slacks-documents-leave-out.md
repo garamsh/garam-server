@@ -2,7 +2,8 @@
 
 > Status: accepted; amends
 > [ADR-0478](./0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
-> (decision 17: what waits for the answers)
+> (decision 17: what waits for the answers); its decision on #634 amended by
+> [ADR-0483](./0483-a-members-call-from-slack-starts-a-bot-before-a-real-workspace-has-answered-and-one-whose-event-leaves-out-who-it-is-of-starts-nothing.md)
 > Date: 2027-01-01
 
 ## Context

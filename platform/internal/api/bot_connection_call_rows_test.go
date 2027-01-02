@@ -17,7 +17,7 @@ type answeredCalls struct {
 	bot grn.GRN
 }
 
-func (s *answeredCalls) Run(_ context.Context, _, bot grn.GRN, run uuid.UUID) (connection.CallRun, error) {
+func (s *answeredCalls) Run(_ context.Context, _, bot grn.GRN, run uuid.UUID, _ bool) (connection.CallRun, error) {
 	s.run, s.bot = run, bot
 	return connection.CallRun{ID: run}, nil
 }

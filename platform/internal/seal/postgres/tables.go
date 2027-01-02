@@ -18,6 +18,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	slackcall "github.com/garamsh/garam-server/platform/internal/slackapp/call"
 	"github.com/garamsh/garam-server/platform/internal/staffaccess"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
@@ -137,6 +139,19 @@ func baseTables() []Table {
 			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.id::text",
 			Columns: []Column{{"asked", connection.ColumnCallAsked, AsGiven}, {"answered", connection.ColumnCallAnswered, AsGiven}},
 			Scope:   &seal.Messages,
+		},
+		// What members wrote to bots in Slack, which was never in plaintext
+		// and is deleted 3 days after it was written.
+		{
+			Name: "slack_words", From: "slack_words t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.id::text",
+			Columns: []Column{{"said", slackapp.ColumnSaid, AsGiven}}, Scope: &seal.Messages,
+		},
+		// What bots answered there, until it is posted.
+		{
+			Name: "slack_answers", From: "slack_answers t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.call_id", Key: "t.call_id", Sub: "0", Row: "t.call_id::text",
+			Columns: []Column{{"said", slackcall.ColumnAnswer, AsGiven}}, Scope: &seal.Messages,
 		},
 		// Messages between two of an organization, which were never in
 		// plaintext and are bound to both ends.

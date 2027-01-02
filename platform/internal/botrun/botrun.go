@@ -30,11 +30,18 @@ const (
 	KindGiven      Kind = "given"
 	KindAutomation Kind = "automation"
 	KindWait       Kind = "wait"
+	// KindSlack is given work too: a member's call from Slack (garam
+	// ADR-0485 decision 4).
+	KindSlack Kind = "slack"
 )
 
 // ByItself reports whether nobody wrote the turn that began the run. A
 // kind this package does not know is read as one.
 func (k Kind) ByItself() bool { return k != KindChat && k != KindOwner }
+
+// OfRows reports whether rows of the bot's Inbox began the run, which wait
+// again where it did not begin.
+func (k Kind) OfRows() bool { return k == KindGiven || k == KindSlack }
 
 // ForPerson reports whether a person asked for the run: a turn a
 // person wrote, work a person gave, or the owner's own turn where the
@@ -42,7 +49,7 @@ func (k Kind) ByItself() bool { return k != KindChat && k != KindOwner }
 // are who the run is for. A kind this package does not know is not.
 func (k Kind) ForPerson(byPerson bool, askers []grn.GRN) bool {
 	switch k {
-	case KindChat, KindGiven:
+	case KindChat, KindGiven, KindSlack:
 		return len(askers) > 0 && !slices.ContainsFunc(askers, func(a grn.GRN) bool { return a.ServiceType != user.ServiceType })
 	case KindOwner:
 		return byPerson

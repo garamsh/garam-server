@@ -84,6 +84,8 @@ import (
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	slackcall "github.com/garamsh/garam-server/platform/internal/slackapp/call"
+	slackcallpg "github.com/garamsh/garam-server/platform/internal/slackapp/call/postgres"
 	slackpost "github.com/garamsh/garam-server/platform/internal/slackapp/post"
 	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
@@ -364,7 +366,12 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	notices := map[string]http.Handler{}
-	slackNotices, slackLinks, err := slackApp(pool, connections, obs.registry, obs.logger)
+	// What was written in Slack goes on time also where the app is no more.
+	slackWords := slackpg.NewWords(pool, documents)
+	go slackapp.SweepWords(ctx, slackWords, slackapp.WordsSweptEvery, func(err error) {
+		obs.logger.Error("deleting what was written in Slack failed", slog.String("error", err.Error()))
+	})
+	slackNotices, slackLinks, err := slackApp(pool, connections, slackWords, obs.registry, obs.logger)
 	if err != nil {
 		return err
 	}
@@ -379,6 +386,11 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	asks := appconn.NewAsks(connections, calls,
 		appconn.PolicyRules{Policy: decisions})
+	connectionCalls := appconn.NewCalls(asks, botrunpg.New(pool))
+	slackCalls := slackcallpg.New(pool, documents, switchHolds(pool))
+	if slackChannels != nil {
+		writeInSlack(ctx, slackCalls, slackChannels, connectionCalls, obs.logger)
+	}
 	publicSkills, err := skillCatalog()
 	if err != nil {
 		return err
@@ -543,9 +555,9 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool, documents)).
 		WithPlugins(plugins).
 		WithConnections(connections).
-		WithSlackLinks(slackLinks).WithSlackChannels(slackChannels).
+		WithSlackLinks(slackLinks).WithSlackChannels(slackChannels).WithSlackCalls(slackCalls).
 		WithConnectionAsks(asks).
-		WithConnectionCalls(appconn.NewCalls(asks, botrunpg.New(pool))).
+		WithConnectionCalls(connectionCalls).
 		// No domain connects where no mail service is set.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), connecting).
 		WithEmailReading(agentemailpg.NewSends(pool, documents, agentemail.SendLimits{}, agentemail.StopThresholds{}, time.Now)).
@@ -812,6 +824,18 @@ func connectionService(ctx context.Context, pool *pgxpool.Pool, sealer ca.Sealer
 	return service, channels, nil
 }
 
+// writeInSlack writes what the calls from Slack are answered in their
+// threads until ctx is done: the bots' last words and garam's own lines.
+func writeInSlack(ctx context.Context, store *slackcallpg.Work, channels *slackapp.Channels, calls *appconn.Calls, logger *slog.Logger) {
+	warn := func(what string) func(error) {
+		return func(err error) { logger.Warn(what, slog.String("error", err.Error())) }
+	}
+	go slackcall.NewAnswers(store, calls, slackpost.ToolPost, logger).
+		Run(ctx, slackcall.AnswersEvery, warn("posting a bot's answer to a Slack call failed"))
+	go slackcall.NewLines(store, channels, slackcall.SlackLineMethods, logger).
+		Run(ctx, slackcall.LinesEvery, warn("writing garam's lines in Slack failed"))
+}
+
 // slackToken is the app's own token in w.
 func slackToken(ctx context.Context, connections *appconn.Service, w slackapp.Workspace) (string, error) {
 	token, err := connections.AccessToken(ctx, w.Org, w.Connection)
@@ -821,7 +845,7 @@ func slackToken(ctx context.Context, connections *appconn.Service, w slackapp.Wo
 // slackApp is garam's own Slack app (ADR-0478), which one provider of the
 // providers file may be: what answers its events, and what links members to
 // their accounts there. Both are nil where no provider is it.
-func slackApp(pool *pgxpool.Pool, connections *appconn.Service, registry prometheus.Registerer,
+func slackApp(pool *pgxpool.Pool, connections *appconn.Service, words slackapp.WordStore, registry prometheus.Registerer,
 	logger *slog.Logger) (http.Handler, *slackapp.Links, error) {
 	if connections == nil {
 		return nil, nil, nil
@@ -832,7 +856,7 @@ func slackApp(pool *pgxpool.Pool, connections *appconn.Service, registry prometh
 	}
 	taken := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "garam_slack_events_total",
-		Help: "Events Slack signed for garam's app, by their type and what each came to. What calls nobody is counted here and kept nowhere.",
+		Help: "Events Slack signed for garam's app, by their type and what each came to. What calls nobody, and is in no thread of a call, is counted here and kept nowhere.",
 	}, []string{"type", "came_to"})
 	if err := registry.Register(taken); err != nil {
 		return nil, nil, errorx.Wrap(err, "register the Slack events counter", errorx.KindInternal)
@@ -841,6 +865,7 @@ func slackApp(pool *pgxpool.Pool, connections *appconn.Service, registry prometh
 	events := slackapp.NewService(slackapp.Config{
 		App:   slackapp.App{ID: p.SlackApp.ID, SigningSecrets: p.SlackApp.SigningSecrets},
 		Store: store,
+		Words: words,
 		Count: func(eventType, cameTo string) { taken.WithLabelValues(eventType, cameTo).Inc() },
 	})
 	links := slackapp.NewLinks(slackapp.LinksConfig{

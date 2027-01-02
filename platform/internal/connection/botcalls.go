@@ -41,11 +41,16 @@ type Request struct {
 	// Arguments are a JSON object, of which every byte is sent.
 	Arguments json.RawMessage
 	Why       string
-	ID        uuid.UUID
+	// ID is the bot's own key of the call. That of Run itself is the key of
+	// what the bot said last in it, which garam makes once the run ended.
+	ID uuid.UUID
 	// RefuseAsked refuses a call a person would be asked about, as
 	// ErrWouldAsk: nothing is asked, recorded or told.
 	RefuseAsked bool
 }
+
+// last reports whether r is what the bot said last in its run.
+func (r Request) last() bool { return r.ID == r.Run }
 
 // Make decides one call of a bot and does it, asks it or refuses it
 // (ADR-0477 decisions 6 to 8). The same ID sent again by the same run
@@ -56,7 +61,7 @@ func (c *Calls) Make(ctx context.Context, r Request) (Call, error) {
 		return Call{}, ErrNotConfigured
 	}
 	defer c.flying.begin()()
-	run, err := c.store.Run(ctx, r.Org, r.Bot, r.Run)
+	run, err := c.store.Run(ctx, r.Org, r.Bot, r.Run, r.last())
 	if err != nil {
 		return Call{}, err
 	}
@@ -76,7 +81,7 @@ func (c *Calls) Make(ctx context.Context, r Request) (Call, error) {
 		if !errors.Is(err, ErrJudgedStale) || judged == judgements {
 			return out, err
 		}
-		if run, err = c.store.Run(ctx, r.Org, r.Bot, r.Run); err != nil {
+		if run, err = c.store.Run(ctx, r.Org, r.Bot, r.Run, r.last()); err != nil {
 			return Call{}, err
 		}
 	}
@@ -144,7 +149,7 @@ func (c *Calls) Read(ctx context.Context, org, bot grn.GRN, run, id uuid.UUID) (
 	if c.conns == nil {
 		return Call{}, ErrNotConfigured
 	}
-	held, err := c.store.Run(ctx, org, bot, run)
+	held, err := c.store.Run(ctx, org, bot, run, false)
 	if err != nil {
 		return Call{}, err
 	}

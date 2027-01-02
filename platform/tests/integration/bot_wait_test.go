@@ -118,7 +118,7 @@ func TestBotWait_OneOfAChatGoesOnThereForWhoAskedOneDeeper(t *testing.T) {
 	assert.Empty(t, w.notes(turn.Run))
 
 	require.False(t, w.begin(turn).Stop)
-	assert.ErrorIs(t, w.work.Answered(t.Context(), w.bot, turn.ID, turn.Cursor), botrun.ErrNotFound, "its answer is the chat's")
+	assert.ErrorIs(t, w.work.Answered(t.Context(), w.bot, turn.ID, turn.Cursor, "", false), botrun.ErrNotFound, "its answer is the chat's")
 	again := w.wait(turn.Run, "")
 	assert.Empty(t, again.Note)
 	_, _, err := w.chats().ReplyTurn(t.Context(), w.bot, turn.ID, turn.Cursor, chat.Answer{Body: "It is ready"})
@@ -158,7 +158,7 @@ func TestBotWait_OneOfGivenWorkGoesOnInItsConversation(t *testing.T) {
 	assert.Equal(t, w.askersOf(given.Run), w.askersOf(turn.Run))
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_runs WHERE id = $1 AND task_id = $2 AND depth = 1`, turn.Run, made.ID))
 	require.False(t, w.begin(turn).Stop)
-	require.NoError(t, w.work.Answered(t.Context(), w.bot, turn.ID, turn.Cursor))
+	require.NoError(t, w.work.Answered(t.Context(), w.bot, turn.ID, turn.Cursor, "", false))
 	assert.Equal(t, "done", w.ended(turn.Run))
 }
 
@@ -428,6 +428,15 @@ func TestBotWait_TheBotAloneReachesThemAtItsRun(t *testing.T) {
 			assert.NotContains(t, body, secret)
 		}
 	}
+	// A wait outlives the three days that words of Slack are kept.
+	called := w.run("slack", w.bot)
+	w.asked(called, w.owner)
+	w.turnOf(called)
+	execSQL(t, w.pool, `UPDATE bot_runs SET instance_grn = $2 WHERE id = $1`, called, w.instance.String())
+	status, body = w.asBot(called, http.MethodPost, path, draft(), nil)
+	assert.Equal(t, http.StatusForbidden, status, body)
+	assert.Contains(t, body, "bot.run_restricted")
+
 	status, body = w.asBot("", http.MethodGet, path, nil, nil)
 	assert.GreaterOrEqual(t, status, http.StatusForbidden, body)
 	assert.NotContains(t, body, secret)

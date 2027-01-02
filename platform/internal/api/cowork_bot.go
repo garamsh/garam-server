@@ -11,6 +11,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/asking"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/outside"
@@ -83,7 +84,9 @@ func (s *Server) remembering(r *http.Request, orgSlug apigen.Org, slug apigen.Re
 
 // memoryCall is what a memory route reads before it acts: the bot whose
 // memory it is, which is the caller, or for a read the bot's owner.
-// Either holds the document permission the route names.
+// Either holds the document permission the route names. What a bot read in
+// Slack is kept three days at most, so a run of a call from there writes no
+// memory (ADR-0478 decision 12).
 func (s *Server) memoryCall(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, write bool) (*caller, grn.GRN, error) {
 	action := org.ActionDocumentRead
 	if write {
@@ -93,6 +96,9 @@ func (s *Server) memoryCall(r *http.Request, orgSlug apigen.Org, slug apigen.Reg
 	c, err := s.coworkBotCall(r, orgSlug, action)
 	if err != nil {
 		return nil, grn.GRN{}, err
+	}
+	if at := forRun(r); write && at != nil && at.run.Kind == botrun.KindSlack {
+		return nil, grn.GRN{}, errRunRestricted
 	}
 	bot := registration.NewBotGRN(c.org, slug)
 	if c.user.GRN.String() == bot.String() {

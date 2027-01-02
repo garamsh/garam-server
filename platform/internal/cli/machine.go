@@ -60,6 +60,7 @@ import (
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
+	slackcallpg "github.com/garamsh/garam-server/platform/internal/slackapp/call/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
@@ -800,9 +801,10 @@ func switchHolds(pool *pgxpool.Pool) botrunpg.Holds {
 func givenWork(pool *pgxpool.Pool, cfg MachineConfig) *givenwork.Service {
 	holds := switchHolds(pool)
 	return givenwork.New(
-		botrunpg.New(pool).WithHolds(cfg.SpaceKeys, holds),
+		botrunpg.New(pool).WithHolds(cfg.SpaceKeys, holds).WithCalls(slackcallpg.Give),
 		taskpg.New(cfg.SpaceKeys.Scoped(seal.Tasks)).WithHolds(holds),
 		cfg.GivenLimits).
+		WithCalls(slackcallpg.New(pool, cfg.SpaceKeys, holds)).
 		WithAutomations(automations(pool, cfg.SpaceKeys), chatpg.New(pool, cfg.SpaceKeys))
 }
 

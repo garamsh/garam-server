@@ -322,6 +322,8 @@ type Server struct {
 	slackLinks *slackapp.Links
 	// slackChannels names the channels a call is for; nil as slackLinks.
 	slackChannels *slackapp.Channels
+	// slackCalls lists the calls of bots from Slack; nil as slackLinks.
+	slackCalls SlackCalls
 	// liveCalls sends a workspace call on a bot's live channel (ADR
 	// 0347); nil answers the workspace routes 503 bot_not_connected.
 	liveCalls preview.Sender

@@ -26,7 +26,7 @@ type placedTurns struct{ givenwork.Turns }
 
 func (placedTurns) Placed(context.Context, grn.GRN) (bool, error)       { return true, nil }
 func (placedTurns) EndLeft(context.Context, grn.GRN, botrun.Kind) error { return nil }
-func (placedTurns) Claim(context.Context, grn.GRN, string, time.Duration, time.Duration, botrun.Limits) (botrun.Handed, error) {
+func (placedTurns) Claim(context.Context, grn.GRN, botrun.Kind, string, time.Duration, time.Duration, botrun.Limits) (botrun.Handed, error) {
 	return botrun.Handed{}, botrun.ErrNotFound
 }
 

@@ -121,6 +121,12 @@ func (s *Server) CreateBotWait(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
+	// What a wait says to the bot is kept as long as it waits, and words of
+	// Slack three days at most (ADR-0478 decision 12).
+	if forRun(r).run.Kind == botrun.KindSlack {
+		writeError(w, errRunRestricted)
+		return
+	}
 	var body apigen.BotWaitDraft
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)

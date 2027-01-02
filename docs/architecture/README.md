@@ -3558,11 +3558,16 @@ ADRs:
   sealed with the declarations, and an order's request and result, and the
   item that carries them, with its messages; names and an order's files
   are not; adds to 0479; accepted, built
+- [0483](./adr/0483-a-members-call-from-slack-starts-a-bot-before-a-real-workspace-has-answered-and-one-whose-event-leaves-out-who-it-is-of-starts-nothing.md)
+  — the part of the Slack app that starts a bot merges before the answers
+  of a real workspace too, and an event that does not say itself whose
+  workspace it is of, or whether the channel is shared, starts nothing;
+  amends 0485; accepted, built
 - [0485](./adr/0485-garams-slack-app-is-turned-on-for-a-company-once-a-workspace-of-garams-own-has-answered-what-slacks-documents-leave-out.md)
   — the Slack app's code merges before the answers of a real workspace;
   `slackApp` is for garam's own test organization until each is written,
   and a call from Slack starts a bot only after two of them are; amends
-  0478; accepted
+  0478; amended by 0483; accepted
 - [0486](./adr/0486-a-bots-answer-ends-its-chat-turn.md)
   — `replyBotChat` completes the turn it answers, so one that has its
   answer is not handed out again to a bot that stopped or was cut off;

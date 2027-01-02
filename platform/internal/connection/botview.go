@@ -26,7 +26,7 @@ type BotTool struct {
 // use now (ADR-0477 decision 6), by name, cut as a model's list is over
 // the whole of it. A connection whose list cannot be read adds none.
 func (c *Calls) Tools(ctx context.Context, org, bot grn.GRN, run uuid.UUID) ([]BotTool, error) {
-	at, err := c.store.Run(ctx, org, bot, run)
+	at, err := c.store.Run(ctx, org, bot, run, false)
 	if err != nil {
 		return nil, err
 	}

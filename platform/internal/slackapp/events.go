@@ -9,6 +9,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // What came of an event, as it is counted.
@@ -19,6 +20,8 @@ const (
 	CameToMemberCall = "member_call"
 	CameToOtherCall  = "other_call"
 	CameToDeletion   = "deletion"
+	// CameToWords is an answer in a thread that calls nobody.
+	CameToWords = "words"
 )
 
 // ErrNotForApp refuses what was signed and is not for this app.
@@ -58,6 +61,7 @@ type delivery struct {
 type Config struct {
 	App   App
 	Store Store
+	Words WordStore
 	// Count counts an event by its type and what it came to; nil counts
 	// nothing.
 	Count func(eventType, cameTo string)
@@ -67,12 +71,13 @@ type Config struct {
 type Service struct {
 	app   App
 	store Store
+	words WordStore
 	count func(eventType, cameTo string)
 }
 
 // NewService makes a Service.
 func NewService(cfg Config) *Service {
-	s := &Service{app: cfg.App, store: cfg.Store, count: cfg.Count}
+	s := &Service{app: cfg.App, store: cfg.Store, words: cfg.Words, count: cfg.Count}
 	if s.count == nil {
 		s.count = func(string, string) {}
 	}
@@ -180,8 +185,8 @@ func (s *Service) take(ctx context.Context, eventType string, d delivery) (strin
 }
 
 // takeMessage sorts a message for the connection of the installation the
-// event is for, which is not read from where the message came from. Nothing
-// is kept of it: no channel is given to a bot yet.
+// event is for, which is not read from where the message came from, and
+// keeps or deletes what that says.
 func (s *Service) takeMessage(ctx context.Context, d delivery) (string, error) {
 	var e Event
 	if json.Unmarshal(d.Event, &e) != nil {
@@ -199,11 +204,71 @@ func (s *Service) takeMessage(ctx context.Context, d delivery) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		sort, _ := sortMessage(e, Rows{Team: w.Team, BotUser: w.BotUser, Member: member})
-		return map[Sort]string{Nothing: CameToNothing, MemberCall: CameToMemberCall,
-			OtherCall: CameToOtherCall, Deletion: CameToDeletion}[sort], nil
+		sort, gone := sortMessage(e, Rows{Team: w.Team, BotUser: w.BotUser, Member: member})
+		return s.keep(ctx, d.EventID, e, w, member, sort, gone)
 	}
 	return CameToNothing, nil
+}
+
+// keep does with e what it was sorted as, and answers what it came to.
+func (s *Service) keep(ctx context.Context, eventID string, e Event, w Workspace, member grn.GRN, sort Sort, gone string) (string, error) {
+	switch sort {
+	case Deletion:
+		return CameToDeletion, s.words.Gone(ctx, w, e.Channel, gone)
+	case MemberCall, MemberWords:
+		h, ok := heard(e, w, member)
+		if !ok {
+			return CameToNothing, nil
+		}
+		cameTo, several := CameToWords, false
+		if sort == MemberCall {
+			cameTo = CameToMemberCall
+			h.Callee = func(bots []ChannelBot, was grn.GRN) (grn.GRN, bool) {
+				found := callee(e.Text, w.BotUser, bots, was)
+				several = len(found.Fits) > 0
+				return found.Bot, !found.Bot.IsZero()
+			}
+		}
+		came, err := s.words.Hear(ctx, h)
+		if err != nil {
+			return "", err
+		}
+		switch came {
+		case HeardNoBot:
+			return cameTo, s.tell(ctx, w, e, NoticeNone)
+		case HeardNobody:
+			if several {
+				return cameTo, s.tell(ctx, w, e, NoticeTwo)
+			}
+			return cameTo, s.tell(ctx, w, e, NoticeName)
+		case HeardNothing, HeardKept:
+		}
+		return cameTo, nil
+	case OtherCall:
+		// The same message comes once as a mention and once as the
+		// channel's, and is counted as the latter.
+		if e.Type != "message" {
+			return CameToOtherCall, nil
+		}
+		if err := s.words.PassBy(ctx, w, eventID, e.Channel, e.thread()); err != nil {
+			return "", err
+		}
+		// Where another company may read, and to who is of another, nothing
+		// is said.
+		if e.SharedOutside == nil || *e.SharedOutside || e.Team != w.Team {
+			return CameToOtherCall, nil
+		}
+		return CameToOtherCall, s.tell(ctx, w, e, NoticeLink)
+	case OtherWords:
+		return CameToWords, s.words.PassBy(ctx, w, eventID, e.Channel, e.thread())
+	case Nothing:
+	}
+	return CameToNothing, nil
+}
+
+// tell has who wrote e be told says alone, in the thread they wrote it in.
+func (s *Service) tell(ctx context.Context, w Workspace, e Event, says NoticeSays) error {
+	return s.words.Tell(ctx, Notice{Workspace: w, Channel: e.Channel, User: e.User, Thread: e.ThreadTS, Says: says})
 }
 
 func cameToIf(did bool, what string) string {
