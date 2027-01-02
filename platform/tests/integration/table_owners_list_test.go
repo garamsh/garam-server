@@ -357,6 +357,9 @@ var tableOwners = map[string]map[string]companyData{
 			"confirmed_version": "the version they saw, which says nothing without them",
 		}),
 	},
+	"directmessage": {
+		"direct_messages": out(outChat),
+	},
 	"teammail": {
 		"team_mail": out(outChat),
 	},

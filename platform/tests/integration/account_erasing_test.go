@@ -152,6 +152,7 @@ var seededWith = map[string]map[string]string{
 	"preview_sessions":            {"sandbox": "repeat('0', 32)"},
 	"registered_bots":             {"grn": "'grn:root/iam/bot/' || gen_random_uuid()", "isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},
 	"service_erasures":            {"service": "'cowork'"},
+	"direct_messages":             {"body_sealed": sealedAtOne, "key_version": "1", "sender_grn": "'grn:root/iam/user/' || gen_random_uuid()", "recipient_grn": "'grn:root/iam/user/' || gen_random_uuid()"},
 	"remote_approvals":            {"approval_id": bytesOf16},
 	"remote_claims":               {"device_id": bytesOf32},
 	"remote_devices":              {"device_id": bytesOf32, "identity_key": bytesOf65, "approval_key": bytesOf65},

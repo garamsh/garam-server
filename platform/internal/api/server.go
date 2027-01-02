@@ -24,6 +24,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
+	"github.com/garamsh/garam-server/platform/internal/directmessage"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
@@ -196,7 +197,7 @@ type Server struct {
 	mailbox message.Mailbox
 	// teamMail keeps the mail of teams; nil answers its routes
 	// unavailable, and leaves receivedBy out of what is answered.
-	teamMail *teammail.Service
+	teamMail       *teammail.Service
 	directMessages directmessage.Store
 	// presenceStream is what streamPresence follows, nil where the
 	// server follows none.

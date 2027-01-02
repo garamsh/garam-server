@@ -33,7 +33,7 @@ func (s *Server) directCall(r *http.Request, orgSlug apigen.Org) (*caller, error
 	if s.directMessages == nil {
 		return nil, errNoDirectMessages
 	}
-	return s.reachingCaller(r, orgGRN(orgSlug), u)
+	return s.reachingCaller(r, orgSlug, u)
 }
 
 // personAt is the person at address, and ErrNotFound where it is no
