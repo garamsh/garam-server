@@ -687,6 +687,11 @@ func refsOf(orgGRN grn.GRN, l accessLine, owners map[grn.GRN]grn.GRN) accessRefs
 		} else if subject.ServiceType == bot.ServiceType {
 			a.owner = owners[subject]
 		}
+		for _, t := range []*policyrelay.AuditTied{rec.Undoes, rec.UndoneBy} {
+			if t != nil {
+				a.inValues = append(a.inValues, parsed(t.Subject), parsed(t.Actor))
+			}
+		}
 		a.item = parsed(rec.Resource)
 		if rec.Kind == policyrelay.AuditWrite && len(rec.PolicyIDs) > 0 {
 			if a.item = parsed(rec.PolicyIDs[0]); a.item.IsZero() {
@@ -740,6 +745,9 @@ func (s *Server) accessLines(r *http.Request, c *caller, names *accessNames, lin
 		}
 	}
 
+	// A line is offered to be undone only to who could press it.
+	_, notByHand := s.byHand(r, errUndoByPerson)
+
 	refs := make([]accessRefs, len(lines))
 	var all []grn.GRN
 	for i, l := range lines {
@@ -790,6 +798,7 @@ func (s *Server) accessLines(r *http.Request, c *caller, names *accessNames, lin
 			openingLine(&line, names, a, l.opening)
 		default:
 			recordLine(&line, names, a, l.record)
+			line.Undoable = notByHand == nil && l.record.Undoable
 		}
 		out[i] = line
 	}
@@ -984,7 +993,7 @@ func staffLine(line *apigen.AccessLogLine, names *accessNames, a accessRefs, rea
 }
 
 func recordLine(line *apigen.AccessLogLine, names *accessNames, a accessRefs, rec *policyrelay.AuditRecord) {
-	line.Id = "p" + strconv.FormatInt(rec.ID, 10)
+	line.Id = idOfRecord(rec.ID)
 	// A write with no writer is one the service made itself.
 	if rec.Subject == "" && rec.Actor == "" {
 		line.Who = apigen.AccessLogActor{Kind: apigen.AccessLogActorGaram}
@@ -1001,10 +1010,34 @@ func recordLine(line *apigen.AccessLogLine, names *accessNames, a accessRefs, re
 		return
 	}
 	line.Kind = apigen.AccessLogKind(accesslog.KindRules)
-	line.Event = "rule." + strings.TrimPrefix(rec.Outcome, "rule.")
+	line.Event = ruleEvent(rec.Outcome)
 	line.Before = ruleValues(line.Item != nil, rec.VersionFrom, rec.NameFrom)
 	line.After = ruleValues(line.Item != nil, rec.VersionTo, rec.NameTo)
+	ruleTies(line, names, rec)
 }
+
+// ruleTies is the other line of an undoing: the one that undid this
+// rule's line, and the one this line undid.
+func ruleTies(line *apigen.AccessLogLine, names *accessNames, rec *policyrelay.AuditRecord) {
+	if by := rec.UndoneBy; by != nil {
+		who := parsed(by.Actor)
+		if who.IsZero() {
+			who = parsed(by.Subject)
+		}
+		line.UndoneBy = &apigen.AccessLogUndo{Id: idOfRecord(by.ID), At: by.At.UTC(), Who: actorOf(names, who)}
+	}
+	if of := rec.Undoes; of != nil {
+		line.Undoes = &apigen.AccessLogUndone{
+			Id: idOfRecord(of.ID), At: of.At.UTC(), Event: ruleEvent(of.Outcome),
+			Before: ruleValues(false, of.VersionFrom, ""),
+			After:  ruleValues(false, of.VersionTo, ""),
+		}
+	}
+}
+
+func idOfRecord(id int64) string { return string(lineOfRecord) + strconv.FormatInt(id, 10) }
+
+func ruleEvent(outcome string) string { return "rule." + strings.TrimPrefix(outcome, "rule.") }
 
 // ruleValues is a rule's version and name before or after a write.
 func ruleValues(readable bool, version int32, name string) *apigen.AccessLogValues {
