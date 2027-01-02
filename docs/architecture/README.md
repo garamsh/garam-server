@@ -3019,7 +3019,8 @@ ADRs:
   owner roles; the connection token's answer names `kind` and
   `user_agent_comment`; an organization's token goes only to a level-2
   deployment; introspection answers the actor beside a matching
-  `dpop_jkt`; amends 0372 decision 1; accepted
+  `dpop_jkt`; amends 0372 decision 1; accepted; superseded in part by
+  0501
 - [0376](./adr/0376-codehub-asks-to-propose-to-a-repository-and-it-is-held-as-release-is.md)
   — codehub asks `codehub:repo.propose` of a whole repository, held by
   owners and administrators as `repo.release` is; no action contains
@@ -3615,6 +3616,10 @@ ADRs:
   — an automation of a cluster's bot is one sealed row its maker alone
   reads; the bot makes it off at a turn of theirs and the press of its
   card turns it on; accepted, built in part
+- [0501](./adr/0501-a-person-writes-to-another-by-themself-where-message-send-is-asked-on-the-organization.md)
+  — the system policy lets a person with no actor send
+  `message.send` on the organization, to write to one of its people;
+  supersedes 0374 in part; accepted, built in part
 - [0502](./adr/0502-which-guardrail-says-who-may-give-a-bot-work-is-read-from-its-text.md)
   — no GRN of a bot's guardrail is kept: which one says who may give it
   work is read from its text; supersedes 0475 in part; accepted, built

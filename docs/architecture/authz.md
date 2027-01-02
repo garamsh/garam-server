@@ -479,7 +479,10 @@ the bot as actor, which the service allows only where it allows both;
 so `message.send`, `bot.tool-call`, `bot.site-reach` and
 `bot.secret-use` apply to a `User` as well as a bot, and
 `role-owner`, `role-admin` and `role-member` hold them beside
-`role-worker`.
+`role-worker`. A person with no actor is allowed one of them,
+`message.send` asked on the organization, which is writing to one of its
+people
+([ADR-0501](./adr/0501-a-person-writes-to-another-by-themself-where-message-send-is-asked-on-the-organization.md)).
 
 [ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
 removes every permission that read a bot's ownership or a bot's type.
