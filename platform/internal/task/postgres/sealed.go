@@ -45,8 +45,10 @@ type (
 		For   string `json:"for,omitempty"`
 	}
 	questionSaid struct {
-		Text    string       `json:"text"`
-		Buttons []buttonSaid `json:"buttons,omitempty"`
+		Text     string       `json:"text"`
+		Context  string       `json:"context,omitempty"`
+		Multiple bool         `json:"multiple,omitempty"`
+		Buttons  []buttonSaid `json:"buttons,omitempty"`
 	}
 	buttonSaid struct {
 		Label string           `json:"label"`
@@ -61,6 +63,7 @@ type (
 	}
 	answerSaid struct {
 		Button *int   `json:"button,omitempty"`
+		Picks  []int  `json:"picks,omitempty"`
 		Words  string `json:"words,omitempty"`
 	}
 )

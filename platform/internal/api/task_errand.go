@@ -226,6 +226,7 @@ func (v taskViewing) errandAsked(e task.Errand, bot apigen.TaskPerson) *apigen.T
 		Yours: v.who == e.Owner && q.Answer == nil && e.State == rules.ErrandAsking && v.errands.may == apigen.TaskMayErrandYes,
 	}
 	if q.Kind == task.ErrandAsksQuestion {
+		out.Context = optional(q.Asks.Context)
 		buttons := make([]apigen.TaskButton, 0, len(q.Asks.Buttons))
 		for _, b := range q.Asks.Buttons {
 			buttons = append(buttons, apigen.TaskButton{Label: b.Label, Kind: apigen.TaskButtonKind(b.Kind), Note: optional(b.Note)})

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -148,17 +149,25 @@ func exported(org grn.GRN, w orgexport.Writer, s task.State, moves []task.Moved,
 		})
 	}
 	for _, q := range questions {
-		asked := orgexport.TaskQuestion{ID: q.ID, By: q.By, At: q.At, Text: q.Question.Text, WithdrawnAt: q.WithdrawnAt}
+		asked := orgexport.TaskQuestion{ID: q.ID, By: q.By, At: q.At, Text: q.Question.Text, Context: q.Question.Context, WithdrawnAt: q.WithdrawnAt}
 		for _, b := range q.Question.Buttons {
 			asked.Buttons = append(asked.Buttons, orgexport.TaskButton{Label: b.Label, Kind: string(b.Kind), Note: b.Note})
 		}
-		if a := q.Answer; a != nil && a.Button == nil && a.Words == "" {
+		if a := q.Answer; a != nil && a.Button == nil && len(a.Picks) == 0 && a.Words == "" {
 			w.Pass(itself)
 		} else if a != nil {
 			asked.Answer = &orgexport.TaskAnswer{By: a.By, At: a.At, Words: a.Words}
-			if a.Button != nil && *a.Button >= 0 && *a.Button < len(asked.Buttons) {
-				asked.Answer.Button = asked.Buttons[*a.Button].Label
+			places := a.Picks
+			if a.Button != nil {
+				places = []int{*a.Button}
 			}
+			var labels []string
+			for _, b := range places {
+				if b >= 0 && b < len(asked.Buttons) {
+					labels = append(labels, asked.Buttons[b].Label)
+				}
+			}
+			asked.Answer.Button = strings.Join(labels, ", ")
 		}
 		out.Questions = append(out.Questions, asked)
 	}

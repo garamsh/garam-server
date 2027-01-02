@@ -79,43 +79,52 @@ func (s *Server) cardBot(r *http.Request, orgSlug apigen.Org) (*caller, error) {
 }
 
 // draftOf checks what a bot asks with, by lib/card's rules, and answers
-// its choices and the contacts it names.
-func draftOf(body apigen.ChatCardDraft) ([]card.Choice, []string, error) {
+// it as it is kept: its choices with their places, and the contacts it
+// names.
+func draftOf(body apigen.ChatCardDraft) (card.Draft, error) {
+	var none card.Draft
 	kind := card.Kind(body.Kind)
+	multiple := body.Multiple != nil && *body.Multiple
 	if (kind == chat.KindAutomation) != (body.Automation != nil) {
-		return nil, nil, chat.ErrCardDraft
+		return none, chat.ErrCardDraft
 	}
 	if kind == chat.KindAutomation {
-		// Its message keeps to the rules of every card's.
-		asked := card.Draft{Kind: card.KindChoose, Message: body.Message, Choices: []card.Choice{{Title: "on"}}}
-		if body.Task != nil || body.Choices != nil || body.Contacts != nil || card.Check(asked) != nil {
-			return nil, nil, chat.ErrCardDraft
+		// Its words keep to the rules of every card's.
+		asked := card.Draft{
+			Kind: card.KindChoose, Message: body.Message, Context: chatQuery(body.Context),
+			Choices: []card.Choice{{Title: "on"}},
 		}
-		return nil, nil, nil
+		if body.Task != nil || body.Choices != nil || body.Contacts != nil || multiple || card.Check(asked) != nil {
+			return none, chat.ErrCardDraft
+		}
+		return card.Draft{Kind: kind, Message: asked.Message, Context: asked.Context}, nil
 	}
-	if kind != card.KindChoose && kind != card.KindContact || kind != card.KindChoose && body.Task != nil {
-		return nil, nil, chat.ErrCardDraft
+	// A task's question a card draws takes one answer.
+	if kind != card.KindChoose && kind != card.KindContact ||
+		body.Task != nil && (kind != card.KindChoose || multiple) {
+		return none, chat.ErrCardDraft
 	}
-	d := card.Draft{Kind: kind, Message: body.Message}
+	d := card.Draft{Kind: kind, Message: body.Message, Context: chatQuery(body.Context), Multiple: multiple}
 	if body.Choices != nil {
 		for _, one := range *body.Choices {
-			d.Choices = append(d.Choices, card.Choice{Title: one.Label, Note: chatQuery(one.Note)})
+			d.Choices = append(d.Choices, card.Choice{
+				Title: one.Label, Note: chatQuery(one.Note), Recommended: one.Recommended != nil && *one.Recommended,
+			})
 		}
 	}
 	if body.Contacts != nil {
 		d.Refs = *body.Contacts
 	}
 	if err := card.Check(d); err != nil {
-		return nil, nil, chat.ErrCardDraft
+		return none, chat.ErrCardDraft
 	}
-	choices := d.Choices
 	if kind == card.KindContact {
-		choices = make([]card.Choice, len(d.Refs))
+		d.Choices = make([]card.Choice, len(d.Refs))
 	}
-	for i := range choices {
-		choices[i].Const = strconv.Itoa(i)
+	for i := range d.Choices {
+		d.Choices[i].Const = strconv.Itoa(i)
 	}
-	return choices, d.Refs, nil
+	return d, nil
 }
 
 // asBot is bot acting in org with its own permissions for actions,
@@ -183,7 +192,7 @@ func (s *Server) askCard(r *http.Request, orgSlug apigen.Org) error {
 	if err := decodeJSON(r, &body); err != nil {
 		return err
 	}
-	choices, targets, err := draftOf(body)
+	draft, err := draftOf(body)
 	if err != nil {
 		return err
 	}
@@ -207,17 +216,18 @@ func (s *Server) askCard(r *http.Request, orgSlug apigen.Org) error {
 	}
 	asking := chat.Card{
 		Card: card.Card{
-			ID: uuid.NewString(), Kind: card.Kind(body.Kind), Message: body.Message, Choices: choices, State: card.StateOpen,
+			ID: uuid.NewString(), Kind: draft.Kind, Message: draft.Message, Context: draft.Context,
+			Choices: draft.Choices, Multiple: draft.Multiple, State: card.StateOpen,
 		},
 		Org: c.org, Bot: c.user.GRN.String(), Person: turn.Person, Turn: turn.Message,
-		CardKept: chat.CardKept{Targets: targets, Owner: c.user.OnBehalfOf.String()},
+		CardKept: chat.CardKept{Targets: draft.Refs, Owner: c.user.OnBehalfOf.String()},
 	}
 	if asking.Kind == card.KindContact {
 		bot := asBot(c.org, c.user.GRN, c.user.OnBehalfOf, contactActions...)
-		if asking.Facts, err = s.cardContacts(ctx, bot, targets); err != nil {
+		if asking.Facts, err = s.cardContacts(ctx, bot, draft.Refs); err != nil {
 			return err
 		}
-		for i := range targets {
+		for i := range draft.Refs {
 			// Which one is not named is not said.
 			if asking.Fact(card.FactName, strconv.Itoa(i)) == "" {
 				return errNoCardTarget
@@ -562,10 +572,14 @@ func (s *Server) answerCard(r *http.Request, orgSlug apigen.Org, id string) (cha
 	if err != nil {
 		return none, nil, err
 	}
+	var picked []string
+	if body.Picks != nil {
+		picked = *body.Picks
+	}
 	a := chat.CardAnswer{
 		Org: c.org, Person: me, ID: id, Revision: body.Revision, GoesOn: true,
 		Answer: card.Answer{
-			Action: card.Action(body.Action), Pick: chatQuery(body.Pick), Words: chatQuery(body.Words),
+			Action: card.Action(body.Action), Pick: chatQuery(body.Pick), Picks: picked, Words: chatQuery(body.Words),
 			By: me, At: time.Now().UTC(),
 		},
 	}
@@ -602,10 +616,19 @@ func cardToAPI(c chat.Card) apigen.ChatCard {
 	}
 	for _, one := range c.Choices {
 		choice := apigen.ChatCardChoice{Const: one.Const, Title: one.Title}
+		if one.Recommended {
+			choice.Recommended = &one.Recommended
+		}
 		if one.Note != "" {
 			choice.Note = &one.Note
 		}
 		out.Choices = append(out.Choices, choice)
+	}
+	if c.Context != "" {
+		out.Context = &c.Context
+	}
+	if c.Multiple {
+		out.Multiple = &c.Multiple
 	}
 	for _, one := range c.Facts {
 		fact := apigen.ChatCardFact{Name: one.Name, Value: one.Value}
@@ -627,6 +650,9 @@ func cardToAPI(c chat.Card) apigen.ChatCard {
 		answer := apigen.ChatCardAnswer{Action: apigen.ChatCardAnswerAction(a.Action), By: a.By, At: a.At}
 		if a.Pick != "" {
 			answer.Pick = &a.Pick
+		}
+		if len(a.Picks) > 0 {
+			answer.Picks = &a.Picks
 		}
 		if a.Words != "" {
 			answer.Words = &a.Words

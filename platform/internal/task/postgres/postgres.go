@@ -328,7 +328,7 @@ func (t onTask) questions(ctx context.Context, rows []db.ListQuestionsRow) ([]ta
 		if err := t.key.open(ctx, task.ColumnQuestion, r.ID.Bytes, r.KeyVersion, r.Said, &said); err != nil {
 			return nil, err
 		}
-		a := task.Asked{ID: uuid.UUID(r.ID.Bytes).String(), By: r.ByGrn, At: r.At.Time, Question: rules.Question{Text: said.Text}, Outside: r.Outside}
+		a := task.Asked{ID: uuid.UUID(r.ID.Bytes).String(), By: r.ByGrn, At: r.At.Time, Question: rules.Question{Text: said.Text, Context: said.Context, Multiple: said.Multiple}, Outside: r.Outside}
 		for _, b := range said.Buttons {
 			a.Question.Buttons = append(a.Question.Buttons, rules.Button(b))
 		}
@@ -340,7 +340,7 @@ func (t onTask) questions(ctx context.Context, rows []db.ListQuestionsRow) ([]ta
 			if err := t.key.open(ctx, task.ColumnAnswer, r.ID.Bytes, r.AnswerKeyVersion.Int32, r.AnswerSaid, &answer); err != nil {
 				return nil, err
 			}
-			a.Answer = &task.Answered{Button: answer.Button, Words: answer.Words, By: r.AnswerBy.String, At: r.AnswerAt.Time, Outside: r.AnswerOutside}
+			a.Answer = &task.Answered{Button: answer.Button, Picks: answer.Picks, Words: answer.Words, By: r.AnswerBy.String, At: r.AnswerAt.Time, Outside: r.AnswerOutside}
 		}
 		out = append(out, a)
 	}
@@ -389,7 +389,7 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 	if c.Ask != nil {
 		id := uuid.New()
 		move.Question = id.String()
-		said := questionSaid{Text: c.Ask.Text}
+		said := questionSaid{Text: c.Ask.Text, Context: c.Ask.Context, Multiple: c.Ask.Multiple}
 		for _, b := range c.Ask.Buttons {
 			said.Buttons = append(said.Buttons, buttonSaid(b))
 		}
@@ -411,7 +411,7 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 		if err != nil {
 			return task.ErrUnknownQuestion
 		}
-		version, held, err := t.key.seal(ctx, task.ColumnAnswer, question, answerSaid{Button: c.Answer.Button, Words: c.Answer.Words})
+		version, held, err := t.key.seal(ctx, task.ColumnAnswer, question, answerSaid{Button: c.Answer.Button, Picks: c.Answer.Picks, Words: c.Answer.Words})
 		if err != nil {
 			return err
 		}
@@ -921,9 +921,9 @@ func (s *Store) Move(ctx context.Context, org grn.GRN, by task.Actor, id string,
 }
 
 // Answer implements task.Repository.
-func (s *Store) Answer(ctx context.Context, org grn.GRN, by task.Actor, id, question string, button *int, words string) (task.State, error) {
+func (s *Store) Answer(ctx context.Context, org grn.GRN, by task.Actor, id, question string, button *int, picks []int, words string) (task.State, error) {
 	return s.write(ctx, org, by, id, "answer a question", false, func(_ onTask, cur task.State) (task.Change, error) {
-		return cur.Answer(by, question, button, words)
+		return cur.Answer(by, question, button, picks, words)
 	})
 }
 

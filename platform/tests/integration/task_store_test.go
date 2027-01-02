@@ -75,7 +75,7 @@ func TestTaskStore_OnlyWhoIsInATaskReachesIt(t *testing.T) {
 	assert.ErrorIs(t, err, task.ErrNotFound)
 	_, err = w.tasks.Move(ctx, w.org, w.cara, made.ID, task.Step{Move: rules.MoveFinish, Over: made.Last.ID})
 	assert.ErrorIs(t, err, task.ErrNotFound)
-	_, err = w.tasks.Answer(ctx, w.org, w.cara, made.ID, uuid.NewString(), nil, "yes")
+	_, err = w.tasks.Answer(ctx, w.org, w.cara, made.ID, uuid.NewString(), nil, nil, "yes")
 	assert.ErrorIs(t, err, task.ErrNotFound)
 	_, err = w.tasks.Withdraw(ctx, w.org, w.cara, made.ID, uuid.NewString())
 	assert.ErrorIs(t, err, task.ErrNotFound)
@@ -128,13 +128,13 @@ func TestTaskStore_AQuestionIsAnsweredOnceAndMovesTheTask(t *testing.T) {
 
 	button := 0
 	question := asked.Questions[0].ID
-	answered, err := w.tasks.Answer(ctx, w.org, w.cara, made.ID, question, &button, "")
+	answered, err := w.tasks.Answer(ctx, w.org, w.cara, made.ID, question, &button, nil, "")
 	require.NoError(t, err)
 	assert.Equal(t, rules.StatusPlanned, answered.Head.Status)
 	assert.Empty(t, answered.Head.Next)
 	require.NotNil(t, answered.Questions[0].Answer)
 	assert.Equal(t, w.cara.ID, answered.Questions[0].Answer.By)
-	_, err = w.tasks.Answer(ctx, w.org, w.cara, made.ID, question, &button, "")
+	_, err = w.tasks.Answer(ctx, w.org, w.cara, made.ID, question, &button, nil, "")
 	assert.ErrorIs(t, err, task.ErrAnswered)
 	_, err = w.tasks.Read(ctx, w.org, w.cara.ID, made.ID)
 	require.NoError(t, err, "and stays in it once answered")
@@ -170,7 +170,7 @@ func TestTaskStore_AGivenOnTaskTakesBackItsQuestions(t *testing.T) {
 	_, err := w.tasks.Read(ctx, w.org, w.bob.ID, made.ID)
 	assert.ErrorIs(t, err, task.ErrNotFound, "a former assignee who was asked nothing is out of it")
 
-	_, err = w.tasks.Answer(ctx, w.org, w.ada, made.ID, given.Questions[0].ID, nil, "yes")
+	_, err = w.tasks.Answer(ctx, w.org, w.ada, made.ID, given.Questions[0].ID, nil, nil, "yes")
 	assert.ErrorIs(t, err, task.ErrQuestionWithdrawn)
 }
 

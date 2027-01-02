@@ -130,7 +130,7 @@ func TestTaskAskers_AnAnswerAddsWhoAnswered(t *testing.T) {
 	w := newAskedWorld(t, "askedanswer")
 	w.made = w.move(t, w.bob, w.made, task.Step{Move: rules.MoveAsk, To: w.ada.ID, Ask: &rules.Question{Text: "Where?"}})
 	on := w.run(w.made.ID, w.bob.ID)
-	_, err := w.tasks.Answer(t.Context(), w.org, w.ada, w.made.ID, w.made.Questions[0].ID, nil, "Here")
+	_, err := w.tasks.Answer(t.Context(), w.org, w.ada, w.made.ID, w.made.Questions[0].ID, nil, nil, "Here")
 	require.NoError(t, err)
 	who, _, _ := w.askers(on)
 	assert.Equal(t, sorted(w.ada.ID, w.bob.ID), who)

@@ -8,15 +8,20 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/task"
-	"github.com/garamsh/garam/lib/cowork"
 	rules "github.com/garamsh/garam/lib/task"
 )
 
 // askTaskOwner asks the owner what a run of a task's errand asks.
 func (s *Server) askTaskOwner(w http.ResponseWriter, r *http.Request, c *caller, q document.ErrandQuestion) {
 	asked := task.ErrandQuestion{
-		Kind: task.ErrandAsk(q.Kind), Asks: taskQuestionOf(q.Asks), HandedBack: (*task.ErrandHandBack)(q.HandedBack),
+		Kind: task.ErrandAsk(q.Kind), Asks: taskQuestionOf(q), HandedBack: (*task.ErrandHandBack)(q.HandedBack),
 		Skill: q.Skill, Length: q.Length,
+	}
+	if asked.Asks.Context != "" {
+		if err := asked.Asks.Check(); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	if err := s.mayOnTaskErrand(r, c, org.ActionTaskWrite); err != nil {
 		writeError(w, err)
@@ -84,10 +89,10 @@ func (s *Server) askedToRead(r *http.Request, c *caller, page string) (about tas
 	return task.ErrandPage(bound.Pages[0]), bound.Many, nil
 }
 
-// taskQuestionOf is q as a task keeps one.
-func taskQuestionOf(q cowork.Question) rules.Question {
-	out := rules.Question{Text: q.Text}
-	for _, b := range q.Buttons {
+// taskQuestionOf is what q asks as a task keeps it.
+func taskQuestionOf(q document.ErrandQuestion) rules.Question {
+	out := rules.Question{Text: q.Asks.Text, Context: q.Context}
+	for _, b := range q.Asks.Buttons {
 		out.Buttons = append(out.Buttons, rules.Button{Label: b.Label, Kind: rules.ButtonKind(b.Kind), Note: b.Note})
 	}
 	return out

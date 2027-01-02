@@ -51,7 +51,7 @@ func TestTaskInbox_WhatHappensInATaskIsARowForThoseItIsNewsTo(t *testing.T) {
 	asked := w.move(t, w.bob, took, task.Step{Move: rules.MoveAsk, To: cara, Ask: &rules.Question{Text: "Which?"}})
 	assert.ElementsMatch(t, []string{cara + " move"}, inboxTaken(t, w))
 
-	answered, err := w.tasks.Answer(ctx, w.org, w.cara, made.ID, asked.Questions[0].ID, nil, "that one")
+	answered, err := w.tasks.Answer(ctx, w.org, w.cara, made.ID, asked.Questions[0].ID, nil, nil, "that one")
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{bob + " move"}, inboxTaken(t, w))
 
@@ -112,7 +112,7 @@ func TestTaskInbox_WhoLeavesATaskTakesTheirQuestionWithThem(t *testing.T) {
 	require.NoError(t, w.pool.QueryRow(ctx, `SELECT parts FROM task_changes ORDER BY version DESC LIMIT 1`).Scan(&parts))
 	assert.ElementsMatch(t, []string{task.PartAccountable, task.PartQuestion}, parts)
 
-	_, err = w.tasks.Answer(ctx, w.org, w.cara, made.ID, question, nil, "that one")
+	_, err = w.tasks.Answer(ctx, w.org, w.cara, made.ID, question, nil, nil, "that one")
 	require.ErrorIs(t, err, task.ErrQuestionWithdrawn)
 	assert.Empty(t, inboxTaken(t, w))
 	_, err = w.tasks.Read(ctx, w.org, bob, made.ID)
@@ -232,7 +232,7 @@ func TestTaskInbox_AnAnsweredQuestionStaysAsItsAskerLeaves(t *testing.T) {
 	held, err := w.tasks.Edit(ctx, w.org, w.ada, made.ID, task.Edit{Accountable: &bob, Version: made.Version})
 	require.NoError(t, err)
 	asked := w.move(t, w.bob, held, task.Step{Move: rules.MoveAssign, To: cara, Ask: &rules.Question{Text: "Which?"}})
-	answered, err := w.tasks.Answer(ctx, w.org, w.cara, made.ID, asked.Questions[0].ID, nil, "that one")
+	answered, err := w.tasks.Answer(ctx, w.org, w.cara, made.ID, asked.Questions[0].ID, nil, nil, "that one")
 	require.NoError(t, err)
 
 	left, err := w.tasks.Edit(ctx, w.org, w.ada, made.ID, task.Edit{Accountable: &ada, Version: answered.Version})

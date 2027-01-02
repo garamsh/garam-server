@@ -263,7 +263,7 @@ func TestGivenWork_AnAnswerToItsQuestionGoesOn(t *testing.T) {
 	_, again := w.poll(first.Cursor)
 	require.False(t, again, "its own moves start nothing")
 
-	_, err := w.tasks.Answer(w.by(w.ada), w.org, w.ada, made.ID, asked.Questions[0].ID, nil, "The top one.")
+	_, err := w.tasks.Answer(w.by(w.ada), w.org, w.ada, made.ID, asked.Questions[0].ID, nil, nil, "The top one.")
 	require.NoError(t, err)
 	next, ok := w.poll("")
 	require.True(t, ok)

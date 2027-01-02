@@ -60,7 +60,7 @@ func (h *heardTasks) Move(_ context.Context, _ grn.GRN, by task.Actor, _ string,
 	return task.State{}, task.ErrNotFound
 }
 
-func (h *heardTasks) Answer(_ context.Context, _ grn.GRN, by task.Actor, _, _ string, _ *int, _ string) (task.State, error) {
+func (h *heardTasks) Answer(_ context.Context, _ grn.GRN, by task.Actor, _, _ string, _ *int, _ []int, _ string) (task.State, error) {
 	h.heard("answer", by)
 	return task.State{}, task.ErrNotFound
 }

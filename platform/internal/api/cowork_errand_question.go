@@ -28,6 +28,7 @@ func (s *Server) AskMyOwner(w http.ResponseWriter, r *http.Request, _ apigen.Err
 		switch q.Kind {
 		case document.ErrandAsksQuestion:
 			q.Asks = *questionFromAPI(&apigen.CoworkQuestionDraft{Text: chatQuery(body.Text), Buttons: body.Buttons})
+			q.Context = chatQuery(body.Context)
 		case document.ErrandAsksRead:
 			q.Asks.Text, q.Pages = chatQuery(body.Text), []document.ErrandPage{{Page: chatQuery(body.Page)}}
 		case document.ErrandAsksCopy:

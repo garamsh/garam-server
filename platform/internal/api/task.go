@@ -270,11 +270,18 @@ func (v taskViewing) question(t rules.Task, q task.Asked) apigen.TaskQuestion {
 		Id: q.ID, Text: q.Question.Text, Buttons: make([]apigen.TaskButton, 0, len(q.Question.Buttons)),
 		By: v.person(q.By), At: q.At, Yours: q.Open() && t.Answers(v.who, q.By), WithdrawnAt: q.WithdrawnAt, Outside: &q.Outside,
 	}
+	out.Context = optional(q.Question.Context)
+	if q.Question.Multiple {
+		out.Multiple = &q.Question.Multiple
+	}
 	for _, b := range q.Question.Buttons {
 		out.Buttons = append(out.Buttons, apigen.TaskButton{Label: b.Label, Kind: apigen.TaskButtonKind(b.Kind), Note: optional(b.Note)})
 	}
 	if a := q.Answer; a != nil {
 		out.Answer = &apigen.TaskAnswer{Button: a.Button, Words: optional(a.Words), By: v.person(a.By), At: a.At, Outside: &a.Outside}
+		if len(a.Picks) > 0 {
+			out.Answer.Picks = &a.Picks
+		}
 		if a.Button != nil && *a.Button < len(q.Question.Buttons) {
 			out.Answer.Label = &q.Question.Buttons[*a.Button].Label
 		}
@@ -512,7 +519,7 @@ func taskQuestionFromAPI(q *apigen.TaskQuestionDraft) *rules.Question {
 	if q == nil {
 		return nil
 	}
-	out := &rules.Question{Text: q.Text}
+	out := &rules.Question{Text: q.Text, Context: chatQuery(q.Context), Multiple: q.Multiple != nil && *q.Multiple}
 	if q.Buttons != nil {
 		for _, b := range *q.Buttons {
 			out.Buttons = append(out.Buttons, rules.Button{Label: b.Label, Kind: rules.ButtonKind(b.Kind), Note: chatQuery(b.Note)})
@@ -948,7 +955,11 @@ func (s *Server) AnswerTaskQuestion(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	t, err := s.tasks.Answer(r.Context(), c.org, by, id, question, body.Button, chatQuery(body.Words))
+	var picks []int
+	if body.Picks != nil {
+		picks = *body.Picks
+	}
+	t, err := s.tasks.Answer(r.Context(), c.org, by, id, question, body.Button, picks, chatQuery(body.Words))
 	if err != nil {
 		s.writeTaskConflict(w, r, c, id, question, err)
 		return

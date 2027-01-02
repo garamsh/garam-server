@@ -178,8 +178,9 @@ func chooseDraft() platformsdk.ChatCardDraft {
 	return platformsdk.ChatCardDraft{
 		Kind: "choose", Message: secret + " which one?",
 		Choices: &[]struct {
-			Label string  `json:"label"`
-			Note  *string `json:"note,omitempty"`
+			Label       string  `json:"label"`
+			Note        *string `json:"note,omitempty"`
+			Recommended *bool   `json:"recommended,omitempty"`
 		}{{Label: secret + " one", Note: &note}, {Label: "two"}},
 	}
 }
@@ -697,4 +698,109 @@ func TestMigration000234_ChatCardsGoBackAndComeUpAgain(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM bot_chat_cards`))
+}
+
+// severalDraft is a card that takes several answers and suggests two,
+// asked in a situation.
+func severalDraft() platformsdk.ChatCardDraft {
+	d := chooseDraft()
+	situation, yes := secret+" situation", true
+	d.Context, d.Multiple = &situation, &yes
+	for i := range *d.Choices {
+		(*d.Choices)[i].Recommended = &yes
+	}
+	return d
+}
+
+func (w cardWorld) picks(c platformsdk.ChatCard, picks ...string) *platformsdk.AnswerChatCardResponse {
+	w.t.Helper()
+	res, err := w.person(w.owner).AnswerChatCardWithResponse(context.Background(), platformsdk.Org(w.org.Identifier),
+		c.Id, platformsdk.ChatCardAnswerDraft{Action: "accept", Revision: c.Revision, Picks: &picks})
+	require.NoError(w.t, err)
+	return res
+}
+
+func TestChatCard_ItKeepsItsSituationAndTakesSeveralAnswers(t *testing.T) {
+	w := newCardWorld(t, "cardseveral")
+	status, reason := w.put(severalDraft())
+	require.Equal(t, http.StatusNoContent, status, reason)
+
+	c := w.waiting()
+	require.NotNil(t, c.Context)
+	assert.Equal(t, secret+" situation", *c.Context)
+	require.NotNil(t, c.Multiple)
+	assert.True(t, *c.Multiple)
+	for _, one := range c.Choices {
+		require.NotNil(t, one.Recommended)
+		assert.True(t, *one.Recommended)
+	}
+	assert.Empty(t, found(t, w.pool, secret+" "), "no table holds a word of it")
+
+	res := w.picks(c, "1", "0")
+	require.NotNil(t, res.JSON200, string(res.Body))
+	require.NotNil(t, res.JSON200.Card.Answer.Picks)
+	assert.Equal(t, []string{"0", "1"}, *res.JSON200.Card.Answer.Picks)
+	assert.Nil(t, res.JSON200.Card.Answer.Pick)
+	assert.Equal(t, secret+" one, two", res.JSON200.Message.Body)
+	note, err := w.cards.Note(context.Background(), w.org, res.JSON200.Message.Id)
+	require.NoError(t, err)
+	assert.Contains(t, note, "places 0, 1", "the bot is told what was pressed")
+}
+
+// An app that knows no Multiple presses one button alone.
+func TestChatCard_OnePressOfSeveralIsOnePick(t *testing.T) {
+	w := newCardWorld(t, "cardoldapp")
+	status, reason := w.put(severalDraft())
+	require.Equal(t, http.StatusNoContent, status, reason)
+	c := w.waiting()
+	res := w.press(w.owner, c.Id, c.Revision, "accept", "1", "")
+	require.NotNil(t, res.JSON200, string(res.Body))
+	assert.Equal(t, "1", *res.JSON200.Card.Answer.Pick)
+	assert.Equal(t, []string{"1"}, *res.JSON200.Card.Answer.Picks)
+	assert.Equal(t, "two", res.JSON200.Message.Body)
+}
+
+func TestChatCard_APressOfAnotherSituationAnswersNothing(t *testing.T) {
+	w := newCardWorld(t, "cardsituation")
+	status, reason := w.put(severalDraft())
+	require.Equal(t, http.StatusNoContent, status, reason)
+	was := w.waiting()
+	execSQL(t, w.pool, `DELETE FROM bot_chat_cards`)
+	other := severalDraft()
+	situation := "Something else happened"
+	other.Context = &situation
+	status, reason = w.put(other)
+	require.Equal(t, http.StatusNoContent, status, reason)
+
+	now := w.waiting()
+	now.Revision = was.Revision
+	res := w.picks(now, "0")
+	assert.Equal(t, http.StatusConflict, res.StatusCode())
+	assert.Equal(t, "chat.card_changed", cardReason(res.Body))
+}
+
+func TestChatCard_RefusesWhatItsKindDoesNotTake(t *testing.T) {
+	w := newCardWorld(t, "cardrefused")
+	yes, link := true, "See https://example.com"
+	two := severalDraft()
+	two.Multiple = nil
+	linked := chooseDraft()
+	linked.Context = &link
+	contacts := contactDraft(w.sender.String())
+	contacts.Multiple = &yes
+	onATask := severalDraft()
+	onATask.Task = &struct {
+		Id   string `json:"id"`
+		Over string `json:"over"`
+	}{Id: uuid.NewString(), Over: uuid.NewString()}
+	for name, d := range map[string]platformsdk.ChatCardDraft{
+		"two suggestions of one answer": two,
+		"a link in the situation":       linked,
+		"several contacts":              contacts,
+		"several answers on a task":     onATask,
+	} {
+		status, reason := w.put(d)
+		assert.Equal(t, http.StatusBadRequest, status, name)
+		assert.Equal(t, "chat.card_draft", reason, name)
+	}
 }

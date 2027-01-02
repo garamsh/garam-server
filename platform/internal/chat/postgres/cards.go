@@ -38,6 +38,8 @@ func NewCards(keys sealedtext.KeySpace) *Cards { return &Cards{keys: keys} }
 type sealedCard struct {
 	Message  string        `json:"message"`
 	Choices  []card.Choice `json:"choices"`
+	Context  string        `json:"context,omitempty"`
+	Multiple bool          `json:"multiple,omitempty"`
 	Facts    []card.Fact   `json:"facts,omitempty"`
 	Answer   *card.Answer  `json:"answer,omitempty"`
 	Targets  []string      `json:"targets,omitempty"`
@@ -237,7 +239,7 @@ func holdShown(ctx context.Context, t pgx.Tx, c chat.Card) (pgtype.UUID, error) 
 
 func sealCard(ctx context.Context, keys seal.Keys, org, conversation string, c chat.Card) ([]byte, int32, error) {
 	plain, err := json.Marshal(sealedCard{
-		Message: c.Message, Choices: c.Choices, Facts: c.Facts, Answer: c.Answer,
+		Message: c.Message, Context: c.Context, Choices: c.Choices, Multiple: c.Multiple, Facts: c.Facts, Answer: c.Answer,
 		Targets: c.Targets, Owner: c.Owner, Task: c.Task, Question: c.Question,
 		Automation: c.Automation, AutomationVersion: c.AutomationVersion,
 	})
@@ -293,7 +295,7 @@ func cardOf(r cardRow, s sealedCard) (chat.Card, error) {
 	}
 	return chat.Card{
 		Card: card.Card{
-			ID: uuidString(r.ID), Kind: card.Kind(r.Kind), Message: s.Message, Choices: s.Choices, Facts: s.Facts,
+			ID: uuidString(r.ID), Kind: card.Kind(r.Kind), Message: s.Message, Context: s.Context, Choices: s.Choices, Multiple: s.Multiple, Facts: s.Facts,
 			Revision: r.Revision, State: card.State(r.State), Answer: s.Answer, AskedAt: r.AskedAt.Time,
 		},
 		Org: org, Bot: r.BotGrn, Person: r.PersonGrn, Turn: uuidString(r.TurnMessageID),

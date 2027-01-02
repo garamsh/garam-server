@@ -20,6 +20,7 @@ type (
 	errandQuestionSaid struct {
 		Kind       task.ErrandAsk  `json:"kind"`
 		Text       string          `json:"text,omitempty"`
+		Context    string          `json:"context,omitempty"`
 		Buttons    []buttonSaid    `json:"buttons,omitempty"`
 		HandedBack *handedBackSaid `json:"handed_back,omitempty"`
 		Pages      []pageSaid      `json:"pages,omitempty"`
@@ -53,7 +54,7 @@ func (t onTask) errandQuestion(ctx context.Context, r db.GetTaskErrandQuestionRo
 		return task.ErrandQuestion{}, err
 	}
 	out := task.ErrandQuestion{
-		ID: uuid.UUID(r.ID.Bytes).String(), Kind: s.Kind, Asks: rules.Question{Text: s.Text},
+		ID: uuid.UUID(r.ID.Bytes).String(), Kind: s.Kind, Asks: rules.Question{Text: s.Text, Context: s.Context},
 		HandedBack: (*task.ErrandHandBack)(s.HandedBack), At: r.At.Time,
 		Many: s.Many, NoStartOver: s.Stuck, Skill: s.Skill, Length: s.Length, Conversation: int(r.Conversation),
 	}
@@ -100,7 +101,7 @@ func (s *Store) AskOwner(ctx context.Context, e task.OwnErrand, w task.ErrandWor
 		if err != nil {
 			return pgxerr.Classify(err, "ask the bot's owner", task.ErrErrandState, nil)
 		}
-		said := errandQuestionSaid{Kind: asked.Kind, Text: asked.Asks.Text, HandedBack: (*handedBackSaid)(asked.HandedBack), Many: asked.Many, Stuck: asked.NoStartOver, Skill: asked.Skill, Length: asked.Length}
+		said := errandQuestionSaid{Kind: asked.Kind, Text: asked.Asks.Text, Context: asked.Asks.Context, HandedBack: (*handedBackSaid)(asked.HandedBack), Many: asked.Many, Stuck: asked.NoStartOver, Skill: asked.Skill, Length: asked.Length}
 		for _, p := range asked.Pages {
 			said.Pages = append(said.Pages, pageSaid(p))
 		}

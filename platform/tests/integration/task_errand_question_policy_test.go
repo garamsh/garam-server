@@ -203,3 +203,24 @@ func TestTaskErrandQuestion_IsHeldToItsErrandAsItIsKept(t *testing.T) {
 	words := task.ErrandAnswer{Words: "yes"}
 	assert.ErrorIs(t, r.tasks.AnswerOwner(ctx, e, id, session, words, nil), task.ErrErrandOver, "taken back since")
 }
+
+// A run's question keeps the situation it is asked in, which its owner
+// is answered, and one that is no plain text asks nothing (garam
+// ADR-0520).
+func TestTaskErrandQuestion_ItsSituationIsKeptAndHeldToPlainText(t *testing.T) {
+	r := newTaskRun(t)
+	body := asksBoxes("Count every box?")
+	body["context"] = "See https://example.com"
+	status, out := r.asksOwner("/ask", body)
+	require.Equal(t, http.StatusBadRequest, status, out)
+
+	body["context"] = "The shelves were filled last night."
+	status, out = r.asksOwner("/ask", body)
+	require.Equal(t, http.StatusNoContent, status, out)
+	q := r.asked("bob")
+	assert.Equal(t, "The shelves were filled last night.", q["context"])
+	var said []byte
+	require.NoError(t, r.pool.QueryRow(context.Background(),
+		`SELECT said FROM task_errand_questions WHERE id = $1`, q["id"]).Scan(&said))
+	assert.NotContains(t, string(said), "shelves", "sealed")
+}

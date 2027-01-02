@@ -38,7 +38,7 @@ type Repository interface {
 	// [ErrNoAsker].
 	Confirm(ctx context.Context, org grn.GRN, by Actor, id string, version int64,
 		may func(ctx context.Context, bot string) (bool, error)) (State, error)
-	Answer(ctx context.Context, org grn.GRN, by Actor, id, question string, button *int, words string) (State, error)
+	Answer(ctx context.Context, org grn.GRN, by Actor, id, question string, button *int, picks []int, words string) (State, error)
 	Withdraw(ctx context.Context, org grn.GRN, by Actor, id, question string) (State, error)
 	// Moves answers at most max moves of the task, the latest first, from
 	// the one before the move after names, or from the latest where after

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
 	"slices"
@@ -438,16 +439,14 @@ func (v inboxViewing) ofQuestion(out *apigen.InboxRow, t task.State, q task.Aske
 		out.Outcome = &apigen.InboxOutcome{TakenBack: q.WithdrawnAt != nil}
 		if a := q.Answer; a != nil {
 			out.Outcome.At, out.Outcome.By, out.Outcome.Words = a.At, v.sender(a.By), optional(a.Words)
-			if a.Button != nil && *a.Button < len(q.Question.Buttons) {
-				out.Outcome.Label = &q.Question.Buttons[*a.Button].Label
-			}
+			out.Outcome.Label = optional(pressed(q.Question, a))
 		} else {
 			out.Outcome.At = *q.WithdrawnAt
 		}
 		return
 	}
 	drawn := v.question(t.Head.Task, q)
-	out.Ask = &apigen.InboxAsk{Question: &q.ID, Text: inboxLine(drawn.Text), Buttons: drawn.Buttons}
+	out.Ask = &apigen.InboxAsk{Question: &q.ID, Text: inboxLine(drawn.Text), Context: drawn.Context, Multiple: drawn.Multiple, Buttons: drawn.Buttons}
 	if drawn.Yours {
 		out.Reply = apigen.InboxReplyAnswer
 	}
@@ -460,12 +459,25 @@ func answerWords(t task.State, id string) string {
 		if q.ID != id || q.Answer == nil {
 			continue
 		}
-		if b := q.Answer.Button; b != nil && *b < len(q.Question.Buttons) {
-			return q.Question.Buttons[*b].Label
-		}
-		return q.Answer.Words
+		return cmp.Or(pressed(q.Question, q.Answer), q.Answer.Words)
 	}
 	return ""
+}
+
+// pressed is the labels of the buttons a presses of q, empty for an
+// answer in words.
+func pressed(q rules.Question, a *task.Answered) string {
+	places := a.Picks
+	if a.Button != nil {
+		places = []int{*a.Button}
+	}
+	var labels []string
+	for _, b := range places {
+		if b >= 0 && b < len(q.Buttons) {
+			labels = append(labels, q.Buttons[b].Label)
+		}
+	}
+	return strings.Join(labels, ", ")
 }
 
 // inboxOf puts a page of entries into the answer, for a run the rows that

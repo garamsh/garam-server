@@ -110,7 +110,7 @@ func (q ErrandQuestion) Takes(a ErrandAnswer) error {
 		return ErrErrandAnswer
 	}
 	if a.Press == "" {
-		if q.Kind == ErrandAsksReaders || q.Asks.CheckAnswer(a.Button, a.Words) != nil {
+		if q.Kind == ErrandAsksReaders || q.Asks.CheckAnswer(a.Button, nil, a.Words) != nil {
 			return ErrErrandAnswer
 		}
 		return nil

@@ -78,7 +78,10 @@ type ErrandQuestion struct {
 	ID          string
 	Kind        ErrandAsk
 	Asks        cowork.Question
-	Pages       []ErrandPage
+	// Context is what the one asked needs to know, which a task's errand
+	// keeps and a document's has no place for.
+	Context string
+	Pages   []ErrandPage
 	// Skill is the skill that is copied, empty for the bot's
 	// instructions, and Length how many characters are.
 	Skill      string

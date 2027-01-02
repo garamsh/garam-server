@@ -131,13 +131,16 @@ func (a Asked) Marked() bool { return a.Outside || a.Answer != nil && a.Answer.O
 // Open reports whether nobody answered it or took it back.
 func (a Asked) Open() bool { return a.Answer == nil && a.WithdrawnAt == nil }
 
-// Answered is the one answer to a question: a button by its place, or
-// words.
+// Answered is the one answer to a question: a button by its place,
+// several places of one that takes several, or words.
 type Answered struct {
 	Button *int
-	Words  string
-	By     string
-	At     time.Time
+	// Picks are every button pressed of a question that takes several,
+	// and Button is then set where that is one.
+	Picks []int
+	Words string
+	By    string
+	At    time.Time
 	// Outside is whether outside words are in it.
 	Outside bool
 }

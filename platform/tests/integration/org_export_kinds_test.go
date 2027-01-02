@@ -153,9 +153,9 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 	ada, bob := task.Actor{ID: w.owner.String()}, task.Actor{ID: w.sender.String()}
 	made, err := tasks.Make(ctx, w.org, ada, task.Draft{ID: uuid.NewString(), Title: word + " errand", Text: word + " what to do", Assignee: bob.ID})
 	require.NoError(t, err)
-	asked, err := tasks.Move(ctx, w.org, bob, made.ID, task.Step{Move: rules.MoveAsk, Over: made.Last.ID, Note: word + " step", Ask: &rules.Question{Text: word + " which"}})
+	asked, err := tasks.Move(ctx, w.org, bob, made.ID, task.Step{Move: rules.MoveAsk, Over: made.Last.ID, Note: word + " step", Ask: &rules.Question{Text: word + " which", Context: word + " situation"}})
 	require.NoError(t, err)
-	_, err = tasks.Answer(ctx, w.org, ada, made.ID, asked.Questions[0].ID, nil, word+" that")
+	_, err = tasks.Answer(ctx, w.org, ada, made.ID, asked.Questions[0].ID, nil, nil, word+" that")
 	require.NoError(t, err)
 	_, err = tasks.Comment(ctx, w.org, bob, made.ID, uuid.NewString(), word+" remark")
 	require.NoError(t, err)
@@ -348,7 +348,7 @@ var companySealed = map[string][]string{
 	"task_answers.said":                  {" that"},
 	"task_comments.said":                 {" remark"},
 	"task_moves.said":                    {" step"},
-	"task_questions.said":                {" which"},
+	"task_questions.said":                {" which", " situation"},
 	"tasks.head":                         {" errand"},
 	"tasks.text":                         {" what to do"},
 }

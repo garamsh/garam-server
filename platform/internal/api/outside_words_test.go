@@ -596,7 +596,7 @@ func (s *runTasks) Move(context.Context, grn.GRN, task.Actor, string, task.Step)
 	return s.write()
 }
 
-func (s *runTasks) Answer(context.Context, grn.GRN, task.Actor, string, string, *int, string) (task.State, error) {
+func (s *runTasks) Answer(context.Context, grn.GRN, task.Actor, string, string, *int, []int, string) (task.State, error) {
 	return s.write()
 }
 

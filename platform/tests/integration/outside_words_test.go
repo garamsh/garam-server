@@ -369,7 +369,7 @@ func TestOutsideWords_WhatIsSaidInATaskBearsTheMark(t *testing.T) {
 		assert.Equal(t, c.want, moves[0].Outside, "its moves have the task's mark")
 
 		s = made()
-		s, err = tasks.Answer(c.ctx, w.org, bob, s.ID, s.Questions[0].ID, nil, "Ten")
+		s, err = tasks.Answer(c.ctx, w.org, bob, s.ID, s.Questions[0].ID, nil, nil, "Ten")
 		require.NoError(t, err, who)
 		assert.Equal(t, c.want, s.Outside, "a move by %s", who)
 		assert.False(t, s.Questions[0].Outside, "the question is as it was sent")

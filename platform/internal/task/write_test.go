@@ -115,7 +115,7 @@ func TestAnswer_NobodyAnswersTheirOwnQuestionWhileAnotherWaitsOnThem(t *testing.
 		Questions: []task.Asked{{ID: "own", By: bob.ID, Question: ask}, {ID: "theirs", By: ada.ID, Question: ask}},
 		People:    []string{ada.ID, bob.ID},
 	}
-	_, err := s.Answer(task.Actor{ID: bob.ID}, "own", nil, "me")
+	_, err := s.Answer(task.Actor{ID: bob.ID}, "own", nil, nil, "me")
 	assert.ErrorIs(t, err, rules.ErrParty)
 }
 

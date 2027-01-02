@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -139,6 +140,14 @@ func (c Card) Said(a card.Answer) string {
 		return "I closed the card."
 	case c.Kind == KindAutomation:
 		return "I turned it on."
+	case len(a.Picks) > 1:
+		var titles []string
+		for _, one := range c.Choices {
+			if slices.Contains(a.Picks, one.Const) {
+				titles = append(titles, one.Title)
+			}
+		}
+		return strings.Join(titles, ", ")
 	case a.Pick == "":
 		return a.Words
 	}
@@ -174,6 +183,8 @@ func (c Card) Note() string {
 		return head + "They declined it." + asked
 	case a.Action == card.Cancel:
 		return head + "They closed it without answering." + asked
+	case len(a.Picks) > 1:
+		return head + "They pressed the buttons in places " + strings.Join(a.Picks, ", ") + "." + asked
 	case a.Pick == "":
 		return head + "They answered in their own words, which follow." + asked
 	}

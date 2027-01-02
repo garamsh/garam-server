@@ -53,6 +53,7 @@ type TaskQuestion struct {
 	By          string       `json:"by"`
 	At          time.Time    `json:"at"`
 	Text        string       `json:"text"`
+	Context     string       `json:"context,omitempty"`
 	Buttons     []TaskButton `json:"buttons,omitempty"`
 	WithdrawnAt *time.Time   `json:"withdrawnAt,omitempty"`
 	Answer      *TaskAnswer  `json:"answer,omitempty"`
@@ -65,8 +66,8 @@ type TaskButton struct {
 	Note  string `json:"note,omitempty"`
 }
 
-// TaskAnswer is the answer to a question: the label of the button that
-// was pressed, or words.
+// TaskAnswer is the answer to a question: the labels of the buttons
+// that were pressed, or words.
 type TaskAnswer struct {
 	By     string    `json:"by"`
 	At     time.Time `json:"at"`

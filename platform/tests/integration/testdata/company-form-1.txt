@@ -540,6 +540,7 @@ tasks/*.json .questions[].buttons[].kind
 tasks/*.json .questions[].buttons[].label
 tasks/*.json .questions[].buttons[].note
 tasks/*.json .questions[].by
+tasks/*.json .questions[].context
 tasks/*.json .questions[].id
 tasks/*.json .questions[].text
 tasks/*.json .questions[].withdrawnAt

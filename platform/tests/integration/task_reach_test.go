@@ -262,14 +262,14 @@ func TestTaskStore_AWriteIsItsOwnPersonsAndMadeOnce(t *testing.T) {
 		made := w.given(t, w.bob.ID)
 		asked := w.move(t, w.bob, made, task.Step{Move: rules.MoveAsk, To: w.cara.ID, Ask: &rules.Question{Text: "Which?"}})
 		question := asked.Questions[0].ID
-		_, err := w.tasks.Answer(ctx, w.org, w.ada, made.ID, question, nil, "mine")
+		_, err := w.tasks.Answer(ctx, w.org, w.ada, made.ID, question, nil, nil, "mine")
 		assert.ErrorIs(t, err, rules.ErrParty, "an answer by one not asked")
 		_, err = w.tasks.Withdraw(ctx, w.org, w.cara, made.ID, question)
 		assert.ErrorIs(t, err, rules.ErrParty, "a withdrawal by one who did not ask")
 
 		errs := make(chan error, 2)
 		go func() {
-			_, err := w.tasks.Answer(ctx, w.org, w.cara, made.ID, question, nil, "this")
+			_, err := w.tasks.Answer(ctx, w.org, w.cara, made.ID, question, nil, nil, "this")
 			errs <- err
 		}()
 		go func() {
@@ -313,7 +313,7 @@ func TestTaskStore_AWrittenTaskOpensAfterItsKeyIsRotated(t *testing.T) {
 	w := newRowWorld(t, "taskrotate")
 	made := w.given(t, w.bob.ID)
 	asked := w.move(t, w.bob, made, task.Step{Move: rules.MoveAsk, Note: "n", Ask: &rules.Question{Text: "Which?"}})
-	_, err := w.tasks.Answer(ctx, w.org, w.ada, made.ID, asked.Questions[0].ID, nil, "that one")
+	_, err := w.tasks.Answer(ctx, w.org, w.ada, made.ID, asked.Questions[0].ID, nil, nil, "that one")
 	require.NoError(t, err)
 	before, err := w.tasks.Read(ctx, w.org, w.ada.ID, made.ID)
 	require.NoError(t, err)

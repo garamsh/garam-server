@@ -53,8 +53,10 @@ type draftSaid struct {
 
 type (
 	questionAsk struct {
-		Text    string      `json:"text"`
-		Buttons []buttonAsk `json:"buttons,omitempty"`
+		Text     string      `json:"text"`
+		Context  string      `json:"context,omitempty"`
+		Multiple bool        `json:"multiple,omitempty"`
+		Buttons  []buttonAsk `json:"buttons,omitempty"`
 	}
 	buttonAsk struct {
 		Label string           `json:"label"`
@@ -71,7 +73,7 @@ func (d Draft) Digest() string {
 		Assignee: d.Assignee, Accountable: d.Accountable, RequestedBy: d.RequestedBy,
 	}
 	if d.Ask != nil {
-		ask := questionAsk{Text: d.Ask.Text}
+		ask := questionAsk{Text: d.Ask.Text, Context: d.Ask.Context, Multiple: d.Ask.Multiple}
 		for _, b := range d.Ask.Buttons {
 			ask.Buttons = append(ask.Buttons, buttonAsk(b))
 		}
@@ -299,7 +301,7 @@ func (s State) question(id string) (Asked, error) {
 }
 
 // Answer is what who's answer to the question id does to the task.
-func (s State) Answer(by Actor, id string, button *int, words string) (Change, error) {
+func (s State) Answer(by Actor, id string, button *int, picks []int, words string) (Change, error) {
 	if s.Unreadable {
 		return Change{}, errUnreadable
 	}
@@ -316,7 +318,7 @@ func (s State) Answer(by Actor, id string, button *int, words string) (Change, e
 	case !was.Answers(by.ID, q.By):
 		return Change{}, rules.ErrParty
 	}
-	if err := q.Question.CheckAnswer(button, words); err != nil {
+	if err := q.Question.CheckAnswer(button, picks, words); err != nil {
 		return Change{}, err
 	}
 	now := was
@@ -329,7 +331,8 @@ func (s State) Answer(by Actor, id string, button *int, words string) (Change, e
 			return Change{}, err
 		}
 	}
-	out := Change{Head: s.Head, Answer: &Answered{Button: button, Words: words, By: by.ID}, Parts: []string{PartAnswer}}
+	button, picks = q.Question.Picked(button, picks)
+	out := Change{Head: s.Head, Answer: &Answered{Button: button, Picks: picks, Words: words, By: by.ID}, Parts: []string{PartAnswer}}
 	out.Head.Task = now
 	out.Move = &Moved{Kind: MovedAnswer, By: by.ID, Status: now.Status, Question: id}
 	return out, nil
