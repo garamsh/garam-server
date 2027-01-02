@@ -51,6 +51,9 @@ var sayings = map[Saying]string{
 	SaysSilent:   "봇이 답 없이 일을 마쳤습니다. The bot finished with no answer.",
 }
 
+// Words are what a line that says s reads.
+func Words(s Saying) string { return sayings[s] }
+
 // Line is garam's line about a call, and how the work of that call stands.
 type Line struct {
 	Call      uuid.UUID
@@ -88,10 +91,10 @@ const startsWithin = 10 * time.Second
 func (l Line) now(at time.Time) (Saying, bool) {
 	done := l.Ended == botrun.EndedDone
 	switch {
-	case l.Refused:
-		return SaysRefused, true
 	case !l.Words && !done:
 		return SaysGone, true
+	case l.Refused:
+		return SaysRefused, true
 	case done:
 		return l.answered()
 	case l.Run && l.Ended != "" && l.Ended != botrun.EndedNotBegun:
@@ -137,6 +140,9 @@ var notices = map[slackapp.NoticeSays]string{
 	slackapp.NoticeTwo:  "그 이름의 봇이 둘 이상입니다. 부를 봇의 이름을 끝까지 적어 주세요. More than one bot has that name. Write the whole name of the one you want to call.",
 	slackapp.NoticeNone: "이 채널에서 부를 수 있는 봇이 없습니다. No bot can be called in this channel.",
 }
+
+// NoticeWords are what a notice that says s reads, before the bots' names.
+func NoticeWords(s slackapp.NoticeSays) string { return notices[s] }
 
 // LineStore keeps garam's lines and notices.
 type LineStore interface {

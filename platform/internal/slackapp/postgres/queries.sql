@@ -310,8 +310,7 @@ DELETE FROM slack_threads t WHERE t.called_at < @before
 -- name: PutInInbox :exec
 -- A call as a row of the bot's Inbox, which is what may start it.
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-VALUES (@bot_grn, @org_grn::text, 'slack', @bot_grn::text || '/slack-thread/' || @thread_id::uuid || '#call=' || @call_id::uuid,
-    'slack_call', @call_id);
+VALUES (@bot_grn, @org_grn::text, 'slack', @bot_grn::text || '/slack-thread/' || @thread_id::uuid, 'slack_call', @call_id);
 
 -- name: AddLine :exec
 -- garam's line about a call, looked at now.

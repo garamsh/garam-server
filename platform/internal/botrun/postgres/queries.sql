@@ -598,7 +598,7 @@ UPDATE inbox_rows SET started = true WHERE id IN (SELECT row_id FROM bot_run_row
 SELECT coalesce(r.conversation, '')::text AS conversation,
     EXISTS (SELECT 1 FROM bot_runs b
         WHERE b.bot_grn = r.bot_grn AND b.conversation = r.conversation AND b.ended = 'done')::boolean AS continued,
-    coalesce((SELECT i.link FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
+    coalesce((SELECT i.link || CASE WHEN i.of_type = 'slack_call' THEN '#call=' || i.of_id ELSE '' END FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
         WHERE w.run_id = r.id LIMIT 1), '')::text AS link
 FROM bot_runs r WHERE r.id = @id;
 

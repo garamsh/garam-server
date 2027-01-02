@@ -98,10 +98,11 @@ type Turn struct {
 	Suggest bool
 }
 
-// The kinds of a turn nobody typed: given work, an automation that came
+// The kinds of a turn nobody typed: given work, a call from Slack, an automation that came
 // due, and the end of a wait.
 const (
 	KindGiven          = "given"
+	KindSlack          = "slack"
 	KindAutomationTurn = "automation"
 	KindWait           = "wait"
 )

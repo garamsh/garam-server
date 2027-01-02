@@ -45,6 +45,10 @@ type slackRooms struct {
 	posts []slackPosted
 	// reply answers a post in place of "it was posted", where it is set.
 	reply func(w http.ResponseWriter) bool
+	// wrote is what garam itself wrote, and lost that Slack does it and its
+	// answer does not come.
+	wrote []string
+	lost  bool
 }
 
 type slackPosted struct {
@@ -111,6 +115,20 @@ func newSlackRooms(t *testing.T) *slackRooms {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "ts": fmt.Sprintf("1700000000.%06d", len(s.posts))})
+	})
+	mux.HandleFunc("POST /own/{does}", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		of := r.PostFormValue("thread_ts")
+		if of == "" {
+			of = r.PostFormValue("ts")
+		}
+		s.wrote = append(s.wrote, strings.TrimSpace(r.PathValue("does")+" "+r.PostFormValue("channel")+" "+of+" "+r.PostFormValue("user")+r.PostFormValue("text")))
+		if s.lost {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "ts": fmt.Sprintf("1600000000.%06d", len(s.wrote))})
 	})
 	s.srv = httptest.NewTLSServer(mux)
 	t.Cleanup(s.srv.Close)

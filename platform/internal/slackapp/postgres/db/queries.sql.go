@@ -1672,8 +1672,7 @@ func (q *Queries) PickUnnamed(ctx context.Context, arg PickUnnamedParams) error 
 
 const putInInbox = `-- name: PutInInbox :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-VALUES ($1, $2::text, 'slack', $1::text || '/slack-thread/' || $3::uuid || '#call=' || $4::uuid,
-    'slack_call', $4)
+VALUES ($1, $2::text, 'slack', $1::text || '/slack-thread/' || $3::uuid, 'slack_call', $4)
 `
 
 type PutInInboxParams struct {

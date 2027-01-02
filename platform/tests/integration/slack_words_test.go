@@ -95,13 +95,13 @@ func (w *slackWordsWorld) called(t *testing.T) []string {
 	return texts(t, w.pool, `SELECT user_grn || ' ' || bot_grn || ' ' || channel || ' ' || ts FROM slack_calls ORDER BY called_at`)
 }
 
-// given has a conversation of the world's bot given every message kept, by
-// its run.
+// given has the conversation that run is in given every message kept.
 func (w *slackWordsWorld) given(t *testing.T, run uuid.UUID) string {
 	t.Helper()
 	conversation := uuid.New()
 	execSQL(t, w.pool, `INSERT INTO slack_words_given (word_id, conversation, org_grn, bot_grn, run_id)
 		SELECT id, $1, org_grn, $2, $3 FROM slack_words`, conversation, w.bot.String(), run)
+	execSQL(t, w.pool, `UPDATE bot_runs SET conversation = $2 WHERE id = $1`, run, conversation)
 	return conversation.String()
 }
 
@@ -161,18 +161,18 @@ func TestSlackWords_WhoIsNoMemberAnyMoreIsNotHeard(t *testing.T) {
 		Callee: func([]slackapp.ChannelBot, grn.GRN) (grn.GRN, bool) { return w.bot, true }}
 	_, err := w.pool.Exec(orgchange.ByGaram(t.Context()), `UPDATE org_members SET suspended_at = now() WHERE user_grn = $1`, w.cal.String())
 	require.NoError(t, err)
-	kept, err := w.words.Hear(t.Context(), h)
+	came, err := w.words.Hear(t.Context(), h)
 	require.NoError(t, err)
-	assert.False(t, kept)
+	assert.Equal(t, slackapp.HeardNothing, came)
 
 	h.Member, h.WrittenAt = w.bea, w.now.Add(-slackapp.WordsKept)
-	kept, err = w.words.Hear(t.Context(), h)
+	came, err = w.words.Hear(t.Context(), h)
 	require.NoError(t, err)
-	assert.False(t, kept, "what has no time left is not begun to be kept")
+	assert.Equal(t, slackapp.HeardNothing, came, "what has no time left is not begun to be kept")
 	h.WrittenAt = w.now
-	kept, err = w.words.Hear(t.Context(), h)
+	came, err = w.words.Hear(t.Context(), h)
 	require.NoError(t, err)
-	assert.True(t, kept)
+	assert.Equal(t, slackapp.HeardKept, came)
 }
 
 // A message deleted or changed in Slack goes at once, with the conversations
