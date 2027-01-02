@@ -177,10 +177,13 @@ SELECT EXISTS (SELECT 1 FROM bot_identifiers
 SELECT (EXISTS (SELECT 1 FROM placed_bots p WHERE p.grn = @bot_grn::text AND p.org_grn = @org_grn::text)
     OR EXISTS (SELECT 1 FROM bots b WHERE b.grn = @bot_grn::text AND b.org_grn = @org_grn::text))::boolean;
 
--- PolicyKnows answers whether the policy service is told of the bot, as
--- what it is told is read.
+-- PolicyKnows answers whether the policy service is told of the bot: by
+-- the rows a bot is told of from, an ended registration among them. It
+-- does not call policy_entity_state, which reads a service's tables.
 -- name: PolicyKnows :one
-SELECT EXISTS (SELECT 1 FROM policy_entity_state('Iam::Bot', @bot_grn::text));
+SELECT (EXISTS (SELECT 1 FROM bots b WHERE b.grn = @bot_grn::text AND bot_is(b.grn, 'recorded'))
+    OR EXISTS (SELECT 1 FROM placed_bots p WHERE p.grn = @bot_grn::text)
+    OR EXISTS (SELECT 1 FROM registered_bots r WHERE r.grn = @bot_grn::text))::boolean;
 
 -- name: GetSettings :one
 SELECT * FROM email_settings WHERE org_grn = $1 AND bot_grn = $2;
