@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/chat"
@@ -89,6 +90,22 @@ type rowsProducts struct{ product.Store }
 
 func (rowsProducts) List(context.Context, grn.GRN) ([]product.Product, error) { return nil, nil }
 
+type rowsReaders struct{ agentemail.Mailboxes }
+
+func (rowsReaders) MayRead(context.Context, grn.GRN, grn.GRN, grn.GRN) (bool, error) {
+	return true, nil
+}
+
+type rowsEmail struct{}
+
+func (rowsEmail) Threads(context.Context, grn.GRN, grn.GRN, agentemail.Folder, listfilter.Filter) ([]agentemail.Thread, error) {
+	return []agentemail.Thread{{ID: uuid.New()}}, nil
+}
+
+func (rowsEmail) Thread(context.Context, grn.GRN, grn.GRN, uuid.UUID, listfilter.Filter) (agentemail.Thread, []agentemail.Message, error) {
+	return agentemail.Thread{ID: uuid.New()}, nil, nil
+}
+
 // rowsAsked is a request for each operation that says itself what of its
 // answer is marked: its route, with what is asked of it, and the body.
 var rowsAsked = map[string]string{
@@ -157,6 +174,8 @@ var rowsAsked = map[string]string{
 	"GET /products":                                                         ``,
 	"POST /bots/{bot}/connection-calls":                                     `{"requestId":"NEW","connection":"drive","tool":"search","arguments":{}}`,
 	"GET /bots/{bot}/connection-calls/{call}":                               ``,
+	"GET /bots/{bot}/email/threads":                                         ``,
+	"GET /bots/{bot}/email/threads/{thread}":                                ``,
 	"POST /cowork/nodes/{node}/live/updates":                                `{"update":"AAA="}`,
 	"POST /cowork/pages/{page}/live/updates":                                `{"update":"AAA="}`,
 	"PUT /cowork/pages/{page}/versions/{version}/name":                      `{"name":"first"}`,
@@ -175,7 +194,10 @@ func TestRun_EveryOperationThatGivesRowsAnswersARun(t *testing.T) {
 	d.store.nodes[cleanPage] = board
 	d.f.server.WithCowork(rowsCowork{d.store}).WithChat(rowsChats{}).WithProducts(rowsProducts{}).
 		WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent)}).
-		WithConnectionCalls(callsOver(&answeredCalls{}, d.held))
+		WithConnectionCalls(callsOver(&answeredCalls{}, d.held)).
+		WithAgentEmail(agentemail.NewRecipients(rowsReaders{}), nil).WithEmailReading(rowsEmail{})
+	// A bot's email is read only where who asked in its run may read it.
+	d.held.askers = []string{userGRNOf("member-sub").String()}
 
 	var named []string
 	for _, route := range api.RowOperations() {
@@ -197,6 +219,11 @@ func TestRun_EveryOperationThatGivesRowsAnswersARun(t *testing.T) {
 		method, path, said := d.asked(route, body)
 		for who, run := range map[string]botrun.Standing{"by itself": byItself, "by a person": byPerson} {
 			rec := d.as(t, run, method, path, said)
+			// Every thread bears the mark, which such a run is refused.
+			if route == "GET /bots/{bot}/email/threads/{thread}" && run.Kind.ByItself() {
+				assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s: %s", route, who, rec.Body.String())
+				continue
+			}
 			assert.Contains(t, []int{http.StatusOK, http.StatusCreated}, rec.Code, "%s %s: %s", route, who, rec.Body.String())
 		}
 	}
@@ -211,7 +238,7 @@ func (d runReading) asked(route, body string) (method, path, sent string) {
 		page = cleanMemo
 	}
 	path = said.Replace(strings.NewReplacer("{bot}", d.slug, "{page}", page, "{node}", page, "{task}", uuid.NewString(),
-		"{upload}", "u1", "{comment}", "c1", "{question}", "q1", "{share}", "s1", "{version}", "1", "{view}", "all", "{call}", uuid.NewString()).Replace(path))
+		"{upload}", "u1", "{comment}", "c1", "{question}", "q1", "{share}", "s1", "{version}", "1", "{view}", "all", "{call}", uuid.NewString(), "{thread}", uuid.NewString()).Replace(path))
 	return method, path, said.Replace(body)
 }
 

@@ -191,7 +191,7 @@ func (s *Server) emailReader(r *http.Request, o, bot grn.GRN) (grn.GRN, error) {
 	if err != nil {
 		return none, err
 	}
-	may, err := s.emailRecipients.MayReadAll(r.Context(), c.org, bot, []grn.GRN{u.GRN})
+	may, err := s.mayReadEmail(r.Context(), c.org, bot, []grn.GRN{u.GRN})
 	if err != nil {
 		return none, err
 	}
