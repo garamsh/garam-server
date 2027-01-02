@@ -219,7 +219,7 @@ func (s *Sends) release(ctx context.Context, box mailbox, row db.EmailSend, send
 			return none, err
 		}
 		if err := box.q.RewriteSend(ctx, db.RewriteSendParams{
-			OrgGrn: box.org.String(), Key: id(send.Key), ContentSealed: sealed, KeyVersion: version,
+			OrgGrn: box.org.String(), Key: id(send.Key), ContentSealed: sealed, KeyVersion: pgtype.Int4{Int32: version, Valid: true},
 			Size: int64(len(plain)),
 		}); err != nil {
 			return none, err

@@ -213,6 +213,12 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 		writeCompanyRows(t, w, kind, n, 1)
 	}
 	keepCompanyEmail(t, w)
+	// One that did not go and whose content was deleted for its age.
+	execSQL(t, w.pool, `INSERT INTO email_sends (key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why,
+		automatic, answers_email, request_digest, size, attachments, created_at, state_at, cleared_at)
+		SELECT gen_random_uuid(), gen_random_uuid(), org_grn, bot_grn, thread_id, address_id, 'lapsed', 1, why,
+			automatic, answers_email, request_digest, size, 0, created_at, state_at, now() - interval '3 hours'
+		FROM email_sends WHERE org_grn = $1`, w.org.String())
 	return w
 }
 

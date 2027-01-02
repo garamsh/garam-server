@@ -311,6 +311,35 @@ VALUES (@id, @org_grn, @bot_grn, @connection, @provider, @connection_number, @to
     CASE WHEN @state::text = 'handing' THEN now() END)
 RETURNING asked_at;
 
+-- A run that a computer began tells its bot what its asks came to, once
+-- none waits or is with the service: a row for each call a person was
+-- asked about (ADR-0477 decision 10). Not one told to stop.
+-- name: AddAnsweredRows :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+SELECT c.bot_grn, c.org_grn, 'event', c.bot_grn, 'call', c.id FROM connection_calls c
+JOIN bot_runs r ON r.id = c.run_id
+WHERE c.run_id = ANY(@runs::uuid[]) AND c.was_asked AND r.session_id IS NOT NULL AND r.stop_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM connection_calls w WHERE w.run_id = c.run_id AND w.state IN ('waiting', 'handing'))
+ON CONFLICT (owner_grn, of_id) WHERE of_type = 'call' DO UPDATE
+    -- A call a person sent again came to something new: its row waits
+    -- again.
+    SET started = false, at = now(), read_at = NULL, done_at = NULL
+    WHERE inbox_rows.at < (SELECT h.handed_at FROM connection_calls h WHERE h.id = EXCLUDED.of_id);
+
+-- The runs with an ask that ended or failed of late, whose rows a press
+-- or an answer may not have written.
+-- name: ListRunsAnsweredOfLate :many
+SELECT run_id FROM connection_calls
+WHERE asked IS NOT NULL AND was_asked AND ended_at > now() - interval '1 hour'
+UNION
+SELECT run_id FROM connection_calls
+WHERE state IN ('failed', 'unclear') AND ended_at IS NULL AND handed_at > now() - interval '1 hour';
+
+-- Whether the run was begun for the call.
+-- name: RunBegunForCall :one
+SELECT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
+    WHERE w.run_id = @run_id AND i.of_type = 'call' AND i.of_id = @call_id);
+
 -- name: AddCallInboxRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
 VALUES (@owner_grn, @org_grn::text, 'request', @link, 'call', @of_id);
@@ -418,11 +447,15 @@ SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at
         EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
             UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
             UNION ALL SELECT 1 FROM registered_bots b
-                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
+                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there,
+        i.started,
+        EXISTS (SELECT 1 FROM connection_calls c JOIN bot_runs r ON r.id = c.run_id
+            WHERE c.id = i.of_id AND r.outside) AS asked_outside
 FROM inbox_rows i
 WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.of_type IN ('call', 'connection_notice')
     AND i.link = @bot_grn
     AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
+    AND (sqlc.narg('started')::boolean IS NULL OR i.started = sqlc.narg('started')::boolean)
     AND (sqlc.narg('after_at')::timestamptz IS NULL OR i.at < sqlc.narg('after_at')::timestamptz
         OR (i.at = sqlc.narg('after_at')::timestamptz AND i.id > sqlc.narg('after_id')::uuid))
 ORDER BY i.at DESC, i.id
@@ -438,10 +471,14 @@ WITH mine AS (
         EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
             UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
             UNION ALL SELECT 1 FROM registered_bots b
-                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
+                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there,
+        i.started,
+        EXISTS (SELECT 1 FROM connection_calls c JOIN bot_runs r ON r.id = c.run_id
+            WHERE c.id = i.of_id AND r.outside) AS asked_outside
     FROM inbox_rows i
     WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.of_type IN ('call', 'connection_notice')
         AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
+        AND (sqlc.narg('started')::boolean IS NULL OR i.started = sqlc.narg('started')::boolean)
 ), listed AS (
     SELECT newest.bot_grn FROM (
         SELECT DISTINCT ON (mine.bot_grn) mine.bot_grn, mine.at, mine.id FROM mine
@@ -453,7 +490,7 @@ WITH mine AS (
     LIMIT @most
 )
 SELECT ranked.id, ranked.of_id, ranked.of_type, ranked.notice, ranked.subject, ranked.at, ranked.read_at,
-    ranked.done_at, ranked.later, ranked.bot_grn, ranked.bot_there
+    ranked.done_at, ranked.later, ranked.bot_grn, ranked.bot_there, ranked.started, ranked.asked_outside
 FROM (
     SELECT mine.*, row_number() OVER (PARTITION BY mine.bot_grn ORDER BY mine.at DESC, mine.id) AS nth
     FROM mine JOIN listed ON listed.bot_grn = mine.bot_grn
@@ -501,8 +538,18 @@ WITH RECURSIVE keys AS (
     SELECT s.key, s.run_id, r.after_id, coalesce(s.turn_id, r.turn_id) AS turn_id FROM seed s
     LEFT JOIN bot_runs r ON r.org_grn = @org_grn AND r.id = s.run_id
     UNION
+    -- The run before is the one it went on in place of, or whose calls
+    -- it was begun for.
     SELECT c.key, r.id, r.after_id, r.turn_id FROM chain c
-    JOIN bot_runs r ON r.org_grn = @org_grn AND r.id = c.after_id
+    CROSS JOIN LATERAL (
+        SELECT c.after_id AS id
+        UNION ALL
+        SELECT asked.run_id FROM bot_run_rows w
+        JOIN inbox_rows i ON i.id = w.row_id AND i.of_type = 'call'
+        JOIN connection_calls asked ON asked.id = i.of_id
+        WHERE w.run_id = c.run_id
+    ) before
+    JOIN bot_runs r ON r.org_grn = @org_grn AND r.id = before.id
 ), named AS (
     SELECT k.key, t.id, t.bot_grn, t.message_id, t.created_at FROM keys k
     JOIN bot_chat_turns t ON t.org_grn = @org_grn

@@ -224,6 +224,9 @@ type CallStore interface {
 	// Refused records a call that was refused before it was decided,
 	// once for its ID.
 	Refused(ctx context.Context, c Call) error
+	// RunBegunFor reports whether the run was begun for the call, once it
+	// was answered (ADR-0477 decision 10).
+	RunBegunFor(ctx context.Context, run, call uuid.UUID) (bool, error)
 	// InboxRows are owner's rows of calls, as l asks for them.
 	InboxRows(ctx context.Context, org, owner grn.GRN, l InboxListing) ([]InboxRow, error)
 	// OpenRows are owner's rows of the calls that offer a press.

@@ -399,7 +399,8 @@ func (s *Store) End(ctx context.Context, id string, bot grn.GRN, session string,
 		if err != nil {
 			return pgxerr.Classify(err, "end bot run", botrun.ErrNotFound, nil)
 		}
-		unstarted := cur.Kind == string(botrun.KindGiven) && (how == botrun.EndedNotBegun || how == botrun.EndedNotChosen)
+		// A run for rows of calls is started by them whatever its kind.
+		unstarted := (cur.Kind == string(botrun.KindGiven) || cur.OfCall) && (how == botrun.EndedNotBegun || how == botrun.EndedNotChosen)
 		// The sweep may have ended it as cut off before the computer
 		// could say that it did not begin. How it ended stays.
 		swept := cur.Ended == string(botrun.EndedCutOff) && !cur.Told && !cur.GoneOn
@@ -514,11 +515,11 @@ func BeginWait(ctx context.Context, tx pgx.Tx, org string, bot grn.GRN, turn pgt
 	}
 	conversation := made.Conversation
 	if conversation.Valid {
-		runs, err := q.RunsOfConversation(ctx, db.RunsOfConversationParams{BotGrn: bot.String(), Conversation: conversation.String})
+		runs, err := q.ConversationSoFar(ctx, db.ConversationSoFarParams{BotGrn: bot.String(), Conversation: conversation.String})
 		if err != nil {
 			return Waited{}, pgxerr.Classify(err, "read the conversation of a wait", nil, nil)
 		}
-		if slices.ContainsFunc(runs, func(r db.RunsOfConversationRow) bool { return r.Outside || !allIn(out.Askers, r.Askers) }) {
+		if slices.ContainsFunc(runs, func(r db.ConversationSoFarRow) bool { return r.Outside || !allIn(out.Askers, r.Askers) }) {
 			conversation.String = uuid.NewString()
 		}
 	}
