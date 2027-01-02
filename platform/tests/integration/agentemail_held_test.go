@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -130,23 +129,61 @@ func TestAgentEmailHeld_TellsAdministratorsOfAStopAndAnEnd(t *testing.T) {
 	assert.ElementsMatch(t, []string{"email_domain_stopped", "email_domain_ended"}, notices)
 	assert.Equal(t, 1, logged("email.domain_ended"))
 
-	var row uuid.UUID
-	require.NoError(t, w.pool.QueryRow(t.Context(),
-		`SELECT id FROM inbox_rows WHERE of_type = 'email_domain' AND owner_grn = $1 LIMIT 1`, w.ada.String()).Scan(&row))
-	tasks := taskpg.New(sealpg.NewKeySpace(w.pool, spaceKeys(t)).Scoped(seal.Tasks))
-	page, err := tasks.Inbox(t.Context(), w.a, task.InboxListing{Who: w.ada.String(), Max: 10, PerTask: 10})
+	tasks := w.inboxOf()
+	listing := task.InboxListing{Who: w.ada.String(), Max: 10, PerTask: 10}
+	page, err := tasks.Inbox(t.Context(), w.a, listing)
+	require.NoError(t, err)
+	require.Len(t, page.Groups, 1)
+	assert.Equal(t, w.domain.ID.String(), page.Groups[0].Link)
+	require.Len(t, page.Groups[0].Rows, 2)
+	var told2 []string
+	var ids []string
+	for _, r := range page.Groups[0].Rows {
+		assert.Equal(t, task.OfCompany, r.OfType)
+		require.NotNil(t, r.Company)
+		assert.Empty(t, r.Company.By, "garam decided it")
+		told2 = append(told2, r.Company.What)
+		ids = append(ids, r.ID)
+	}
+	assert.ElementsMatch(t, notices, told2)
+	assert.Equal(t, 2, page.Unread)
+	named, err := tasks.InboxOrgs(t.Context(), w.ada.String(), ids)
+	require.NoError(t, err)
+	assert.Equal(t, []grn.GRN{w.a}, named)
+
+	// A link's own list is the same rows.
+	of := listing
+	of.Link = w.domain.ID.String()
+	page, err = tasks.Inbox(t.Context(), w.a, of)
+	require.NoError(t, err)
+	require.Len(t, page.Groups, 1)
+	require.Len(t, page.Groups[0].Rows, 2)
+	require.NotNil(t, page.Groups[0].Rows[0].Company)
+
+	done := true
+	marked := func() (n int) {
+		require.NoError(t, w.pool.QueryRow(t.Context(),
+			`SELECT count(*) FROM inbox_rows WHERE of_type = 'email_domain' AND done_at IS NOT NULL`).Scan(&n))
+		return n
+	}
+	// They are the organization's data: nothing of them is for one who
+	// no longer runs it.
+	execSQL(t, w.pool, `UPDATE org_members SET role = 'member' WHERE user_grn = '`+w.ada.String()+`'`)
+	page, err = tasks.Inbox(t.Context(), w.a, listing)
 	require.NoError(t, err)
 	assert.Empty(t, page.Groups)
 	assert.Zero(t, page.Unread)
-	named, err := tasks.InboxOrgs(t.Context(), w.ada.String(), []string{row.String()})
-	require.NoError(t, err)
-	assert.Empty(t, named)
-	done := true
-	require.NoError(t, tasks.Mark(t.Context(), w.a, w.ada.String(), []string{row.String()}, task.InboxMarks{Done: &done}))
-	var marked bool
-	require.NoError(t, w.pool.QueryRow(t.Context(),
-		`SELECT done_at IS NOT NULL FROM inbox_rows WHERE id = $1`, row).Scan(&marked))
-	assert.False(t, marked)
+	require.NoError(t, tasks.Mark(t.Context(), w.a, w.ada.String(), ids, task.InboxMarks{Done: &done}))
+	assert.Zero(t, marked())
+
+	execSQL(t, w.pool, `UPDATE org_members SET role = 'owner' WHERE user_grn = '`+w.ada.String()+`'`)
+	require.NoError(t, tasks.Mark(t.Context(), w.a, w.ada.String(), ids, task.InboxMarks{Done: &done}))
+	assert.Equal(t, 2, marked())
+}
+
+// inboxOf is the Inbox as its readers ask it.
+func (w *addressWorld) inboxOf() *taskpg.Store {
+	return taskpg.New(sealpg.NewKeySpace(w.pool, spaceKeys(w.t)).Scoped(seal.Tasks))
 }
 
 // heldWorld is a world with an email of each id held for a domain that

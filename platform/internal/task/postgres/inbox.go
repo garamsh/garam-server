@@ -174,7 +174,7 @@ func linkRow(r db.ListInboxLinkLatestRow) task.InboxRow {
 	}
 	if r.OfType == task.OfCompany {
 		out.OfID = uuid.UUID(r.OfID.Bytes).String()
-		out.Company = &task.InboxCompany{What: r.Company.String, By: r.CompanyBy}
+		out.Company = &task.InboxCompany{What: r.Company, By: r.CompanyBy}
 	} else {
 		out.OfID = strconv.FormatInt(r.Event.Int64, 10)
 		out.Event = &task.InboxEvent{Number: r.Event.Int64, Kind: r.EventKind.String, Locator: r.Locator.String}
