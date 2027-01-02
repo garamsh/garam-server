@@ -869,3 +869,43 @@ FOR UPDATE;
 -- this takes what no turn of theirs holds.
 -- name: DeleteCardsOf :exec
 DELETE FROM bot_chat_cards WHERE person_grn = @person_grn;
+
+-- name: TurnInHand :one
+-- A turn the bot was handed and has not completed, of a kind whose
+-- conversation it reads back.
+SELECT t.org_grn, t.claim_id, t.message_seq, m.sender_grn
+FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.id = @id AND t.bot_grn = @bot_grn AND t.kind IN ('chat', 'automation')
+  AND t.attempts > 0 AND t.completed_at IS NULL;
+
+-- name: EarlierMessages :many
+-- What the person and the bot wrote to each other before the turn at
+-- message_seq, the newest first: the messages before it, and the answers
+-- to those, which may have come after it. garam's notices are neither's
+-- words. A message bears the mark of outside words where it began, or
+-- answers, a turn whose run had them. No more is read than budget bytes
+-- of bodies and the message that passes it.
+SELECT e.id, e.sender_grn, e.recipient_grn, e.body, e.body_sealed, e.key_version, e.sent_at, e.outside
+FROM (
+SELECT m.id, m.sender_grn, m.recipient_grn, m.body, m.body_sealed, m.key_version, m.sent_at, m.seq,
+    COALESCE(SUM(octet_length(m.body) + COALESCE(octet_length(m.body_sealed), 0))
+        OVER (ORDER BY m.seq DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS newer_bytes,
+    EXISTS (
+        SELECT 1 FROM bot_chat_turns t JOIN bot_runs r ON r.turn_id = t.id
+        WHERE r.outside AND (t.message_id = m.id OR t.reply_id = m.id)
+    )::boolean AS outside
+FROM org_messages m
+WHERE m.org_grn = @org_grn AND NOT m.to_group
+  AND ((m.sender_grn = @person_grn AND m.recipient_grn = @bot_grn)
+    OR (m.sender_grn = @bot_grn AND m.recipient_grn = @person_grn))
+  AND (m.seq < @message_seq::bigint OR m.id IN (
+      SELECT t.reply_id FROM bot_chat_turns t JOIN org_messages a ON a.id = t.message_id
+      WHERE a.org_grn = @org_grn AND a.sender_grn = @person_grn AND a.recipient_grn = @bot_grn
+        AND a.seq < @message_seq::bigint AND t.reply_id IS NOT NULL
+  ))
+  AND NOT EXISTS (SELECT 1 FROM bot_chat_turns n WHERE n.reply_id = m.id AND n.reply_is_notice)
+ORDER BY m.seq DESC
+LIMIT @max
+) e
+WHERE e.newer_bytes <= @budget::bigint
+ORDER BY e.seq DESC;

@@ -595,6 +595,13 @@ func EndChat(ctx context.Context, tx pgx.Tx, turn pgtype.UUID, how botrun.Ending
 		"end the run of a chat turn", nil, nil)
 }
 
+// MarkChat gives, in tx, the open run of turn the mark of outside
+// words, and reports whether there was one to take it.
+func MarkChat(ctx context.Context, tx pgx.Tx, turn pgtype.UUID) (bool, error) {
+	n, err := db.New(tx).MarkTurnRuns(ctx, turn)
+	return n > 0, pgxerr.Classify(err, "mark the run of a chat turn", nil, nil)
+}
+
 // DropChat deletes, in tx, the open run of a turn that is given back before
 // its bot was handed it: nobody was told of the run.
 func DropChat(ctx context.Context, tx pgx.Tx, turn pgtype.UUID) error {

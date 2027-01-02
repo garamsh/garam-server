@@ -820,6 +820,95 @@ func (q *Queries) DropStepsPast(ctx context.Context, arg DropStepsPastParams) er
 	return err
 }
 
+const earlierMessages = `-- name: EarlierMessages :many
+SELECT e.id, e.sender_grn, e.recipient_grn, e.body, e.body_sealed, e.key_version, e.sent_at, e.outside
+FROM (
+SELECT m.id, m.sender_grn, m.recipient_grn, m.body, m.body_sealed, m.key_version, m.sent_at, m.seq,
+    COALESCE(SUM(octet_length(m.body) + COALESCE(octet_length(m.body_sealed), 0))
+        OVER (ORDER BY m.seq DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS newer_bytes,
+    EXISTS (
+        SELECT 1 FROM bot_chat_turns t JOIN bot_runs r ON r.turn_id = t.id
+        WHERE r.outside AND (t.message_id = m.id OR t.reply_id = m.id)
+    )::boolean AS outside
+FROM org_messages m
+WHERE m.org_grn = $1 AND NOT m.to_group
+  AND ((m.sender_grn = $2 AND m.recipient_grn = $3)
+    OR (m.sender_grn = $3 AND m.recipient_grn = $2))
+  AND (m.seq < $4::bigint OR m.id IN (
+      SELECT t.reply_id FROM bot_chat_turns t JOIN org_messages a ON a.id = t.message_id
+      WHERE a.org_grn = $1 AND a.sender_grn = $2 AND a.recipient_grn = $3
+        AND a.seq < $4::bigint AND t.reply_id IS NOT NULL
+  ))
+  AND NOT EXISTS (SELECT 1 FROM bot_chat_turns n WHERE n.reply_id = m.id AND n.reply_is_notice)
+ORDER BY m.seq DESC
+LIMIT $5
+) e
+WHERE e.newer_bytes <= $6::bigint
+ORDER BY e.seq DESC
+`
+
+type EarlierMessagesParams struct {
+	OrgGrn     string
+	PersonGrn  string
+	BotGrn     string
+	MessageSeq int64
+	Max        int32
+	Budget     int64
+}
+
+type EarlierMessagesRow struct {
+	ID           pgtype.UUID
+	SenderGrn    string
+	RecipientGrn string
+	Body         string
+	BodySealed   []byte
+	KeyVersion   int32
+	SentAt       pgtype.Timestamptz
+	Outside      bool
+}
+
+// What the person and the bot wrote to each other before the turn at
+// message_seq, the newest first: the messages before it, and the answers
+// to those, which may have come after it. garam's notices are neither's
+// words. A message bears the mark of outside words where it began, or
+// answers, a turn whose run had them. No more is read than budget bytes
+// of bodies and the message that passes it.
+func (q *Queries) EarlierMessages(ctx context.Context, arg EarlierMessagesParams) ([]EarlierMessagesRow, error) {
+	rows, err := q.db.Query(ctx, earlierMessages,
+		arg.OrgGrn,
+		arg.PersonGrn,
+		arg.BotGrn,
+		arg.MessageSeq,
+		arg.Max,
+		arg.Budget,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EarlierMessagesRow
+	for rows.Next() {
+		var i EarlierMessagesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SenderGrn,
+			&i.RecipientGrn,
+			&i.Body,
+			&i.BodySealed,
+			&i.KeyVersion,
+			&i.SentAt,
+			&i.Outside,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const endChatTurn = `-- name: EndChatTurn :one
 WITH target AS (
     SELECT c.id, c.completed_at IS NULL AS opening FROM bot_chat_turns c
@@ -2703,6 +2792,39 @@ func (q *Queries) TurnHasCard(ctx context.Context, turnID pgtype.UUID) (bool, er
 	var asked bool
 	err := row.Scan(&asked)
 	return asked, err
+}
+
+const turnInHand = `-- name: TurnInHand :one
+SELECT t.org_grn, t.claim_id, t.message_seq, m.sender_grn
+FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.id = $1 AND t.bot_grn = $2 AND t.kind IN ('chat', 'automation')
+  AND t.attempts > 0 AND t.completed_at IS NULL
+`
+
+type TurnInHandParams struct {
+	ID     pgtype.UUID
+	BotGrn string
+}
+
+type TurnInHandRow struct {
+	OrgGrn     string
+	ClaimID    pgtype.UUID
+	MessageSeq int64
+	SenderGrn  string
+}
+
+// A turn the bot was handed and has not completed, of a kind whose
+// conversation it reads back.
+func (q *Queries) TurnInHand(ctx context.Context, arg TurnInHandParams) (TurnInHandRow, error) {
+	row := q.db.QueryRow(ctx, turnInHand, arg.ID, arg.BotGrn)
+	var i TurnInHandRow
+	err := row.Scan(
+		&i.OrgGrn,
+		&i.ClaimID,
+		&i.MessageSeq,
+		&i.SenderGrn,
+	)
+	return i, err
 }
 
 const unarchiveChat = `-- name: UnarchiveChat :exec

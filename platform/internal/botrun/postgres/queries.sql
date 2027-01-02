@@ -138,6 +138,9 @@ WHERE id = @id AND bot_grn = @bot_grn AND session_id = @session_id::uuid AND end
 -- name: MarkRun :execrows
 UPDATE bot_runs SET outside = true WHERE id = @id AND ended_at IS NULL;
 
+-- name: MarkTurnRuns :execrows
+UPDATE bot_runs SET outside = true WHERE turn_id = @turn_id::uuid AND ended_at IS NULL;
+
 -- name: RunHeld :one
 SELECT EXISTS (
     SELECT 1 FROM bot_runs WHERE id = @id AND bot_grn = @bot_grn AND session_id = @session_id::uuid
