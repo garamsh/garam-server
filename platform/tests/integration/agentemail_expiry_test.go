@@ -565,7 +565,9 @@ func TestAgentEmailExpiry_TakesTheThreadBeforeWhatIsInIt(t *testing.T) {
 		"spam": func(w *expiryWorld) (uuid.UUID, string) {
 			thread := w.thread()
 			w.email(thread, 31, true)
-			return thread, `emails`
+			// The thread stays, so only the email's deletion waits for it.
+			w.email(thread, 31, false)
+			return thread, `emails WHERE spam`
 		},
 		"a send": func(w *expiryWorld) (uuid.UUID, string) {
 			m := w.send(agentemail.SendRefused, 31)
