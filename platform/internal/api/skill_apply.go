@@ -2,11 +2,13 @@ package api
 
 import (
 	"net/http"
+	"slices"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -106,38 +108,58 @@ func (s *Server) readableSkills(r *http.Request, c *caller, entries []skill.Entr
 	return out, nil
 }
 
-// skillTeams is what the caller sees of the organization's teams.
-type skillTeams struct{ there, readable map[string]bool }
+// skillPlaces is what the caller sees of the places of a skill: the
+// organization's teams, and those of its bots that were asked about.
+type skillPlaces struct{ there, readable map[string]bool }
 
-func (s *Server) skillTeams(r *http.Request, c *caller) (skillTeams, error) {
+// skillPlaces reads what the caller sees of the teams, and of bots.
+func (s *Server) skillPlaces(r *http.Request, c *caller, bots []string) (skillPlaces, error) {
 	groups, err := s.orgs.ListGroups(r.Context(), c.org, listfilter.Filter{})
 	if err != nil {
-		return skillTeams{}, err
+		return skillPlaces{}, err
 	}
-	t := skillTeams{there: make(map[string]bool, len(groups)), readable: map[string]bool{}}
-	all := make([]grn.GRN, len(groups))
+	t := skillPlaces{there: make(map[string]bool, len(groups)), readable: map[string]bool{}}
+	teams := make([]grn.GRN, len(groups))
 	for i, g := range groups {
-		all[i], t.there[g.GRN.String()] = g.GRN, true
+		teams[i], t.there[g.GRN.String()] = g.GRN, true
 	}
-	readable, err := readableSet(s, r, c, org.ActionGroupRead, all)
-	if err != nil {
-		return skillTeams{}, err
+	named := make([]grn.GRN, 0, len(bots))
+	for _, bot := range bots {
+		// What is no GRN names nothing the caller reads.
+		if g, err := grn.Parse(bot); err == nil && g.ServiceType == registration.ServiceType && g.Organization == c.org.Identifier {
+			named = append(named, g)
+		}
 	}
-	for g := range readable {
-		t.readable[g.String()] = true
+	for action, on := range map[string][]grn.GRN{org.ActionGroupRead: teams, org.ActionBotRead: named} {
+		readable, err := readableSet(s, r, c, action, on)
+		if err != nil {
+			return skillPlaces{}, err
+		}
+		for g := range readable {
+			t.readable[g.String()] = true
+		}
 	}
 	return t, nil
 }
 
+// botsOf answers the bots the targets of entries name.
+func botsOf(entries ...skill.Entry) []string {
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Target.Bots...)
+	}
+	return out
+}
+
 // view answers a target as the caller sees it: a team deleted is left
-// out, and one they may not read is said only to be there.
-func (t skillTeams) view(target skill.Target) *apigen.OrgSkillTarget {
+// out, and a team or a bot they may not read is said only to be there.
+func (t skillPlaces) view(target skill.Target) *apigen.OrgSkillTarget {
 	yes := true
 	if target.All {
 		return &apigen.OrgSkillTarget{All: &yes}
 	}
-	teams := []string{}
-	out := &apigen.OrgSkillTarget{Teams: &teams}
+	teams, bots := []string{}, []string{}
+	out := &apigen.OrgSkillTarget{Teams: &teams, Bots: &bots}
 	for _, team := range target.Teams {
 		switch {
 		case !t.there[team]:
@@ -147,24 +169,40 @@ func (t skillTeams) view(target skill.Target) *apigen.OrgSkillTarget {
 			out.Others = &yes
 		}
 	}
+	for _, bot := range target.Bots {
+		if t.readable[bot] {
+			bots = append(bots, bot)
+		} else {
+			out.Others = &yes
+		}
+	}
 	return out
 }
 
-// targetChange reads the target of a body, which says every bot or
-// teams and not both. It answers nil where the body holds none.
-func (s *Server) targetChange(r *http.Request, c *caller, body *apigen.OrgSkillTarget) (*skill.TargetChange, error) {
+// targetChange reads the target of a body, which says every bot, or
+// teams and bots, and not both. held are the bots the skill names now.
+// It answers nil where the body holds none.
+func (s *Server) targetChange(r *http.Request, c *caller, body *apigen.OrgSkillTarget, held []string) (*skill.TargetChange, error) {
 	if body == nil {
 		return nil, nil
 	}
+	listed := body.Teams != nil || body.Bots != nil
 	switch {
-	case body.All != nil && body.Teams == nil && *body.All:
+	case body.All != nil && !listed && *body.All:
 		return &skill.TargetChange{All: true}, nil
-	case body.All == nil && body.Teams != nil:
-		teams, err := s.skillTeams(r, c)
+	case body.All == nil && listed:
+		var teams, bots []string
+		if body.Teams != nil {
+			teams = *body.Teams
+		}
+		if body.Bots != nil {
+			bots = *body.Bots
+		}
+		places, err := s.skillPlaces(r, c, slices.Concat(bots, held))
 		if err != nil {
 			return nil, err
 		}
-		return &skill.TargetChange{Teams: *body.Teams, Readable: teams.readable}, nil
+		return &skill.TargetChange{Teams: teams, Bots: bots, Readable: places.readable}, nil
 	}
 	return nil, skill.ErrTarget
 }
@@ -173,7 +211,7 @@ func (s *Server) targetChange(r *http.Request, c *caller, body *apigen.OrgSkillT
 // that it changed, when and by whom is told only to who reads the page;
 // otherwise the name and the first paragraph are those of the version in
 // use.
-func skillView(e skill.Entry, readable bool, teams skillTeams) apigen.OrgSkill {
+func skillView(e skill.Entry, readable bool, teams skillPlaces) apigen.OrgSkill {
 	out := apigen.OrgSkill{Id: e.ID, Page: apigen.OrgSkillPageHere}
 	switch e.Place {
 	case skill.PageTrashed:
@@ -256,7 +294,7 @@ func (s *Server) listSkills(r *http.Request, orgSlug apigen.Org, params apigen.L
 	if err != nil {
 		return none, err
 	}
-	teams, err := s.skillTeams(r, c)
+	teams, err := s.skillPlaces(r, c, botsOf(entries...))
 	if err != nil {
 		return none, err
 	}
@@ -324,7 +362,7 @@ func (s *Server) readSkill(r *http.Request, c *caller, id string, mayApply bool)
 	if !readable[e.ID] && !(mayApply && e.Current != nil) {
 		return skill.Entry{}, none, false, skill.ErrUnknown
 	}
-	teams, err := s.skillTeams(r, c)
+	teams, err := s.skillPlaces(r, c, botsOf(e))
 	if err != nil {
 		return skill.Entry{}, none, false, err
 	}
@@ -402,16 +440,16 @@ func (s *Server) applySkill(r *http.Request, orgSlug apigen.Org, id string) (api
 	if body.PageVersion < 1 || body.Seen < 0 {
 		return none, errorx.New(errorx.KindInvalidArgument, "pageVersion is at least 1 and seen at least 0")
 	}
-	target, err := s.targetChange(r, c, body.Target)
-	if err != nil {
-		return none, err
-	}
 	entries, err := s.skills.ReadSkills(r.Context(), c.org, id)
 	if err != nil {
 		return none, err
 	}
 	if len(entries) == 0 {
 		return none, skill.ErrUnknown
+	}
+	target, err := s.targetChange(r, c, body.Target, botsOf(entries...))
+	if err != nil {
+		return none, err
 	}
 	if err := s.restsOnPages(r, entries[0].ID); err != nil {
 		return none, err
@@ -461,7 +499,15 @@ func (s *Server) changeSkill(r *http.Request, orgSlug apigen.Org, id string) (ap
 		return none, err
 	}
 	change := skill.Change{ID: id, By: c.user.GRN.String(), On: body.On, Version: body.Version}
-	if change.Target, err = s.targetChange(r, c, body.Target); err != nil {
+	var held []string
+	if body.Target != nil {
+		entries, err := s.skills.ReadSkills(r.Context(), c.org, id)
+		if err != nil {
+			return none, err
+		}
+		held = botsOf(entries...)
+	}
+	if change.Target, err = s.targetChange(r, c, body.Target, held); err != nil {
 		return none, err
 	}
 	// Switching off alone names no version, so it is always taken.

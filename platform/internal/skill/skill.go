@@ -18,8 +18,9 @@ const (
 	MaxTitleRunes = 100
 	// MaxOn is the most skills of an organization that are on at once.
 	MaxOn = 50
-	// MaxTeams is the most teams one skill goes to.
-	MaxTeams = 20
+	// MaxPlaces is the most teams and bots together one skill names
+	// (garam ADR-0523 decision 1).
+	MaxPlaces = 50
 )
 
 var (
@@ -27,9 +28,10 @@ var (
 	ErrTitle = errorx.New(errorx.KindInvalidArgument, "a skill's title is 1 to 100 characters")
 	// ErrUnknown is a skill, or a version of one, that is not there.
 	ErrUnknown = errorx.New(errorx.KindNotFound, "skill not found")
-	// ErrTarget refuses a target that is not every bot and not 1 to
-	// MaxTeams teams the caller may read.
-	ErrTarget = errorx.New(errorx.KindInvalidArgument, "a skill goes to every bot, or to 1 to 20 teams of the organization")
+	// ErrTarget refuses a target that is not every bot and not at most
+	// MaxPlaces teams and bots of the organization the caller may read.
+	ErrTarget = errorx.New(errorx.KindInvalidArgument,
+		"a skill goes to every bot, or to at most 50 teams and bots of the organization together")
 	// ErrChanged refuses a write by a caller who saw another page or
 	// another version in use than what is there.
 	ErrChanged = refused(errorx.KindFailedPrecondition, "skill.changed", "the skill or its page has changed since it was read")
@@ -47,46 +49,63 @@ type Skill struct {
 }
 
 // Target is who gets a skill: every bot of the organization, or the
-// members of Teams.
+// members of Teams and the bots of Bots. One that names none gives it
+// to no bot of the organization's.
 type Target struct {
 	All   bool
 	Teams []string
+	Bots  []string
 }
 
-// TargetChange is the target a caller sends, with what the caller sees
-// of the organization's teams.
+// TargetChange is the target a caller sends, with what the caller may
+// read of the places in it and in the target it changes.
 type TargetChange struct {
-	All   bool
-	Teams []string
-	// Readable holds the teams of the organization the caller may read.
+	All         bool
+	Teams, Bots []string
+	// Readable holds the teams of the organization and the bots the
+	// caller may read.
 	Readable map[string]bool
 }
 
-// Over answers the target that the change makes of one that names held,
-// the teams of it that are still there: those the caller may not read
-// stay.
-func (c TargetChange) Over(held []string) (Target, error) {
+// Over answers the target that the change makes of held, which names
+// what of it is still there: those the caller may not read stay.
+// Whether a bot named is one the organization may name is the store's
+// to say.
+func (c TargetChange) Over(held Target) (Target, error) {
 	if c.All {
-		return Target{All: true, Teams: []string{}}, nil
+		return Target{All: true, Teams: []string{}, Bots: []string{}}, nil
 	}
-	teams := []string{}
-	for _, team := range c.Teams {
-		if !c.Readable[team] {
-			return Target{}, ErrTarget
-		}
-		teams = append(teams, team)
+	teams, err := c.places(c.Teams, held.Teams)
+	if err != nil {
+		return Target{}, err
 	}
-	for _, team := range held {
-		if !c.Readable[team] {
-			teams = append(teams, team)
-		}
+	bots, err := c.places(c.Bots, held.Bots)
+	if err != nil {
+		return Target{}, err
 	}
-	slices.Sort(teams)
-	teams = slices.Compact(teams)
-	if len(teams) == 0 || len(teams) > MaxTeams {
+	if len(teams)+len(bots) > MaxPlaces {
 		return Target{}, ErrTarget
 	}
-	return Target{Teams: teams}, nil
+	return Target{Teams: teams, Bots: bots}, nil
+}
+
+// places answers the places of one kind that the change leaves: those
+// sent, and those held that the caller may not read.
+func (c TargetChange) places(sent, held []string) ([]string, error) {
+	out := []string{}
+	for _, place := range sent {
+		if !c.Readable[place] {
+			return nil, ErrTarget
+		}
+		out = append(out, place)
+	}
+	for _, place := range held {
+		if !c.Readable[place] {
+			out = append(out, place)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }
 
 // Ref is a skill as a list orders and filters it.

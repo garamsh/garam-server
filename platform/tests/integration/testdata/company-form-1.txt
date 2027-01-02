@@ -337,6 +337,7 @@ organization/skill-versions.json [].source.version
 organization/skill-versions.json [].summary
 organization/skill-versions.json [].version
 organization/skills.json
+organization/skills.json [].bots
 organization/skills.json [].changedAt
 organization/skills.json [].changedBy
 organization/skills.json [].document

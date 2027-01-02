@@ -113,7 +113,7 @@ var readableColumns = []string{
 	"org_skill_versions.source_commit", "org_skill_versions.source_license",
 	"org_skill_versions.source_license_text",
 	"org_skill_acceptances.accepted_by", "org_skill_acceptances.bot_grn",
-	"org_skills.changed_by", "org_skills.org_grn", "org_skills.teams",
+	"org_skills.changed_by", "org_skills.org_grn", "org_skills.teams", "org_skills.bots",
 	"tasks.org_grn",
 	"task_people.org_grn", "task_people.who_grn",
 	// What is linked, which is asked from its side (ADR-0467 decision 6).

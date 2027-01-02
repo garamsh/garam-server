@@ -32,7 +32,7 @@ type givenSkills struct {
 func (g *givenSkills) Offers(_ context.Context, _, bot grn.GRN) ([]skill.Offer, error) {
 	g.asked = append(g.asked, bot)
 	return []skill.Offer{
-		{ID: givenSkill, InUse: 2, Given: 1, Seated: true},
+		{ID: givenSkill, InUse: 2, Given: 1, Seated: true, Named: true},
 		{ID: waitingSkill, InUse: 1, Seated: true},
 		{ID: lostSkill, InUse: 1, Given: 1},
 	}, nil
@@ -60,7 +60,7 @@ func TestBotSkills_ADelegatedTokenOfBotReadReadsItsOwn(t *testing.T) {
 
 	listed := d.sendWith(t, http.MethodGet, path, "", read, d.proving, nil)
 	require.Equal(t, http.StatusOK, listed.Code, listed.Body.String())
-	assert.Equal(t, []apigen.BotSkill{{Id: givenSkill, Name: "Refunds", Summary: "When."}},
+	assert.Equal(t, []apigen.BotSkill{{Id: givenSkill, Name: "Refunds", Summary: "When.", Places: &[]apigen.BotSkillPlace{{Kind: apigen.BotSkillPlaceBot}}}},
 		decodeBody[apigen.BotSkillList](t, listed).Items, "neither one that waits nor one that does not open")
 
 	got := d.sendWith(t, http.MethodGet, path+"/"+givenSkill, "", read, d.proving, nil)
