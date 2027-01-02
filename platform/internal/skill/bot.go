@@ -9,6 +9,11 @@ type Offer struct {
 	// Seated is that the bot sits in a seat, so that its owner accepts
 	// each version.
 	Seated bool
+	// ToAll is that it goes to every bot of the organization, Named that
+	// it names this one, and Through the teams named that the bot is in.
+	// What is given to all names no other place.
+	ToAll, Named bool
+	Through      []string
 }
 
 // Waits says whether the version in use waits for the bot's owner.

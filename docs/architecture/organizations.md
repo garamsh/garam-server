@@ -1446,11 +1446,19 @@ it and its owner may, and applying asks an administrator's role beside
   version it saw, and is refused as `skill.changed` where either moved.
   The first also names whom it is given to. At most 50 of an
   organization's skills are on (`skill.too_many`).
-- Whom a skill is given to is every bot or 1 to 20 teams. A team the
-  caller does not read is answered as `others`, and stays through every
-  change that names teams.
+- Whom a skill is given to is every bot, or teams and bots of the
+  organization, at most 50 together and possibly none, the skill staying
+  on (garam ADR-0523). A team or bot the caller does not read is answered
+  as `others`, and stays through every change that names places.
+- A bot is named where the organization declares it on a cluster or has
+  it in a seat, and is held against leaving while the name is written.
+  Its name goes with it: leaving its seat, the seat's deletion, and the
+  tombstone or deletion of its declaration remove it in the same
+  transaction, and nothing puts it back
+  (`000319_org_skill_bots.up.sql`). Going back below `000319` drops the
+  names.
 - Switching off is taken whatever was seen. Switching on, changing the
-  teams and taking up another version name the version seen. The page is
+  places and taking up another version name the version seen. The page is
   not read for them, so an administrator changes what is applied of a
   page they cannot read, and is told nothing of the page now.
 - The lists and one skill are answered to a person who reads the page,
@@ -1468,13 +1476,16 @@ it and its owner may, and applying asks an administrator's role beside
   other skills as they are. Applying the page anew replaces it.
 
 A bot is given the skills that are on and go to it, by one rule
-(garam ADR-0429 decisions 5 to 8). A team gives a skill to its direct
-members alone.
+(garam ADR-0429 decisions 5 to 8, ADR-0523). A team gives a skill to
+its direct members alone, and what several places give only adds: a
+skill is listed to a bot once, with every place it comes from.
 
 - `listBotSkills` and `getBotSkill` are answered to the calling bot, by
   its own credential or a delegated token of `iam:bot.read`. No action
   is asked of what it is given, and a skill it is not given is not
-  found. A person is refused.
+  found. A person is refused. A listed skill's places name a team only
+  to a token that also carries `iam:group.read` and a bot that may read
+  that team.
 - A bot declared on a cluster is given the version in use. A bot in a
   seat is given the newest version its owner accepted that is not newer
   than the one in use, and not the skill where there is none. Any other

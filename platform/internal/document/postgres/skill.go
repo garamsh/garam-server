@@ -107,7 +107,10 @@ func (s *Store) AddPublicSkill(ctx context.Context, org grn.GRN, a skill.Additio
 		if err := roomToSwitchOn(ctx, q, org); err != nil {
 			return err
 		}
-		target, err := retarget(ctx, q, org, []string{}, a.Target)
+		if err := holdSkillBots(ctx, q, org, &a.Target); err != nil {
+			return err
+		}
+		target, err := retarget(ctx, q, org, skill.Target{}, a.Target)
 		if err != nil {
 			return err
 		}
@@ -124,7 +127,7 @@ func (s *Store) AddPublicSkill(ctx context.Context, org grn.GRN, a skill.Additio
 		id = node.ID
 		put := db.PutSkillParams{
 			PageID: mustID(node.ID), OrgGrn: org.String(), SwitchedOn: true, Version: 1,
-			ToAll: target.All, Teams: target.Teams, ChangedBy: a.By,
+			ToAll: target.All, Teams: target.Teams, Bots: target.Bots, ChangedBy: a.By,
 		}
 		from := a.Source
 		return keepSkillVersion(ctx, q, org, put, nil, db.InsertSkillVersionParams{

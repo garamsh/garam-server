@@ -4,9 +4,11 @@ import (
 	"context"
 	"math"
 	"net/http"
+	"slices"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/contact"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seat"
@@ -70,6 +72,10 @@ func (s *Server) botSkills(r *http.Request, orgSlug apigen.Org) (apigen.BotSkill
 	if err != nil {
 		return none, err
 	}
+	names, err := s.skillTeamNames(r, c, offers)
+	if err != nil {
+		return none, err
+	}
 	out := apigen.BotSkillList{Items: []apigen.BotSkill{}}
 	for _, o := range offers {
 		if o.Given == 0 {
@@ -82,9 +88,67 @@ func (s *Server) botSkills(r *http.Request, orgSlug apigen.Org) (apigen.BotSkill
 		if err != nil {
 			return none, err
 		}
-		out.Items = append(out.Items, apigen.BotSkill{Id: o.ID, Name: v.Name, Summary: v.Summary})
+		places := skillPlacesOf(o, names)
+		out.Items = append(out.Items, apigen.BotSkill{Id: o.ID, Name: v.Name, Summary: v.Summary, Places: &places})
 	}
 	return out, nil
+}
+
+// skillTeamNames answers the names, by GRN, of the teams the offers
+// come through that the calling bot may read. A token that does not
+// carry iam:group.read reads none.
+func (s *Server) skillTeamNames(r *http.Request, c *caller, offers []skill.Offer) (map[string]string, error) {
+	through := map[string]bool{}
+	for _, o := range offers {
+		for _, team := range o.Through {
+			through[team] = true
+		}
+	}
+	if len(through) == 0 || requireScope(c.user, org.ActionGroupRead) != nil {
+		return nil, nil
+	}
+	groups, err := s.orgs.ListGroups(r.Context(), c.org, listfilter.Filter{})
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	var asked []grn.GRN
+	for _, g := range groups {
+		if through[g.GRN.String()] {
+			asked = append(asked, g.GRN)
+			names[g.GRN.String()] = g.Name
+		}
+	}
+	readable, err := readableSet(s, r, c, org.ActionGroupRead, slices.Clone(asked))
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range asked {
+		if !readable[g] {
+			delete(names, g.String())
+		}
+	}
+	return names, nil
+}
+
+// skillPlacesOf says every place o comes from (garam ADR-0523 decision
+// 5): a team with no name is one the bot may not read.
+func skillPlacesOf(o skill.Offer, names map[string]string) []apigen.BotSkillPlace {
+	if o.ToAll {
+		return []apigen.BotSkillPlace{{Kind: apigen.BotSkillPlaceOrganization}}
+	}
+	out := []apigen.BotSkillPlace{}
+	if o.Named {
+		out = append(out, apigen.BotSkillPlace{Kind: apigen.BotSkillPlaceBot})
+	}
+	for _, team := range o.Through {
+		place := apigen.BotSkillPlace{Kind: apigen.BotSkillPlaceTeam}
+		if name, ok := names[team]; ok {
+			place.Name = &name
+		}
+		out = append(out, place)
+	}
+	return out
 }
 
 // GetBotSkill answers the text of a skill the calling bot is given; one

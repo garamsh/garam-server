@@ -267,7 +267,7 @@ func TestOrgSkills_TheLogSaysTheVersionAndTheTeamsBefore(t *testing.T) {
 		FROM org_changes WHERE item = $1 AND event IN ('skill_applied', 'skill_changed')`, id).Scan(&lines))
 	assert.Equal(t, []string{
 		`- {"on": true, "version": 1}`,
-		`{"on": true, "teams": [], "toAll": true, "version": 1} {"on": true, "teams": ["` + team + `"], "toAll": false, "version": 2}`,
+		`{"on": true, "bots": [], "teams": [], "toAll": true, "version": 1} {"on": true, "bots": [], "teams": ["` + team + `"], "toAll": false, "version": 2}`,
 		`{"on": true, "version": 2} {"on": true, "version": 1}`,
 		`{"on": true} {"on": false, "version": 1}`,
 	}, lines)
@@ -533,7 +533,6 @@ func TestOrgSkills_ATeamTheCallerDoesNotReadStays(t *testing.T) {
 		"both":          {"all": true, "teams": []string{eng}},
 		"neither":       {},
 		"not all":       {"all": false},
-		"no team":       {"teams": []string{}},
 		"no team there": {"teams": []string{"grn:acme/iam/group/none"}},
 		"another's":     {"teams": []string{"grn:other/iam/group/eng"}},
 	} {
@@ -546,30 +545,28 @@ func TestOrgSkills_ATeamTheCallerDoesNotReadStays(t *testing.T) {
 
 	h.decisions.forbidOn(grn.New(grn.RootOwner, "user", "ada"), org.ActionGroupRead, grn.New("acme", org.ServiceTypeGroup, "ops"))
 	_, out = h.got("ada", id)
-	assert.Equal(t, map[string]any{"teams": []any{eng}, "others": true}, out["target"])
+	assert.Equal(t, map[string]any{"teams": []any{eng}, "bots": []any{}, "others": true}, out["target"])
 	status, out = h.apply("ada", id, at, 1, map[string]any{"teams": []string{ops}})
 	assert.Equal(t, http.StatusBadRequest, status, "a team they do not read is not named: %v", out)
 	status, out = h.change("ada", id, map[string]any{"seen": 1, "target": map[string]any{"teams": []string{}, "others": false}})
 	require.Equal(t, http.StatusOK, status, out)
 	assert.Equal(t, []string{ops}, held())
-	assert.Equal(t, map[string]any{"teams": []any{}, "others": true}, out["target"])
+	assert.Equal(t, map[string]any{"teams": []any{}, "bots": []any{}, "others": true}, out["target"])
 	status, out = h.apply("ada", id, at, 1, map[string]any{"teams": []string{eng}})
 	require.Equal(t, http.StatusCreated, status, out)
 	assert.ElementsMatch(t, []string{eng, ops}, held(), "applying keeps it too")
 
 	execSQL(t, p, `DELETE FROM groups WHERE grn = $1`, ops)
 	_, out = h.got("ada", id)
-	assert.Equal(t, map[string]any{"teams": []any{eng}}, out["target"], "a team deleted is not counted")
+	assert.Equal(t, map[string]any{"teams": []any{eng}, "bots": []any{}}, out["target"], "a team deleted is not counted")
 	execSQL(t, p, `DELETE FROM groups WHERE grn = $1`, eng)
 	_, out = h.got("ada", id)
-	assert.Equal(t, map[string]any{"teams": []any{}}, out["target"], "and none left is never every bot")
-	status, out = h.change("ada", id, map[string]any{"seen": 2, "target": map[string]any{"teams": []string{}}})
-	assert.Equal(t, http.StatusBadRequest, status, out)
+	assert.Equal(t, map[string]any{"teams": []any{}, "bots": []any{}}, out["target"], "and none left is never every bot")
 	status, out = h.change("ada", id, map[string]any{"seen": 2, "target": skillsAll})
 	require.Equal(t, http.StatusOK, status, out)
 	assert.Equal(t, map[string]any{"all": true}, out["target"])
 
-	many := make([]string, skill.MaxTeams+1)
+	many := make([]string, skill.MaxPlaces+1)
 	for i := range many {
 		many[i] = h.team("t" + rowName(i))
 	}

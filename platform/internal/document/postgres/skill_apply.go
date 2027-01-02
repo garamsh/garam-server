@@ -112,7 +112,7 @@ func readSkill(ctx context.Context, q *queries, org grn.GRN, under, id string) (
 			return skill.Entry{}, false, err
 		}
 		e.Current, e.On = &current, row.SwitchedOn
-		e.Target = skill.Target{All: row.ToAll, Teams: row.Teams}
+		e.Target = skill.Target{All: row.ToAll, Teams: row.Teams, Bots: row.Bots}
 	}
 	node, err := readHeld(ctx, q, org, pid)
 	switch {
@@ -206,6 +206,9 @@ func (s *Store) ApplySkill(ctx context.Context, org grn.GRN, a skill.Application
 			return err
 		}
 		pid := mustID(node.ID)
+		if err := holdSkillBots(ctx, q, org, a.Target); err != nil {
+			return err
+		}
 		was, applied, err := lockSkill(ctx, q, org, pid)
 		if err != nil {
 			return err
@@ -233,20 +236,21 @@ func (s *Store) ApplySkill(ctx context.Context, org grn.GRN, a skill.Application
 			return err
 		}
 		put := db.PutSkillParams{
-			PageID: pid, OrgGrn: org.String(), SwitchedOn: was.SwitchedOn, ToAll: was.ToAll, Teams: was.Teams, ChangedBy: a.By,
+			PageID: pid, OrgGrn: org.String(), SwitchedOn: was.SwitchedOn, ToAll: was.ToAll, Teams: was.Teams, Bots: was.Bots,
+			ChangedBy: a.By,
 		}
 		if !applied {
 			if err := roomToSwitchOn(ctx, q, org); err != nil {
 				return err
 			}
-			put.SwitchedOn, put.Teams = true, []string{}
+			put.SwitchedOn, put.Teams, put.Bots = true, []string{}, []string{}
 		}
 		if a.Target != nil {
-			target, err := retarget(ctx, q, org, put.Teams, *a.Target)
+			target, err := retarget(ctx, q, org, skill.Target{Teams: put.Teams, Bots: put.Bots}, *a.Target)
 			if err != nil {
 				return err
 			}
-			put.ToAll, put.Teams = target.All, target.Teams
+			put.ToAll, put.Teams, put.Bots = target.All, target.Teams, target.Bots
 		}
 		last, err := q.LastSkillVersion(ctx, pid)
 		if err != nil {
@@ -314,6 +318,9 @@ func (s *Store) ChangeSkill(ctx context.Context, org grn.GRN, c skill.Change) er
 		if _, err := q.LockSkillsOf(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock the organization", nil, nil)
 		}
+		if err := holdSkillBots(ctx, q, org, c.Target); err != nil {
+			return err
+		}
 		was, applied, err := lockSkill(ctx, q, org, pid)
 		if err != nil {
 			return err
@@ -326,7 +333,7 @@ func (s *Store) ChangeSkill(ctx context.Context, org grn.GRN, c skill.Change) er
 		}
 		put := db.PutSkillParams{
 			PageID: pid, OrgGrn: org.String(), SwitchedOn: was.SwitchedOn, Version: was.Version,
-			ToAll: was.ToAll, Teams: was.Teams, ChangedBy: c.By,
+			ToAll: was.ToAll, Teams: was.Teams, Bots: was.Bots, ChangedBy: c.By,
 		}
 		if c.Version != nil {
 			versions, err := q.ListSkillVersions(ctx, db.ListSkillVersionsParams{OrgGrn: org.String(), PageID: pid})
@@ -350,11 +357,11 @@ func (s *Store) ChangeSkill(ctx context.Context, org grn.GRN, c skill.Change) er
 			put.SwitchedOn = *c.On
 		}
 		if c.Target != nil {
-			target, err := retarget(ctx, q, org, was.Teams, *c.Target)
+			target, err := retarget(ctx, q, org, skill.Target{Teams: was.Teams, Bots: was.Bots}, *c.Target)
 			if err != nil {
 				return err
 			}
-			put.ToAll, put.Teams = target.All, target.Teams
+			put.ToAll, put.Teams, put.Bots = target.All, target.Teams, target.Bots
 		}
 		if err := pgxerr.Classify(q.PutSkill(ctx, put), "keep the skill", nil, nil); err != nil {
 			return err
@@ -419,14 +426,41 @@ func roomToSwitchOn(ctx context.Context, q *queries, org grn.GRN) error {
 	return nil
 }
 
-// retarget answers what change makes of a target that names teams, of
-// which those deleted are dropped.
-func retarget(ctx context.Context, q *queries, org grn.GRN, teams []string, change skill.TargetChange) (skill.Target, error) {
-	held, err := q.SkillTeamsThere(ctx, db.SkillTeamsThereParams{OrgGrn: org.String(), Grns: teams})
+// retarget answers what change makes of the target held, of whose teams
+// those deleted are dropped. A bot that has gone is no longer in it
+// (migration 000319).
+func retarget(ctx context.Context, q *queries, org grn.GRN, held skill.Target, change skill.TargetChange) (skill.Target, error) {
+	teams, err := q.SkillTeamsThere(ctx, db.SkillTeamsThereParams{OrgGrn: org.String(), Grns: held.Teams})
 	if err != nil {
 		return skill.Target{}, pgxerr.Classify(err, "read the skill's teams", nil, nil)
 	}
+	held.Teams = teams
 	return change.Over(held)
+}
+
+// holdSkillBots refuses a change that names a bot the organization may
+// not name, and holds those it names against going until the change is
+// written, so that no name is written for a bot that has gone. It is
+// taken before the skill's row, which a bot that goes writes after its
+// own.
+func holdSkillBots(ctx context.Context, q *queries, org grn.GRN, change *skill.TargetChange) error {
+	if change == nil || len(change.Bots) == 0 {
+		return nil
+	}
+	seated, err := q.HoldSeatedSkillBots(ctx, db.HoldSeatedSkillBotsParams{OrgGrn: org.String(), Grns: change.Bots})
+	if err != nil {
+		return pgxerr.Classify(err, "hold the skill's bots in seats", nil, nil)
+	}
+	declared, err := q.HoldDeclaredSkillBots(ctx, db.HoldDeclaredSkillBotsParams{OrgGrn: org.String(), Grns: change.Bots})
+	if err != nil {
+		return pgxerr.Classify(err, "hold the skill's declared bots", nil, nil)
+	}
+	for _, bot := range change.Bots {
+		if !slices.Contains(seated, bot) && !slices.Contains(declared, bot) {
+			return skill.ErrTarget
+		}
+	}
+	return nil
 }
 
 // switchOf is a skill's switch as a line of the log says it.
@@ -446,9 +480,10 @@ func skillLine(org grn.GRN, event string, was *db.LockSkillRow, put db.PutSkillP
 	if was.Version != put.Version {
 		line.WasVersion = pgtype.Int4{Int32: was.Version, Valid: true}
 	}
-	if was.ToAll != put.ToAll || !slices.Equal(was.Teams, put.Teams) {
+	if was.ToAll != put.ToAll || !slices.Equal(was.Teams, put.Teams) || !slices.Equal(was.Bots, put.Bots) {
 		line.WasToAll, line.ToAll = switchOf(was.ToAll), switchOf(put.ToAll)
 		line.WasTeams, line.Teams = was.Teams, put.Teams
+		line.WasBots, line.Bots = was.Bots, put.Bots
 	}
 	return line
 }

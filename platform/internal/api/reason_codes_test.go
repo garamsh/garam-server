@@ -103,7 +103,9 @@ func documentedReasons(t *testing.T) []string {
 
 // unbuiltReasons is each code that operations not built yet alone raise,
 // and one of those. The line goes as that is built.
-var unbuiltReasons = map[string]string{}
+var unbuiltReasons = map[string]string{
+	"slack_bot_on_computer": "listBotForgets",
+}
 
 // TestReasonCodes_AreTheOnesTheSpecificationLists holds the reason
 // constants the server raises and the codes api/openapi.yaml documents

@@ -179,7 +179,7 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 		`UPDATE task_questions SET withdrawn_at = now() - interval '6 hours' WHERE org_grn = $1`,
 		`UPDATE task_comments SET edited_at = now() - interval '7 hours' WHERE org_grn = $1`,
 		`UPDATE org_members SET suspended_at = now() - interval '8 hours' WHERE org_grn = $1 AND user_grn <> '` + w.owner.String() + `'`,
-		`UPDATE org_skills SET teams = ARRAY['` + word + `-taught'] WHERE org_grn = $1`,
+		`UPDATE org_skills SET teams = ARRAY['` + word + `-taught'], bots = ARRAY['` + word + `-named'] WHERE org_grn = $1`,
 	} {
 		execSQL(t, w.pool, statement, name)
 	}

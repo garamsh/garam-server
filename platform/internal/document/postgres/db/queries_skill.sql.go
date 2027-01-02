@@ -75,7 +75,7 @@ func (q *Queries) EndSkillAcceptancesAbove(ctx context.Context, arg EndSkillAcce
 }
 
 const getSkill = `-- name: GetSkill :one
-SELECT page_id, switched_on, version, to_all, teams FROM org_skills
+SELECT page_id, switched_on, version, to_all, teams, bots FROM org_skills
 WHERE org_grn = $1 AND page_id = $2
 `
 
@@ -90,6 +90,7 @@ type GetSkillRow struct {
 	Version    int32
 	ToAll      bool
 	Teams      []string
+	Bots       []string
 }
 
 func (q *Queries) GetSkill(ctx context.Context, arg GetSkillParams) (GetSkillRow, error) {
@@ -101,6 +102,7 @@ func (q *Queries) GetSkill(ctx context.Context, arg GetSkillParams) (GetSkillRow
 		&i.Version,
 		&i.ToAll,
 		&i.Teams,
+		&i.Bots,
 	)
 	return i, err
 }
@@ -221,6 +223,41 @@ func (q *Queries) HasPublicSkill(ctx context.Context, arg HasPublicSkillParams) 
 	return column_1, err
 }
 
+const holdDeclaredSkillBots = `-- name: HoldDeclaredSkillBots :many
+SELECT ('grn:' || grn_org(d.instance_grn) || '/iam/bot/' || d.id)::text AS grn
+FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+WHERE i.org_grn = $1 AND d.kind = 'Bot' AND NOT d.tombstoned
+    AND 'grn:' || grn_org(d.instance_grn) || '/iam/bot/' || d.id = ANY ($2::text[])
+ORDER BY d.instance_grn, d.id
+FOR SHARE OF d
+`
+
+type HoldDeclaredSkillBotsParams struct {
+	OrgGrn string
+	Grns   []string
+}
+
+// Those declared on its clusters, held against a tombstone.
+func (q *Queries) HoldDeclaredSkillBots(ctx context.Context, arg HoldDeclaredSkillBotsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, holdDeclaredSkillBots, arg.OrgGrn, arg.Grns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdSeatBot = `-- name: HoldSeatBot :one
 SELECT r.grn FROM registered_bots r
 WHERE r.grn = $1 AND r.owner_grn = $2 AND r.state = 'active'
@@ -241,6 +278,41 @@ func (q *Queries) HoldSeatBot(ctx context.Context, arg HoldSeatBotParams) (strin
 	var grn string
 	err := row.Scan(&grn)
 	return grn, err
+}
+
+const holdSeatedSkillBots = `-- name: HoldSeatedSkillBots :many
+SELECT t.bot_grn::text AS grn FROM bot_seats t
+WHERE t.org_grn = $1 AND t.bot_grn = ANY ($2::text[])
+ORDER BY t.bot_grn
+FOR SHARE
+`
+
+type HoldSeatedSkillBotsParams struct {
+	OrgGrn string
+	Grns   []string
+}
+
+// The bots of names that are the organization's to name: those in its
+// seats, held against leaving while the name is written (garam ADR-0523
+// decision 4).
+func (q *Queries) HoldSeatedSkillBots(ctx context.Context, arg HoldSeatedSkillBotsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, holdSeatedSkillBots, arg.OrgGrn, arg.Grns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const holdSkillOwner = `-- name: HoldSkillOwner :one
@@ -281,9 +353,11 @@ INSERT INTO org_changes (org_grn, event, kind, item, before, after)
 VALUES ($1, 'skill_' || $2::text, 'skills', $3::uuid::text,
     nullif(jsonb_strip_nulls(jsonb_build_object('on', $4::boolean,
         'version', $5::integer,
-        'toAll', $6::boolean, 'teams', $7::text[])), '{}'),
-    jsonb_strip_nulls(jsonb_build_object('version', $8::integer, 'on', $9::boolean,
-        'toAll', $10::boolean, 'teams', $11::text[])))
+        'toAll', $6::boolean, 'teams', $7::text[],
+        'bots', $8::text[])), '{}'),
+    jsonb_strip_nulls(jsonb_build_object('version', $9::integer, 'on', $10::boolean,
+        'toAll', $11::boolean, 'teams', $12::text[],
+        'bots', $13::text[])))
 `
 
 type InsertSkillEventParams struct {
@@ -294,10 +368,12 @@ type InsertSkillEventParams struct {
 	WasVersion pgtype.Int4
 	WasToAll   pgtype.Bool
 	WasTeams   []string
+	WasBots    []string
 	Version    int32
 	IsOn       pgtype.Bool
 	ToAll      pgtype.Bool
 	Teams      []string
+	Bots       []string
 }
 
 func (q *Queries) InsertSkillEvent(ctx context.Context, arg InsertSkillEventParams) error {
@@ -309,10 +385,12 @@ func (q *Queries) InsertSkillEvent(ctx context.Context, arg InsertSkillEventPara
 		arg.WasVersion,
 		arg.WasToAll,
 		arg.WasTeams,
+		arg.WasBots,
 		arg.Version,
 		arg.IsOn,
 		arg.ToAll,
 		arg.Teams,
+		arg.Bots,
 	)
 	return err
 }
@@ -433,14 +511,21 @@ WITH kind AS (
             AND NOT principal_suspended(r.org_grn, r.grn)
     ) AS seated
 )
-SELECT s.page_id, s.version AS in_use, k.seated,
+SELECT s.page_id, s.version AS in_use, k.seated, s.to_all,
+    ($1::text = ANY (s.bots))::boolean AS named,
+    -- The teams it is given through that the bot is in, by GRN.
+    ARRAY(
+        SELECT g.grn FROM group_members m JOIN groups g ON g.grn = m.group_grn
+        WHERE m.member_grn = $1::text AND g.org_grn = $2::text AND m.group_grn = ANY (s.teams)
+        ORDER BY g.grn
+    )::text[] AS through,
     (CASE WHEN k.declared THEN s.version ELSE COALESCE((
         SELECT max(a.version) FROM org_skill_acceptances a
         WHERE a.bot_grn = $1::text AND a.page_id = s.page_id AND a.version <= s.version
     ), 0) END)::integer AS given
 FROM org_skills s CROSS JOIN kind k
 WHERE s.org_grn = $2::text AND s.switched_on AND (k.declared OR k.seated)
-    AND (s.to_all OR EXISTS (
+    AND (s.to_all OR $1::text = ANY (s.bots) OR EXISTS (
         SELECT 1 FROM group_members m WHERE m.member_grn = $1::text AND m.group_grn = ANY (s.teams)
     ))
 ORDER BY (SELECT min(v.applied_at) FROM org_skill_versions v WHERE v.page_id = s.page_id), s.page_id
@@ -452,13 +537,17 @@ type ListSkillOffersParams struct {
 }
 
 type ListSkillOffersRow struct {
-	PageID pgtype.UUID
-	InUse  int32
-	Seated bool
-	Given  int32
+	PageID  pgtype.UUID
+	InUse   int32
+	Seated  bool
+	ToAll   bool
+	Named   bool
+	Through []string
+	Given   int32
 }
 
-// The one rule of what a bot is given (ADR-0429 decisions 5, 7 and 8),
+// The one rule of what a bot is given (ADR-0429 decisions 5, 7 and 8,
+// garam ADR-0523),
 // one row for each skill that is on and goes to the bot. A bot declared
 // on a cluster is given the version in use; a bot in a seat the newest
 // version its owner accepted that is not newer, 0 where there is none;
@@ -477,6 +566,9 @@ func (q *Queries) ListSkillOffers(ctx context.Context, arg ListSkillOffersParams
 			&i.PageID,
 			&i.InUse,
 			&i.Seated,
+			&i.ToAll,
+			&i.Named,
+			&i.Through,
 			&i.Given,
 		); err != nil {
 			return nil, err
@@ -562,7 +654,7 @@ func (q *Queries) ListSkillVersions(ctx context.Context, arg ListSkillVersionsPa
 }
 
 const lockSkill = `-- name: LockSkill :one
-SELECT page_id, switched_on, version, to_all, teams FROM org_skills
+SELECT page_id, switched_on, version, to_all, teams, bots FROM org_skills
 WHERE org_grn = $1 AND page_id = $2
 FOR NO KEY UPDATE
 `
@@ -578,6 +670,7 @@ type LockSkillRow struct {
 	Version    int32
 	ToAll      bool
 	Teams      []string
+	Bots       []string
 }
 
 func (q *Queries) LockSkill(ctx context.Context, arg LockSkillParams) (LockSkillRow, error) {
@@ -589,6 +682,7 @@ func (q *Queries) LockSkill(ctx context.Context, arg LockSkillParams) (LockSkill
 		&i.Version,
 		&i.ToAll,
 		&i.Teams,
+		&i.Bots,
 	)
 	return i, err
 }
@@ -611,11 +705,11 @@ func (q *Queries) LockSkillsOf(ctx context.Context, orgGrn string) (string, erro
 }
 
 const putSkill = `-- name: PutSkill :exec
-INSERT INTO org_skills (page_id, org_grn, switched_on, version, to_all, teams, changed_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO org_skills (page_id, org_grn, switched_on, version, to_all, teams, bots, changed_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (page_id) DO UPDATE
 SET switched_on = excluded.switched_on, version = excluded.version, to_all = excluded.to_all,
-    teams = excluded.teams, changed_by = excluded.changed_by, changed_at = now()
+    teams = excluded.teams, bots = excluded.bots, changed_by = excluded.changed_by, changed_at = now()
 `
 
 type PutSkillParams struct {
@@ -625,6 +719,7 @@ type PutSkillParams struct {
 	Version    int32
 	ToAll      bool
 	Teams      []string
+	Bots       []string
 	ChangedBy  string
 }
 
@@ -636,6 +731,7 @@ func (q *Queries) PutSkill(ctx context.Context, arg PutSkillParams) error {
 		arg.Version,
 		arg.ToAll,
 		arg.Teams,
+		arg.Bots,
 		arg.ChangedBy,
 	)
 	return err

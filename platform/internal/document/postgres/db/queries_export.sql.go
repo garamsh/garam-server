@@ -307,7 +307,7 @@ func (q *Queries) ExportSkillVersions(ctx context.Context, arg ExportSkillVersio
 
 const exportSkills = `-- name: ExportSkills :many
 SELECT s.page_id::text AS key, json_build_object('document', s.page_id, 'on', s.switched_on, 'version', s.version, 'toAll', s.to_all,
-    'teams', s.teams, 'changedBy', s.changed_by, 'changedAt', s.changed_at) AS value
+    'teams', s.teams, 'bots', s.bots, 'changedBy', s.changed_by, 'changedAt', s.changed_at) AS value
 FROM org_skills s
 WHERE s.org_grn = $1 AND s.page_id > $2::uuid
 ORDER BY s.page_id LIMIT $3

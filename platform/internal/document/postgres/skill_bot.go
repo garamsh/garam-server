@@ -27,7 +27,13 @@ func (q *queries) offers(ctx context.Context, org, bot grn.GRN) ([]skill.Offer, 
 	}
 	out := make([]skill.Offer, len(rows))
 	for i, r := range rows {
-		out[i] = skill.Offer{ID: uuidString(r.PageID), InUse: int(r.InUse), Given: int(r.Given), Seated: r.Seated}
+		out[i] = skill.Offer{
+			ID: uuidString(r.PageID), InUse: int(r.InUse), Given: int(r.Given), Seated: r.Seated,
+			ToAll: r.ToAll, Named: r.Named && !r.ToAll, Through: r.Through,
+		}
+		if r.ToAll {
+			out[i].Through = nil
+		}
 	}
 	return out, nil
 }

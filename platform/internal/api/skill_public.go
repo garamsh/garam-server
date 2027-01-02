@@ -86,7 +86,7 @@ func (s *Server) addPublicSkill(r *http.Request, orgSlug apigen.Org) (apigen.Org
 	if !body.Language.Valid() {
 		return none, errorx.New(errorx.KindInvalidArgument, "language is ko or en")
 	}
-	target, err := s.targetChange(r, c, &body.Target)
+	target, err := s.targetChange(r, c, &body.Target, nil)
 	if err != nil {
 		return none, err
 	}
