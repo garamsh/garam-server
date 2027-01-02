@@ -105,6 +105,16 @@ func (s *Store) Send(ctx context.Context, org grn.GRN, d directmessage.Draft) (d
 		}
 		out = directmessage.Message{ID: id.String(), From: from, To: to, Body: d.Body,
 			Outside: outsideOf(stored.Outside), CreatedAt: stored.CreatedAt.Time}
+		if err := q.AddInboxRow(ctx, db.AddInboxRowParams{
+			OwnerGrn: to, OrgGrn: org.String(), Link: directmessage.Link(org, d.From), OfID: pgtype.UUID{Bytes: id, Valid: true},
+		}); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		if err := q.SettleInboxRows(ctx, db.SettleInboxRowsParams{
+			OwnerGrn: from, OrgGrn: org.String(), Link: directmessage.Link(org, d.To),
+		}); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
 		return auditpg.RecordSend(ctx, tx, audit.Authorized(d.From, d.To, id.String(), stored.CreatedAt.Time).Within(org))
 	})
 	if err != nil {
@@ -122,6 +132,46 @@ func (s *Store) Latest(ctx context.Context, org, me grn.GRN) (map[string]time.Ti
 	out := make(map[string]time.Time, len(rows))
 	for _, r := range rows {
 		out[r.OtherGrn] = r.At.Time.UTC()
+	}
+	return out, nil
+}
+
+// Received implements directmessage.Store.
+func (s *Store) Received(ctx context.Context, org, me grn.GRN, ids []string) (map[string]directmessage.Received, error) {
+	const op = "read messages of the Inbox"
+	of := make([]pgtype.UUID, 0, len(ids))
+	for _, raw := range ids {
+		if id, err := uuid.Parse(raw); err == nil {
+			of = append(of, pgtype.UUID{Bytes: id, Valid: true})
+		}
+	}
+	var messages []directmessage.Message
+	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		rows, err := s.q.WithTx(tx).Received(ctx, db.ReceivedParams{OrgGrn: org.String(), Me: me.String(), Ids: of})
+		if err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		messages, err = open(ctx, keys, rows)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]directmessage.Received, len(messages))
+	senders := map[string]directmessage.Other{}
+	for _, m := range messages {
+		sender, known := senders[m.From]
+		if !known {
+			who, err := grn.Parse(m.From)
+			if err != nil {
+				return nil, errorx.Wrap(err, "stored sender", errorx.KindInternal)
+			}
+			if sender, err = other(ctx, s.q, org, me, who); err != nil {
+				return nil, err
+			}
+			senders[m.From] = sender
+		}
+		out[m.ID] = directmessage.Received{Message: m, Sender: sender}
 	}
 	return out, nil
 }

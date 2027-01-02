@@ -36,6 +36,20 @@ WHERE org_grn = @org_grn
 ORDER BY created_at DESC, id DESC
 LIMIT @max;
 
+-- name: AddInboxRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+VALUES (@owner_grn, @org_grn::text, 'mail', @link, 'direct', @of_id::uuid);
+
+-- name: SettleInboxRows :exec
+-- An answer is done with the rows of its conversation.
+UPDATE inbox_rows SET done_at = now()
+WHERE owner_grn = @owner_grn AND org_grn = @org_grn::text AND link = @link AND of_type = 'direct'
+  AND done_at IS NULL;
+
+-- name: Received :many
+-- The messages of ids that were sent to me.
+SELECT * FROM direct_messages WHERE org_grn = @org_grn AND recipient_grn = @me AND id = ANY(@ids::uuid[]);
+
 -- name: Latest :many
 -- When the caller and each other one last wrote to one another.
 SELECT CASE WHEN sender_grn = @me::text THEN recipient_grn ELSE sender_grn END::text AS other_grn,

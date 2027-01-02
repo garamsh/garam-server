@@ -172,10 +172,13 @@ func linkRow(r db.ListInboxLinkLatestRow) task.InboxRow {
 	out := task.InboxRow{
 		ID: uuid.UUID(r.ID.Bytes).String(), At: r.At.Time, OfType: r.OfType, Read: r.ReadAt.Valid, Done: r.DoneAt.Valid,
 	}
-	if r.OfType == task.OfCompany {
+	switch r.OfType {
+	case task.OfDirect:
 		out.OfID = uuid.UUID(r.OfID.Bytes).String()
-		out.Company = &task.InboxCompany{What: r.Company.String, By: r.CompanyBy}
-	} else {
+	case task.OfCompany:
+		out.OfID = uuid.UUID(r.OfID.Bytes).String()
+		out.Company = &task.InboxCompany{What: r.Company, By: r.CompanyBy}
+	default:
 		out.OfID = strconv.FormatInt(r.Event.Int64, 10)
 		out.Event = &task.InboxEvent{Number: r.Event.Int64, Kind: r.EventKind.String, Locator: r.Locator.String}
 	}

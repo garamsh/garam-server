@@ -105,7 +105,9 @@ a reader was added or that another now answers.
   second. The next begins with rows of its own.
 - A stop and an end that garam decides write a line of the access log
   and an Inbox row of each administrator, in the change's transaction.
-  The row is a notice, in no list of tasks.
+  The Inbox serves the row as one of the organization's data
+  (`InboxSubject.company`): to its owners and administrators alone, and
+  in no list of tasks.
 - **A connecting holds its place while the service and the DNS are
   asked.** A row of `email_connects` is written first and counts against
   the limits; a second connecting of the name by the organization is

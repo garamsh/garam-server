@@ -1,10 +1,14 @@
 package task
 
 import (
+	"crypto/md5"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/garamsh/garam-server/platform/internal/directmessage"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	rules "github.com/garamsh/garam/lib/task"
@@ -115,6 +119,9 @@ const (
 	OfComment = "comment"
 	OfEvent   = "event"
 	OfCompany = "company"
+	// OfDirect is a message one of the organization sent the reader,
+	// which is of no task.
+	OfDirect = "direct"
 )
 
 // InboxRow is one thing that came to one reader, with what it is of as
@@ -214,11 +221,16 @@ type InboxMarks struct {
 	Unread []grn.GRN
 }
 
-// Key is what the groups of one instant are ordered by: the ID of the
-// thing they are of.
+// Key is what the groups of one instant are ordered by, and always a
+// UUID: the ID of the thing they are of. A conversation's link ends in a
+// person's identifier, so its key is the MD5 of the link instead, which
+// ListInboxLinks computes alike.
 func (g InboxGroup) Key() string {
 	if g.TaskID != "" {
 		return g.TaskID
+	}
+	if directmessage.IsLink(g.Link) {
+		return uuid.UUID(md5.Sum([]byte(g.Link))).String()
 	}
 	return g.Link[strings.LastIndexByte(g.Link, '/')+1:]
 }

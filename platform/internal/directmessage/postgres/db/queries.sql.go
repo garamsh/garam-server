@@ -11,6 +11,28 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addInboxRow = `-- name: AddInboxRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+VALUES ($1, $2::text, 'mail', $3, 'direct', $4::uuid)
+`
+
+type AddInboxRowParams struct {
+	OwnerGrn string
+	OrgGrn   string
+	Link     string
+	OfID     pgtype.UUID
+}
+
+func (q *Queries) AddInboxRow(ctx context.Context, arg AddInboxRowParams) error {
+	_, err := q.db.Exec(ctx, addInboxRow,
+		arg.OwnerGrn,
+		arg.OrgGrn,
+		arg.Link,
+		arg.OfID,
+	)
+	return err
+}
+
 const byRequest = `-- name: ByRequest :one
 SELECT id, org_grn, sender_grn, recipient_grn, request_id, body_sealed, key_version, outside, created_at FROM direct_messages WHERE org_grn = $1 AND sender_grn = $2 AND request_id = $3
 `
@@ -230,4 +252,63 @@ func (q *Queries) Other(ctx context.Context, arg OtherParams) (OtherRow, error) 
 		&i.Exchanged,
 	)
 	return i, err
+}
+
+const received = `-- name: Received :many
+SELECT id, org_grn, sender_grn, recipient_grn, request_id, body_sealed, key_version, outside, created_at FROM direct_messages WHERE org_grn = $1 AND recipient_grn = $2 AND id = ANY($3::uuid[])
+`
+
+type ReceivedParams struct {
+	OrgGrn string
+	Me     string
+	Ids    []pgtype.UUID
+}
+
+// The messages of ids that were sent to me.
+func (q *Queries) Received(ctx context.Context, arg ReceivedParams) ([]DirectMessage, error) {
+	rows, err := q.db.Query(ctx, received, arg.OrgGrn, arg.Me, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DirectMessage
+	for rows.Next() {
+		var i DirectMessage
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.SenderGrn,
+			&i.RecipientGrn,
+			&i.RequestID,
+			&i.BodySealed,
+			&i.KeyVersion,
+			&i.Outside,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const settleInboxRows = `-- name: SettleInboxRows :exec
+UPDATE inbox_rows SET done_at = now()
+WHERE owner_grn = $1 AND org_grn = $2::text AND link = $3 AND of_type = 'direct'
+  AND done_at IS NULL
+`
+
+type SettleInboxRowsParams struct {
+	OwnerGrn string
+	OrgGrn   string
+	Link     string
+}
+
+// An answer is done with the rows of its conversation.
+func (q *Queries) SettleInboxRows(ctx context.Context, arg SettleInboxRowsParams) error {
+	_, err := q.db.Exec(ctx, settleInboxRows, arg.OwnerGrn, arg.OrgGrn, arg.Link)
+	return err
 }
