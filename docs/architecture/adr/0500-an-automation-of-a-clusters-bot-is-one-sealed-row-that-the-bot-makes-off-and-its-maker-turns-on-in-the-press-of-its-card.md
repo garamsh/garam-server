@@ -1,6 +1,6 @@
 # ADR 0500: An automation of a cluster's bot is one sealed row that the bot makes off and its maker turns on in the press of its card
 
-> Status: accepted, built in part: none starts at its time yet
+> Status: accepted, built
 > Date: 2027-01-02
 
 Append-only: once merged, the body below is not rewritten. A fact later

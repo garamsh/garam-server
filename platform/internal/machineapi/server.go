@@ -111,7 +111,8 @@ type Server struct {
 	suggestions chat.Announcer
 	// runs are the runs of the bots placed on clusters (ADR-0475); nil
 	// answers their route unavailable.
-	runs botrun.Runs
+	runs      botrun.Runs
+	runAllows RunAllows
 }
 
 // Rechecker reads again, for one decision, what admitted the caller's
