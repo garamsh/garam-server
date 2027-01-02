@@ -5836,7 +5836,8 @@ type UndoWriteResponse struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Result UndoResult             `protobuf:"varint,1,opt,name=result,proto3,enum=garam.policy.v1.UndoResult" json:"result,omitempty"`
 	// changed_by, changed_actor and changed_at are of the last write of
-	// the rule, on CHANGED alone, where one is recorded.
+	// the rule on CHANGED, and of the write that undid the line on NEVER
+	// of one already undone, where one is recorded.
 	ChangedBy     string                 `protobuf:"bytes,2,opt,name=changed_by,json=changedBy,proto3" json:"changed_by,omitempty"`
 	ChangedActor  string                 `protobuf:"bytes,3,opt,name=changed_actor,json=changedActor,proto3" json:"changed_actor,omitempty"`
 	ChangedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=changed_at,json=changedAt,proto3" json:"changed_at,omitempty"`

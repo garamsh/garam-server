@@ -272,6 +272,7 @@ func (s *Server) authorizeByRole(r *http.Request, orgGRN grn.GRN, u *user.User, 
 	}
 	q := partiesOf(c.user)
 	q.Action, q.Resource, q.WithoutPermits = action, orgGRN, true
+	q.Probe = policydecision.IsProbe(r.Context())
 	allowed, err := s.decides(r, q)
 	if err != nil {
 		return err

@@ -105,7 +105,8 @@ var feedClassification = map[string]string{
 	// openapi.yaml, what waits. It and machine.yaml are garam's, read
 	// from the github.com/garamsh/garam/api module at the version go.mod
 	// pins (ADR-0333).
-	"createOrg": waitsForDelivery, "deleteOrg": waitsForDelivery,
+	"undoOrgChange": waitsForDelivery + " when the operation it makes does",
+	"createOrg":     waitsForDelivery, "deleteOrg": waitsForDelivery,
 	"createGroup": waitsForDelivery, "deleteGroup": waitsForDelivery,
 	"addGroupMember": waitsForDelivery, "removeGroupMember": waitsForDelivery,
 	"putGroupGrant": waitsForDelivery, "deleteGroupGrant": waitsForDelivery,
@@ -297,6 +298,7 @@ var feedClassification = map[string]string{
 	"publishProduct":                   "writes the product tables, which no trigger watches (ADR-0266)",
 	"removeProduct":                    "writes the product tables, which no trigger watches (ADR-0266)",
 	"removeProductProcess":             "writes the product tables, which no trigger watches (ADR-0266)",
+	"sendDirectMessage":                "writes direct_messages, which no trigger watches (garam ADR-0498)",
 	"sendSeatMail":                     "writes registered_bot_mail, which no trigger watches (ADR-0251)",
 	"sendTeamMail":                     "writes team_mail, which no trigger watches (ADR-0394)",
 	"takeTeamMail":                     "writes team_mail, which no trigger watches (ADR-0394)",

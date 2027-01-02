@@ -89,8 +89,11 @@ async fn a_switch_and_a_version_are_undone_once_and_the_two_lines_name_each_othe
     assert_eq!(on.undone_by.as_ref().unwrap().subject, OWEN.1);
     assert_eq!(off.undoes.as_ref().unwrap().id, on.id);
     assert!(!on.undoable && !off.undoable);
-    assert_eq!(service.undone(OWEN, on.id).await, NEVER);
-    assert_eq!(service.undone(OWEN, off.id).await, NEVER);
+    let again = service.undo(ADA, on.id).await.unwrap();
+    assert_eq!((again.result, again.changed_by.as_str()), (NEVER, OWEN.1));
+    assert!(again.changed_at.is_some());
+    let undoing = service.undo(OWEN, off.id).await.unwrap();
+    assert_eq!((undoing.result, undoing.changed_by.as_str()), (NEVER, ""));
 
     service.roll_back(Some(OWEN), "a-rule", 2).await.unwrap();
     let moved = service.line(OWEN, "a-rule", "rolled-back").await;
