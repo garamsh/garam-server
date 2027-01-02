@@ -91,12 +91,13 @@ func TestAgentEmailHeld_IsDeletedWhereTheConnectionEnds(t *testing.T) {
 func TestAgentEmailHeld_TellsAdministratorsOfAStopAndAnEnd(t *testing.T) {
 	w := newAddressWorld(t)
 	delete(w.dns.txt, w.domain.ProofRecord().Name)
+	link := "grn:acme/iam/email-domain/" + w.domain.ID.String()
 	told := func() int {
 		t.Helper()
 		var n int
 		require.NoError(t, w.pool.QueryRow(t.Context(),
 			`SELECT count(*) FROM inbox_rows WHERE of_type = 'email_domain' AND owner_grn = $1 AND link = $2`,
-			w.ada.String(), w.domain.ID.String()).Scan(&n))
+			w.ada.String(), link).Scan(&n))
 		return n
 	}
 	logged := func(event string) int {
@@ -134,7 +135,8 @@ func TestAgentEmailHeld_TellsAdministratorsOfAStopAndAnEnd(t *testing.T) {
 	page, err := tasks.Inbox(t.Context(), w.a, listing)
 	require.NoError(t, err)
 	require.Len(t, page.Groups, 1)
-	assert.Equal(t, w.domain.ID.String(), page.Groups[0].Link)
+	assert.Equal(t, link, page.Groups[0].Link)
+	assert.Equal(t, w.domain.ID.String(), page.Groups[0].Key())
 	require.Len(t, page.Groups[0].Rows, 2)
 	var what []string
 	var ids []string
@@ -153,7 +155,7 @@ func TestAgentEmailHeld_TellsAdministratorsOfAStopAndAnEnd(t *testing.T) {
 
 	// A link's own list is the same rows.
 	of := listing
-	of.Link = w.domain.ID.String()
+	of.Link = link
 	page, err = tasks.Inbox(t.Context(), w.a, of)
 	require.NoError(t, err)
 	require.Len(t, page.Groups, 1)
