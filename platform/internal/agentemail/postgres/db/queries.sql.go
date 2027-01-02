@@ -3103,16 +3103,19 @@ func (q *Queries) PendingDomains(ctx context.Context, name string) ([]EmailDomai
 }
 
 const policyKnows = `-- name: PolicyKnows :one
-SELECT EXISTS (SELECT 1 FROM policy_entity_state('Iam::Bot', $1::text))
+SELECT (EXISTS (SELECT 1 FROM bots b WHERE b.grn = $1::text AND bot_is(b.grn, 'recorded'))
+    OR EXISTS (SELECT 1 FROM placed_bots p WHERE p.grn = $1::text)
+    OR EXISTS (SELECT 1 FROM registered_bots r WHERE r.grn = $1::text))::boolean
 `
 
-// PolicyKnows answers whether the policy service is told of the bot, as
-// what it is told is read.
+// PolicyKnows answers whether the policy service is told of the bot: by
+// the rows a bot is told of from, an ended registration among them. It
+// does not call policy_entity_state, which reads a service's tables.
 func (q *Queries) PolicyKnows(ctx context.Context, botGrn string) (bool, error) {
 	row := q.db.QueryRow(ctx, policyKnows, botGrn)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const pressDomain = `-- name: PressDomain :execrows
