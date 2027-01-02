@@ -115,6 +115,9 @@ const (
 	OfComment = "comment"
 	OfEvent   = "event"
 	OfCompany = "company"
+	// OfDirect is a message one of the organization sent the reader,
+	// which is of no task.
+	OfDirect = "direct"
 )
 
 // InboxRow is one thing that came to one reader, with what it is of as

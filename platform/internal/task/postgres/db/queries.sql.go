@@ -410,7 +410,7 @@ func (q *Queries) CountDone(ctx context.Context, arg CountDoneParams) (int64, er
 
 const countInboxUnread = `-- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND read_at IS NULL AND done_at IS NULL
+WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND (kind <> 'mail' OR of_type = 'direct') AND of_type NOT IN ('email_send', 'email_stop') AND read_at IS NULL AND done_at IS NULL
     AND ($3::boolean OR kind <> 'company') AND (later IS NULL OR later <= now())
     AND (NOT $4::boolean OR task_id = ANY($5::uuid[]) OR task_id IS NULL AND $6::boolean)
 `
@@ -1217,7 +1217,7 @@ func (q *Queries) HoldsMessageOrigin(ctx context.Context, arg HoldsMessageOrigin
 
 const inboxOrgs = `-- name: InboxOrgs :many
 SELECT DISTINCT org_grn::text AS org_grn FROM inbox_rows
-WHERE owner_grn = $1 AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY($2::uuid[]) AND org_grn IS NOT NULL
+WHERE owner_grn = $1 AND (kind <> 'mail' OR of_type = 'direct') AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY($2::uuid[]) AND org_grn IS NOT NULL
 `
 
 type InboxOrgsParams struct {
@@ -1917,7 +1917,7 @@ SELECT l.id, l.link, l.of_type, l.of_id, l.locator, l.event, l.event_kind, l.com
     SELECT i.id, i.seq, i.owner_grn, i.org_grn, i.kind, i.link, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later, i.company, i.notice, i.subject, i.service, i.event, i.event_kind, i.locator, i.gone_at, i.thread_id, i.started, i.weigh_after, i.limit_until, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
     WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
-        AND (i.of_type = 'event' OR $3::boolean AND i.of_type = 'company')
+        AND (i.of_type IN ('event', 'direct') OR $3::boolean AND i.of_type = 'company')
         AND i.gone_at IS NULL AND i.link = ANY($4::text[])
         AND (i.done_at IS NOT NULL) = $5::boolean AND (NOT $6::boolean OR i.read_at IS NULL)
 ) l
@@ -2003,7 +2003,7 @@ const listInboxLinks = `-- name: ListInboxLinks :many
 
 SELECT link, max(at)::timestamptz AS last_at FROM inbox_rows
 WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
-    AND (of_type = 'event' OR $3::boolean AND of_type = 'company')
+    AND (of_type IN ('event', 'direct') OR $3::boolean AND of_type = 'company')
     AND gone_at IS NULL AND (done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR read_at IS NULL)
 GROUP BY link
 HAVING $6::timestamptz IS NULL OR max(at) < $6::timestamptz
@@ -2069,7 +2069,7 @@ SELECT i.id, i.link, i.of_type, i.of_id, i.locator, i.event, i.event_kind, i.com
 LEFT JOIN org_exports e ON e.id = i.of_id AND e.org_grn = i.org_grn AND i.company IN ('export_asked', 'export_downloaded')
 LEFT JOIN staff_grants g ON g.id = i.of_id AND g.org_grn = i.org_grn AND i.company IN ('staff_allowed', 'staff_changed', 'staff_ended')
 WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
-    AND (i.of_type = 'event' OR $3::boolean AND i.of_type = 'company')
+    AND (i.of_type IN ('event', 'direct') OR $3::boolean AND i.of_type = 'company')
     AND i.gone_at IS NULL AND i.link = $4
     AND (i.done_at IS NOT NULL) = $5::boolean AND (NOT $6::boolean OR i.read_at IS NULL)
     AND ($7::timestamptz IS NULL OR i.at < $7::timestamptz
@@ -2878,7 +2878,7 @@ func (q *Queries) LiveTaskErrandsOfOwner(ctx context.Context, ownerGrn string) (
 
 const lockInboxRows = `-- name: LockInboxRows :many
 SELECT id, coalesce(org_grn, '')::text AS org_grn, task_id, of_type, of_id FROM inbox_rows
-WHERE owner_grn = $1 AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY($2::uuid[]) AND gone_at IS NULL
+WHERE owner_grn = $1 AND (kind <> 'mail' OR of_type = 'direct') AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY($2::uuid[]) AND gone_at IS NULL
     AND ($3::text = '' OR org_grn = $3::text OR org_grn IS NULL)
 ORDER BY id
 FOR UPDATE

@@ -393,7 +393,7 @@ WHERE owner_grn = @who AND org_grn = @org_grn::text AND task_id IS NOT NULL AND 
 
 -- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
-WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND gone_at IS NULL AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND read_at IS NULL AND done_at IS NULL
+WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND gone_at IS NULL AND (kind <> 'mail' OR of_type = 'direct') AND of_type NOT IN ('email_send', 'email_stop') AND read_at IS NULL AND done_at IS NULL
     AND (@company::boolean OR kind <> 'company') AND (later IS NULL OR later <= now())
     AND (NOT @held::boolean OR task_id = ANY(@among::uuid[]) OR task_id IS NULL AND @links::boolean);
 
@@ -404,7 +404,7 @@ SELECT grn FROM cowork_parties WHERE org_grn = @org_grn AND grn = ANY(@whom::tex
 -- The rows of one's own among ids, of the organization where one is
 -- named.
 SELECT id, coalesce(org_grn, '')::text AS org_grn, task_id, of_type, of_id FROM inbox_rows
-WHERE owner_grn = @who AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY(@ids::uuid[]) AND gone_at IS NULL
+WHERE owner_grn = @who AND (kind <> 'mail' OR of_type = 'direct') AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY(@ids::uuid[]) AND gone_at IS NULL
     AND (@org_grn::text = '' OR org_grn = @org_grn::text OR org_grn IS NULL)
 ORDER BY id
 FOR UPDATE;
@@ -470,7 +470,7 @@ WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uu
 -- name: InboxOrgs :many
 -- The organizations of one's own rows among ids.
 SELECT DISTINCT org_grn::text AS org_grn FROM inbox_rows
-WHERE owner_grn = @who AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY(@ids::uuid[]) AND org_grn IS NOT NULL;
+WHERE owner_grn = @who AND (kind <> 'mail' OR of_type = 'direct') AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY(@ids::uuid[]) AND org_grn IS NOT NULL;
 
 -- The rows that are of a link and of no task: what a service told
 -- (garam-server ADR-0467 decision 13), and what was done with the
@@ -482,7 +482,7 @@ WHERE owner_grn = @who AND kind <> 'mail' AND of_type NOT IN ('email_send', 'ema
 -- name: ListInboxLinks :many
 SELECT link, max(at)::timestamptz AS last_at FROM inbox_rows
 WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '')
-    AND (of_type = 'event' OR @company::boolean AND of_type = 'company')
+    AND (of_type IN ('event', 'direct') OR @company::boolean AND of_type = 'company')
     AND gone_at IS NULL AND (done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR read_at IS NULL)
 GROUP BY link
 HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_at')::timestamptz
@@ -500,7 +500,7 @@ SELECT l.id, l.link, l.of_type, l.of_id, l.locator, l.event, l.event_kind, l.com
     SELECT i.*, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
     WHERE i.owner_grn = @who AND i.org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '')
-        AND (i.of_type = 'event' OR @company::boolean AND i.of_type = 'company')
+        AND (i.of_type IN ('event', 'direct') OR @company::boolean AND i.of_type = 'company')
         AND i.gone_at IS NULL AND i.link = ANY(@links::text[])
         AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
 ) l
@@ -516,7 +516,7 @@ SELECT i.id, i.link, i.of_type, i.of_id, i.locator, i.event, i.event_kind, i.com
 LEFT JOIN org_exports e ON e.id = i.of_id AND e.org_grn = i.org_grn AND i.company IN ('export_asked', 'export_downloaded')
 LEFT JOIN staff_grants g ON g.id = i.of_id AND g.org_grn = i.org_grn AND i.company IN ('staff_allowed', 'staff_changed', 'staff_ended')
 WHERE i.owner_grn = @who AND i.org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '')
-    AND (i.of_type = 'event' OR @company::boolean AND i.of_type = 'company')
+    AND (i.of_type IN ('event', 'direct') OR @company::boolean AND i.of_type = 'company')
     AND i.gone_at IS NULL AND i.link = @link
     AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
     AND (sqlc.narg('after_at')::timestamptz IS NULL OR i.at < sqlc.narg('after_at')::timestamptz
