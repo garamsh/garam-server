@@ -818,3 +818,47 @@ DELETE FROM email_send_attachments WHERE org_grn = @org_grn AND send_key = @send
 -- the counts towards a stop read it.
 -- name: DeleteUncountedAddresses :exec
 DELETE FROM email_send_addresses WHERE org_grn = @org_grn AND send_key = @send_key AND counted_at IS NULL;
+
+-- DropHeld deletes the held email whose connection ended: its domain's
+-- row is ended, or the address is now on a connecting made after the
+-- email came.
+-- name: DropHeld :exec
+DELETE FROM emails e USING email_addresses a, email_domains d
+WHERE e.held AND a.org_grn = e.org_grn AND a.id = e.address_id AND d.id = a.domain_id
+    AND (d.state = 'ended' OR e.received_at < d.created_at);
+
+-- HeldDue is the held email whose domain has gone on, the first received
+-- first, each organization's first before any's second.
+-- name: HeldDue :many
+SELECT id, org_grn, bot_grn FROM (
+    SELECT e.id, e.org_grn, e.bot_grn, e.received_at,
+        row_number() OVER (PARTITION BY e.org_grn ORDER BY e.received_at, e.id) AS turn
+    FROM emails e
+    JOIN email_addresses a ON a.org_grn = e.org_grn AND a.id = e.address_id
+    JOIN email_domains d ON d.id = a.domain_id
+    WHERE e.held AND d.state IN ('connected', 'doubted') AND e.received_at >= d.created_at
+        AND e.id <> ALL(@skip::uuid[])
+) due
+ORDER BY turn, received_at, id LIMIT @most;
+
+-- name: LockHeld :one
+SELECT e.received_at, e.sender_known, e.spam, e.content_sealed, e.key_version
+FROM emails e
+JOIN email_addresses a ON a.org_grn = e.org_grn AND a.id = e.address_id
+JOIN email_domains d ON d.id = a.domain_id
+WHERE e.org_grn = @org_grn AND e.id = @id AND e.held
+    AND d.state IN ('connected', 'doubted') AND e.received_at >= d.created_at
+FOR UPDATE OF e;
+
+-- name: ReleaseEmail :exec
+UPDATE emails SET held = false, thread_id = @thread_id WHERE org_grn = @org_grn AND id = @id;
+
+-- RecordDomainChange is the access log's line of a domain garam stopped
+-- or ended, in the change's transaction.
+-- name: RecordDomainChange :exec
+INSERT INTO org_changes (org_grn, event, kind, item, actor_kind)
+VALUES (@org_grn::text, @event::text, 'organization', @name::text, 'garam');
+
+-- name: InsertDomainRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+VALUES (@owner_grn, @org_grn::text, 'event', @link, 'email_domain', @of_id::uuid);

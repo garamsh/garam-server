@@ -392,6 +392,9 @@ func (s *Store) Apply(
 				return err
 			}
 		}
+		if err := tellChange(ctx, q, d, next); err != nil {
+			return err
+		}
 		out = next
 		if heir == uuid.Nil {
 			return nil
@@ -416,6 +419,39 @@ func (s *Store) Apply(
 		return agentemail.Domain{}, err
 	}
 	return out, nil
+}
+
+// tellChange records a domain that a look stopped or ended, and tells the
+// organization's administrators of it.
+func tellChange(ctx context.Context, q *db.Queries, from, to agentemail.Domain) error {
+	var event string
+	switch {
+	case from.State == to.State:
+		return nil
+	case to.State == agentemail.StateStopped:
+		event = "email.domain_stopped"
+	case to.State == agentemail.StateEnded:
+		event = "email.domain_ended"
+	default:
+		return nil
+	}
+	org := to.Org.String()
+	if err := q.RecordDomainChange(ctx, db.RecordDomainChangeParams{OrgGrn: org, Event: event, Name: to.Name}); err != nil {
+		return err
+	}
+	administrators, err := q.Administrators(ctx, org)
+	if err != nil {
+		return err
+	}
+	of := uuid.New()
+	for _, one := range administrators {
+		if err := q.InsertDomainRow(ctx, db.InsertDomainRowParams{
+			OwnerGrn: one, OrgGrn: org, Link: to.ID.String(), OfID: id(of),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Press implements agentemail.Repository.
