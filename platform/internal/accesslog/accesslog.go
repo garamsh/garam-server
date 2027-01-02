@@ -283,6 +283,8 @@ type Store interface {
 	// Tied answers the changes on the other side of an undoing of those
 	// with the identifiers ids, undoneBy being what their rows name.
 	Tied(ctx context.Context, org string, ids, undoneBy []int64) ([]Change, error)
+	// Pending is which of the invitations ids nobody took.
+	Pending(ctx context.Context, org string, ids []string) ([]string, error)
 	// UndoneByRequest is the request that undid the change id, empty
 	// where none did.
 	UndoneByRequest(ctx context.Context, org string, id int64) (string, error)

@@ -1408,8 +1408,8 @@ reverse with the two records naming each other. An undoing, an undone
 write, a write that changed nothing and a record from before migration
 000017 are not undone. `ListAccess` answers `undoable` by the same
 condition and the same questions, asked of the reader and recording no
-denial, and so a page with a line to undo takes the organization's lock
-while it is asked. Nothing of the platform's calls `UndoWrite` yet.
+denial, and takes no lock for it. The platform's `undoOrgChange` calls
+`UndoWrite` for a rule's line.
 
 ## Policy attachment
 

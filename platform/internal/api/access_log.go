@@ -752,7 +752,16 @@ func (s *Server) accessLines(r *http.Request, c *caller, names *accessNames, lin
 	if err != nil {
 		return nil, err
 	}
-	offers := s.offers(r, c)
+	var changed []accesslog.Change
+	for _, l := range lines {
+		if l.change != nil {
+			changed = append(changed, *l.change)
+		}
+	}
+	offers, err := s.offers(r, c, changed)
+	if err != nil {
+		return nil, err
+	}
 
 	refs := make([]accessRefs, len(lines))
 	var all []grn.GRN

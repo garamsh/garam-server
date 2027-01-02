@@ -24,6 +24,10 @@ WHERE org_grn = @org_grn
 ORDER BY at DESC, id DESC
 LIMIT @max_rows;
 
+-- name: PendingInvitations :many
+SELECT id::text FROM invitations
+WHERE org_grn = @org_grn AND accepted_at IS NULL AND id::text = ANY(@ids::text[]);
+
 -- name: GetChanges :many
 -- The rows of an organization with the identifiers.
 SELECT id, at, actor_kind, actor_grn, owner_grn, asked_by, session_id, operation, event, kind,

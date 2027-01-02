@@ -8,10 +8,15 @@ CREATE INDEX org_changes_item_idx ON org_changes (org_grn, item, id);
 
 -- What of a thing a line changed, by which two lines are said to have
 -- changed the same.
-CREATE FUNCTION org_change_touched(operation text, before jsonb, after jsonb) RETURNS text[]
+CREATE FUNCTION org_change_touched(operation text, event text, before jsonb, after jsonb) RETURNS text[]
 LANGUAGE sql IMMUTABLE AS $$
     SELECT CASE
-        WHEN operation IN ('suspendOrgMember', 'resumeOrgMember') THEN ARRAY['suspension']
+        -- Who left and came back is another membership, with none of
+        -- what the one before held.
+        WHEN event IN ('member_added', 'member_removed') THEN ARRAY['role', 'suspension']
+        -- By event too: a deletion of an account suspends, and takes it back.
+        WHEN event IN ('member_suspended', 'member_resumed')
+            OR operation IN ('suspendOrgMember', 'resumeOrgMember') THEN ARRAY['suspension']
         WHEN operation IN ('addGroupMember', 'removeGroupMember',
             'addProjectMember', 'removeProjectMember') THEN ARRAY['membership']
         WHEN operation IN ('switchOffBot', 'switchOnBot') THEN ARRAY['switch']
@@ -24,17 +29,24 @@ $$;
 -- The newest row that changed, after the row p_id, what that one did, 0
 -- where none did. p_except is a row that is not counted.
 CREATE FUNCTION org_change_changed_by(p_id bigint, p_except bigint) RETURNS bigint LANGUAGE sql STABLE AS $$
-    SELECT coalesce((
+    SELECT coalesce(max(later.id), 0) FROM (
         SELECT l.id FROM org_changes c JOIN org_changes l
             ON l.org_grn = c.org_grn AND l.item = c.item AND l.id > c.id
-        WHERE c.id = p_id AND l.id IS DISTINCT FROM p_except
+        WHERE c.id = p_id
             AND l.member_grn IS NOT DISTINCT FROM c.member_grn
             -- A team holds a role at each of several places.
             AND coalesce(l.after ->> 'place', l.before ->> 'place', c.after ->> 'place', c.before ->> 'place', '')
                 = coalesce(c.after ->> 'place', c.before ->> 'place', l.after ->> 'place', l.before ->> 'place', '')
-            AND org_change_touched(l.operation, l.before, l.after)
-                && org_change_touched(c.operation, c.before, c.after)
-        ORDER BY l.id DESC LIMIT 1), 0)
+            AND org_change_touched(l.operation, l.event, l.before, l.after)
+                && org_change_touched(c.operation, c.event, c.before, c.after)
+        UNION ALL
+        -- Who was put into a team or a project, or taken out of it, has
+        -- since left the organization.
+        SELECT l.id FROM org_changes c JOIN org_changes l
+            ON l.org_grn = c.org_grn AND l.item = c.member_grn AND l.id > c.id
+        WHERE c.id = p_id AND l.event = 'member_removed'
+            AND org_change_touched(c.operation, c.event, c.before, c.after) = ARRAY['membership']
+    ) later WHERE later.id IS DISTINCT FROM p_except
 $$;
 
 -- Ties the row a request wrote to the one it was to undo. A request
@@ -58,8 +70,8 @@ BEGIN
     SELECT * INTO t FROM org_changes WHERE id = undoes AND org_grn = n.org_grn FOR UPDATE;
     -- A request writes rows of other things too.
     IF NOT FOUND OR t.item IS DISTINCT FROM n.item OR t.member_grn IS DISTINCT FROM n.member_grn
-        OR NOT org_change_touched(t.operation, t.before, t.after)
-            && org_change_touched(n.operation, n.before, n.after) THEN
+        OR NOT org_change_touched(t.operation, t.event, t.before, t.after)
+            && org_change_touched(n.operation, n.event, n.before, n.after) THEN
         RETURN NULL;
     END IF;
     IF t.undone_by IS NOT NULL AND t.undone_by <> n.id

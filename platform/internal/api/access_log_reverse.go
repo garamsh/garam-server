@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -30,6 +31,10 @@ type reversal struct {
 	// The operation asks all it asks when it is pressed.
 	action string
 	on     grn.GRN
+	// overMember and ofOwner are what a line of a member above the
+	// member role takes besides: an administrator's evidence, and the
+	// action over owners.
+	overMember, ofOwner bool
 	// turnsOn is the bot the reverse would have start given work again.
 	turnsOn grn.GRN
 }
@@ -102,18 +107,21 @@ func reversalOf(organization grn.GRN, ch accesslog.Change) (reversal, bool) {
 		if ch.Event != "member_role_changed" || before == nil || before.Role == "" {
 			return none()
 		}
-		return of(http.MethodPatch, org.ActionOrgMemberRole, organization,
+		out, ok := of(http.MethodPatch, org.ActionOrgMemberRole, organization,
 			map[string]any{"role": before.Role}, "members", ch.Item)
+		return out.above(before, after), ok
 	case "suspendOrgMember":
 		if ch.Event != "member_suspended" {
 			return none()
 		}
-		return of(http.MethodDelete, org.ActionOrgMemberSuspend, organization, nil, "members", ch.Item, "suspension")
+		out, ok := of(http.MethodDelete, org.ActionOrgMemberSuspend, organization, nil, "members", ch.Item, "suspension")
+		return out.above(before, after), ok
 	case "resumeOrgMember":
 		if ch.Event != "member_resumed" {
 			return none()
 		}
-		return of(http.MethodPut, org.ActionOrgMemberSuspend, organization, nil, "members", ch.Item, "suspension")
+		out, ok := of(http.MethodPut, org.ActionOrgMemberSuspend, organization, nil, "members", ch.Item, "suspension")
+		return out.above(before, after), ok
 	case "addGroupMember":
 		return of(http.MethodDelete, org.ActionGroupMemberRemove, item, nil,
 			"groups", item.Identifier, "members", ch.Member)
@@ -159,6 +167,17 @@ func reversalOf(organization grn.GRN, ch accesslog.Change) (reversal, bool) {
 			map[string]any{"published": *before.Published}, "products", ch.Item, "publication")
 	}
 	return none()
+}
+
+// above is rev with what the roles a line holds of its member take.
+func (rev reversal) above(held ...*accesslog.Values) reversal {
+	for _, v := range held {
+		if v != nil && v.Role != "" {
+			rev.overMember = rev.overMember || v.Role != string(org.RoleMember)
+			rev.ofOwner = rev.ofOwner || v.Role == string(org.RoleOwner)
+		}
+	}
+	return rev
 }
 
 // settingsBefore is the body that puts back what an update changed,
@@ -311,16 +330,20 @@ func (s *Server) undoChange(w http.ResponseWriter, r *http.Request, orgSlug apig
 		return
 	}
 	succeeded := done.status >= 200 && done.status < 300
-	if succeeded {
-		by, err := s.accessLog.Store.UndoneByRequest(r.Context(), c.org.String(), line)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		if by == request {
+	// A reverse may be stored and answered as a failure, as one the
+	// policy service has not applied yet is.
+	by, err := s.accessLog.Store.UndoneByRequest(r.Context(), c.org.String(), line)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if by == request {
+		if succeeded {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		done.relay(w)
+		return
 	}
 	// Another may have come first while the reverse was asked.
 	rows, err = s.accessLog.Store.Get(r.Context(), c.org.String(), []int64{line})
@@ -337,10 +360,15 @@ func (s *Server) undoChange(w http.ResponseWriter, r *http.Request, orgSlug apig
 		// The reverse found nothing to change.
 		writeError(w, errUndoChanged)
 	default:
-		maps.Copy(w.Header(), done.header)
-		w.WriteHeader(done.status)
-		_, _ = w.Write(done.body.Bytes())
+		done.relay(w)
 	}
+}
+
+// relay answers w what the operation answered.
+func (a *answer) relay(w http.ResponseWriter) {
+	maps.Copy(w.Header(), a.header)
+	w.WriteHeader(a.status)
+	_, _ = w.Write(a.body.Bytes())
 }
 
 // refuseBy refuses with who made the row by and when.
@@ -364,11 +392,30 @@ type offered struct {
 	r     *http.Request
 	c     *caller
 	asked map[string]bool
+	// pending are the invitations of the page nobody took yet.
+	pending map[string]bool
 }
 
-func (s *Server) offers(r *http.Request, c *caller) *offered {
+func (s *Server) offers(r *http.Request, c *caller, page []accesslog.Change) (*offered, error) {
+	var invited []string
+	for _, ch := range page {
+		if ch.Operation == "createInvitation" {
+			invited = append(invited, ch.Item)
+		}
+	}
+	pending := map[string]bool{}
+	if len(invited) > 0 {
+		ids, err := s.accessLog.Store.Pending(r.Context(), c.org.String(), invited)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			pending[id] = true
+		}
+	}
 	// What the reader may do is no refusal of theirs to record.
-	return &offered{s: s, r: r.WithContext(policydecision.AsProbe(r.Context())), c: c, asked: map[string]bool{}}
+	return &offered{s: s, r: r.WithContext(policydecision.AsProbe(r.Context())), c: c,
+		asked: map[string]bool{}, pending: pending}, nil
 }
 
 func (o *offered) offer(ch accesslog.Change) (bool, error) {
@@ -376,18 +423,55 @@ func (o *offered) offer(ch accesslog.Change) (bool, error) {
 	if !ok || ch.UndoneBy != 0 || ch.ChangedBy != 0 || rev.on.IsZero() {
 		return false, nil
 	}
-	if !rev.turnsOn.IsZero() && o.s.onSubscription(o.r, rev.turnsOn) {
+	if ch.Operation == "createInvitation" && !o.pending[ch.Item] {
 		return false, nil
 	}
-	key := rev.action + " " + rev.on.String()
-	may, asked := o.asked[key]
-	if !asked {
-		var err error
-		if may, err = o.s.allows(o.r, o.c, rev.on, rev.action); err != nil {
+	if !rev.turnsOn.IsZero() {
+		// A bot's declaration is read once a page.
+		subscribed, err := o.ask("subscription "+rev.turnsOn.String(), func() (bool, error) {
+			return o.s.onSubscription(o.r, rev.turnsOn), nil
+		})
+		if err != nil || subscribed {
 			return false, err
 		}
-		o.asked[key] = may
 	}
+	may, err := o.ask(rev.action+" "+rev.on.String(), func() (bool, error) {
+		return o.s.allows(o.r, o.c, rev.on, rev.action)
+	})
+	if err != nil || !may {
+		return false, err
+	}
+	if rev.overMember {
+		may, err = o.ask("over member", func() (bool, error) {
+			err := o.s.authorizeOverMember(o.r, o.c.org, o.c.user)
+			if errors.Is(err, errInsufficientRole) {
+				return false, nil
+			}
+			return err == nil, err
+		})
+		if err != nil || !may {
+			return false, err
+		}
+	}
+	if rev.ofOwner {
+		return o.ask("of owner", func() (bool, error) {
+			return o.s.allows(o.r, o.c, o.c.org, org.ActionOwnerManage)
+		})
+	}
+	return true, nil
+}
+
+// ask is the answer to one question of a page.
+func (o *offered) ask(key string, question func() (bool, error)) (bool, error) {
+	may, asked := o.asked[key]
+	if asked {
+		return may, nil
+	}
+	may, err := question()
+	if err != nil {
+		return false, err
+	}
+	o.asked[key] = may
 	return may, nil
 }
 

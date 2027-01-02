@@ -92,6 +92,15 @@ func (s *Store) Tied(ctx context.Context, org string, ids, undoneBy []int64) ([]
 	return out, nil
 }
 
+// Pending is which of the invitations ids nobody took.
+func (s *Store) Pending(ctx context.Context, org string, ids []string) ([]string, error) {
+	found, err := s.q.PendingInvitations(ctx, db.PendingInvitationsParams{OrgGrn: org, Ids: ids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "get pending invitations", nil, nil)
+	}
+	return found, nil
+}
+
 // UndoneByRequest is the request that undid the change id.
 func (s *Store) UndoneByRequest(ctx context.Context, org string, id int64) (string, error) {
 	request, err := s.q.UndoneBy(ctx, db.UndoneByParams{OrgGrn: org, ID: id})

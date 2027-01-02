@@ -600,6 +600,36 @@ func (q *Queries) OpeningsFull(ctx context.Context, arg OpeningsFullParams) (boo
 	return exists, err
 }
 
+const pendingInvitations = `-- name: PendingInvitations :many
+SELECT id::text FROM invitations
+WHERE org_grn = $1 AND accepted_at IS NULL AND id::text = ANY($2::text[])
+`
+
+type PendingInvitationsParams struct {
+	OrgGrn string
+	Ids    []string
+}
+
+func (q *Queries) PendingInvitations(ctx context.Context, arg PendingInvitationsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, pendingInvitations, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tiedChanges = `-- name: TiedChanges :many
 SELECT id, at, actor_kind, actor_grn, owner_grn, asked_by, session_id, operation, event, kind,
        item, item_name, member_grn, changed, before, after, turn_start, turn_outside,
