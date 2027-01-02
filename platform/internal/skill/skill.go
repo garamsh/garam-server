@@ -37,6 +37,9 @@ var (
 	ErrChanged = refused(errorx.KindFailedPrecondition, "skill.changed", "the skill or its page has changed since it was read")
 	// ErrTooMany refuses switching on a skill past MaxOn.
 	ErrTooMany = refused(errorx.KindFailedPrecondition, "skill.too_many", "an organization has at most 50 skills switched on")
+	// ErrEngineTakesNone refuses naming for a skill a bot whose engine
+	// takes none (garam ADR-0526).
+	ErrEngineTakesNone = refused(errorx.KindFailedPrecondition, "skill.engine_takes_none", "this bot's engine takes no skills")
 	// ErrExists refuses adding a public skill the organization has.
 	ErrExists = refused(errorx.KindAlreadyExists, "skill.exists", "the organization has this public skill already")
 	// ErrPageExists refuses deleting a skill whose page is there.

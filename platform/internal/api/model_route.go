@@ -65,6 +65,7 @@ func (s *Server) ListModelRoutes(w http.ResponseWriter, r *http.Request, orgSlug
 					Name: route.Name, InstanceGrn: i.GRN.String(), InstanceName: i.Name,
 					Hosts: nonNil(route.Hosts), Provider: apigen.ModelRouteProvider(route.LLM.Provider),
 					AllowedModels: nonNil(route.LLM.AllowedModels), Ready: routeReadyToAPI(route.Ready),
+					Engines: routeEnginesToAPI(bot.RouteEngines(kept.Report, engine, route)),
 				})
 			}
 		}
@@ -91,6 +92,14 @@ func routesToAPI(routes []connection.Route) *[]apigen.ClusterRoute {
 			}{AllowedModels: nonNil(route.LLM.AllowedModels), Provider: apigen.ClusterRouteLlmProvider(route.LLM.Provider)}
 		}
 		out = append(out, r)
+	}
+	return &out
+}
+
+func routeEnginesToAPI(engines []bot.RouteEngine) *[]apigen.ModelRouteEngine {
+	out := make([]apigen.ModelRouteEngine, 0, len(engines))
+	for _, e := range engines {
+		out = append(out, apigen.ModelRouteEngine{Name: e.Name, Models: e.Models, Reason: optional(e.Reason)})
 	}
 	return &out
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -78,9 +79,14 @@ func (s *Server) ListInstanceDeclarations(w http.ResponseWriter, r *http.Request
 		writeError(w, err)
 		return
 	}
+	report, err := s.instanceReport(r.Context(), g)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	out := apigen.DeclarationList{Declarations: make([]apigen.Declaration, 0, len(list))}
 	for _, d := range list {
-		out.Declarations = append(out.Declarations, declarationToAPI(d))
+		out.Declarations = append(out.Declarations, declarationToAPI(d, report))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -186,7 +192,7 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 	if created {
 		status = http.StatusCreated
 	}
-	writeJSON(w, status, declarationToAPI(d))
+	s.writeDeclaration(w, r, status, g, d)
 }
 
 // GetInstanceDeclaration answers one live declaration.
@@ -205,7 +211,7 @@ func (s *Server) GetInstanceDeclaration(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, declarationToAPI(d))
+	s.writeDeclaration(w, r, http.StatusOK, g, d)
 }
 
 // DeleteInstanceDeclaration tombstones a declaration, which has the
@@ -232,8 +238,30 @@ func (s *Server) DeleteInstanceDeclaration(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func declarationToAPI(d bot.Declaration) apigen.Declaration {
-	return apigen.Declaration{
+// instanceReport is g's latest report, nil where it made none or the
+// server keeps none.
+func (s *Server) instanceReport(ctx context.Context, g grn.GRN) (*bot.Report, error) {
+	if s.apps == nil || s.apps.reports == nil {
+		return nil, nil
+	}
+	kept, err := s.apps.reports.LatestReport(ctx, g)
+	return kept.Report, err
+}
+
+// writeDeclaration answers d, a declaration of g.
+func (s *Server) writeDeclaration(w http.ResponseWriter, r *http.Request, status int, g grn.GRN, d bot.Declaration) {
+	report, err := s.instanceReport(r.Context(), g)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, status, declarationToAPI(d, report))
+}
+
+// declarationToAPI is d, whose instance's latest report is r, nil for
+// none.
+func declarationToAPI(d bot.Declaration, r *bot.Report) apigen.Declaration {
+	out := apigen.Declaration{
 		Id:         d.ID,
 		Instance:   d.Instance.String(),
 		Generation: d.Generation,
@@ -241,6 +269,12 @@ func declarationToAPI(d bot.Declaration) apigen.Declaration {
 		CreatedAt:  d.CreatedAt,
 		UpdatedAt:  d.UpdatedAt,
 	}
+	if support, ok := bot.SkillSupportOf(json.RawMessage(d.Object.JSON()), r); ok {
+		out.SkillSupport = &apigen.SkillSupport{
+			State: apigen.SkillSupportState(support.State), Reason: optional(support.Reason),
+		}
+	}
+	return out
 }
 
 // SetDeclaredBotLook records how a declared bot is drawn (ADR-0438),

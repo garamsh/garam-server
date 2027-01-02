@@ -1457,6 +1457,10 @@ it and its owner may, and applying asks an administrator's role beside
   transaction, and nothing puts it back
   (`000320_org_skill_bots.up.sql`). Going back below `000320` drops the
   names.
+- A change does not newly name a declared bot whose engine takes no
+  skills (`skill.engine_takes_none`, garam ADR-0526). Naming teams or
+  every bot is not refused, nor is keeping a bot already named, and a
+  cluster whose report says no engines refuses none.
 - Switching off is taken whatever was seen. Switching on, changing the
   places and taking up another version name the version seen. The page is
   not read for them, so an administrator changes what is applied of a

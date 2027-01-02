@@ -52,6 +52,9 @@ type Report struct {
 	// list them, empty where the cluster has none. A Bot names a model
 	// route of them (garam ADR-0341).
 	Routes []connection.Route `json:"routes,omitzero"`
+	// Engines are the engines the connector's place runs (REP-18): nil
+	// where it does not say, which says nothing of any engine.
+	Engines []connection.Engine `json:"engines,omitzero"`
 }
 
 // ReportConnector is a report's connector member (REP-1).
@@ -218,6 +221,9 @@ func ParseReport(raw []byte) (Report, error) {
 	r.Usage = usage
 	if err := connection.CheckRoutes(r.Routes); err != nil {
 		return Report{}, invalidReport("REP-15: a route is malformed, repeated, or routes is too long")
+	}
+	if err := connection.CheckEngines(r.Engines); err != nil {
+		return Report{}, invalidReport("REP-18: an engine is malformed or repeated, or engines is too long")
 	}
 	for _, o := range r.Declarations {
 		if o.ID == "" || o.Generation < 1 || !slices.Contains(outcomes, o.Outcome) {

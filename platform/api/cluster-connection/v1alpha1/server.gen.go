@@ -139,6 +139,24 @@ type DeclaredObject struct {
 	Spec map[string]any `json:"spec"`
 }
 
+// Engine One engine the client's place runs (REP-18).
+type Engine struct {
+	// Name The engine, as agent.harness names it, unique in the report. Open.
+	Name string `json:"name"`
+
+	// Routes The model routes the engine runs on. Absent, it runs on every route of the cluster; empty, on none.
+	Routes *[]struct {
+		// Models The models of that route the engine runs.
+		Models []string `json:"models"`
+
+		// Name The route's name, as REP-15 reports it, unique in the engine's entry.
+		Name string `json:"name"`
+	} `json:"routes,omitempty"`
+
+	// Skills Whether a bot on the engine can be given applied skills.
+	Skills bool `json:"skills"`
+}
+
 // Error defines model for Error.
 type Error struct {
 	// Error Known codes: invalid_request, registration_refused, invalid_proof, too_many_keys, cursor_expired, report_too_large, throttled, unauthorized, not_found, internal, connection_not_allowed, connection_not_found, connection_unusable, bot.run_over, bot.no_run.
@@ -235,7 +253,10 @@ type Report struct {
 		Version           string `json:"version"`
 	} `json:"connector"`
 	Declarations []DeclarationOutcome `json:"declarations"`
-	Objects      []ReportedObject     `json:"objects"`
+
+	// Engines The engines the client's place runs, by name (REP-18, release 0.22.0). Absent where the client cannot tell; a server then does not know them, and never takes that for none.
+	Engines *[]Engine        `json:"engines,omitempty"`
+	Objects []ReportedObject `json:"objects"`
 
 	// ObjectsOmitted The degraded form (REP-6): the number of own objects the client left out of a report that would be over 4 MiB. Then objects is empty, and the objects are unknown, not gone.
 	ObjectsOmitted *int `json:"objectsOmitted,omitempty"`

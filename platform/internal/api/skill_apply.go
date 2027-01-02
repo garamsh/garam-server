@@ -447,8 +447,12 @@ func (s *Server) applySkill(r *http.Request, orgSlug apigen.Org, id string) (api
 	if len(entries) == 0 {
 		return none, skill.ErrUnknown
 	}
-	target, err := s.targetChange(r, c, body.Target, botsOf(entries...))
+	held := botsOf(entries...)
+	target, err := s.targetChange(r, c, body.Target, held)
 	if err != nil {
+		return none, err
+	}
+	if err := s.checkSkillEngines(r.Context(), c.org, target, held); err != nil {
 		return none, err
 	}
 	if err := s.restsOnPages(r, entries[0].ID); err != nil {
@@ -508,6 +512,9 @@ func (s *Server) changeSkill(r *http.Request, orgSlug apigen.Org, id string) (ap
 		held = botsOf(entries...)
 	}
 	if change.Target, err = s.targetChange(r, c, body.Target, held); err != nil {
+		return none, err
+	}
+	if err := s.checkSkillEngines(r.Context(), c.org, change.Target, held); err != nil {
 		return none, err
 	}
 	// Switching off alone names no version, so it is always taken.
