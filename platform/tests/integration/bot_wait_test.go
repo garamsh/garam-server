@@ -144,7 +144,6 @@ func TestBotWait_OneOfGivenWorkGoesOnInItsConversation(t *testing.T) {
 	given, ok := w.next("")
 	require.True(t, ok)
 	require.Equal(t, chat.KindGiven, given.Kind)
-	execSQL(t, w.pool, `INSERT INTO bot_run_askers (run_id, who_grn, added_midway) VALUES ($1, $2, true)`, given.Run, w.bob.ID)
 	w.wait(given.Run, "the van")
 	w.done(given)
 
@@ -155,8 +154,8 @@ func TestBotWait_OneOfGivenWorkGoesOnInItsConversation(t *testing.T) {
 	assert.Empty(t, turn.Sender)
 	assert.Empty(t, turn.Message)
 	assert.Equal(t, given.Context, turn.Context)
+	assert.True(t, turn.Continued)
 	assert.Equal(t, w.askersOf(given.Run), w.askersOf(turn.Run))
-	assert.Zero(t, w.count(`SELECT count(*) FROM bot_run_askers WHERE run_id = $1 AND added_midway`, turn.Run))
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_runs WHERE id = $1 AND task_id = $2 AND depth = 1`, turn.Run, made.ID))
 	require.False(t, w.begin(turn).Stop)
 	require.NoError(t, w.work.Answered(t.Context(), w.bot, turn.ID, turn.Cursor))
@@ -181,18 +180,6 @@ func TestBotWait_ItBeginsWithTheMarkOfItsConversation(t *testing.T) {
 	turn, ok = w.next(other.Cursor)
 	require.True(t, ok)
 	assert.False(t, turn.Outside, "another's chat is another conversation")
-
-	w.give(w.ada)
-	given, ok := w.next(turn.Cursor)
-	require.True(t, ok)
-	require.Equal(t, chat.KindGiven, given.Kind)
-	w.wait(given.Run, "the van")
-	execSQL(t, w.pool, `INSERT INTO bot_runs (org_grn, bot_grn, kind, task_id, conversation, outside, ended_at, ended)
-		SELECT org_grn, bot_grn, 'given', task_id, conversation, true, now(), 'done' FROM bot_runs WHERE id = $1`, given.Run)
-	w.over()
-	turn, ok = w.next(given.Cursor)
-	require.True(t, ok)
-	assert.True(t, turn.Outside, "by another run of the same work")
 }
 
 func TestBotWait_OneIsStartedOnceAndAloneOfThoseThatWait(t *testing.T) {
@@ -206,7 +193,7 @@ func TestBotWait_OneIsStartedOnceAndAloneOfThoseThatWait(t *testing.T) {
 	got := make(chan error, 4)
 	for range cap(got) {
 		go func() {
-			_, _, err := w.starts.ClaimWait(t.Context(), w.bot, "key", 0, botrun.DefaultLimits)
+			_, err := w.starts.ClaimWait(t.Context(), w.bot, "key", 0, botrun.DefaultLimits)
 			got <- err
 		}()
 	}
@@ -344,7 +331,7 @@ func TestBotWait_ItIsHeldOrEndedAsWhatStartsByItselfIs(t *testing.T) {
 	})
 	t.Run("a limit", func(t *testing.T) {
 		w, _ := due(t, "waitlimit")
-		_, _, err := w.starts.ClaimWait(t.Context(), w.bot, "key", 0, botrun.Limits{Org: 600, Bot: 60, Asker: 0})
+		_, err := w.starts.ClaimWait(t.Context(), w.bot, "key", 0, botrun.Limits{Org: 600, Bot: 60, Asker: 0})
 		assert.ErrorIs(t, err, chat.ErrNoTurn)
 		assert.Equal(t, 1, w.waitsThere(), "it stays due")
 	})

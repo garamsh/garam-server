@@ -11,6 +11,18 @@ WHERE i.org_grn = @org_grn AND d.kind = 'Bot' AND NOT d.tombstoned
   AND d.id = @bot_id AND @bot_grn::text = 'grn:' || grn_id(i.org_grn) || '/iam/bot/' || d.id
 FOR SHARE OF d;
 
+-- name: HoldPlace :exec
+-- The message a run of a chat is at and then its turn, both as the
+-- deletion of a chat and a stop lock them before the run.
+WITH place AS (
+    SELECT m.id FROM org_messages m
+    WHERE m.id = (SELECT t.message_id FROM bot_runs r JOIN bot_chat_turns t ON t.id = r.turn_id WHERE r.id = @id)
+    FOR KEY SHARE
+)
+SELECT 1 FROM bot_chat_turns t JOIN place p ON p.id = t.message_id
+WHERE t.id = (SELECT r.turn_id FROM bot_runs r WHERE r.id = @id)
+FOR SHARE OF t;
+
 -- name: HoldRun :one
 -- The run of the bot that makes one, held as it stands: where it is at,
 -- a chat by the message of its turn, and work given by the name of its
@@ -56,12 +68,23 @@ LIMIT sqlc.narg('most')::integer;
 -- One that began meanwhile is not taken back.
 DELETE FROM bot_waits WHERE id = @id AND turn_id IS NULL;
 
+-- name: HoldMessagesDue :many
+-- The messages that the waits of the bot whose time has come were made
+-- at, but one that is being deleted. They are locked before the waits,
+-- as a deletion of their chat locks them.
+SELECT m.id FROM org_messages m
+WHERE m.id IN (SELECT w.message_id FROM bot_waits w WHERE w.bot_grn = @bot_grn AND w.turn_id IS NULL AND w.at <= now())
+ORDER BY m.id
+FOR KEY SHARE SKIP LOCKED;
+
 -- name: StartDue :exec
--- Makes the turn of each wait of the bot whose time has come. One of a
--- chat answers the message it was made at, and has its place.
+-- Makes the turn of each wait of the bot whose time has come, of a chat
+-- those at messages. One of a chat answers the message it was made at,
+-- and has its place.
 WITH due AS (
     SELECT w.id, w.org_grn, w.bot_grn, w.message_id, gen_random_uuid() AS turn FROM bot_waits w
     WHERE w.bot_grn = @bot_grn AND w.turn_id IS NULL AND w.at <= now()
+      AND (w.message_id IS NULL OR w.message_id = ANY(@messages::uuid[]))
     ORDER BY w.at, w.id
     FOR UPDATE SKIP LOCKED
 ), turns AS (

@@ -39,6 +39,9 @@ type Work interface {
 	NoteLimit(ctx context.Context, rows []string, after time.Duration) error
 	Held(ctx context.Context, org, bot grn.GRN) (bool, error)
 	Active(ctx context.Context, org grn.GRN, who []string) (bool, error)
+	// Stands reports whether a task that bot was at since is still one
+	// to go on with: open, and given to nobody else meanwhile.
+	Stands(ctx context.Context, org, bot grn.GRN, task string, since time.Time) (bool, error)
 }
 
 // May answers whether who may now give bot work.

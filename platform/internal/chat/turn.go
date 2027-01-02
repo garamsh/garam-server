@@ -106,6 +106,17 @@ const (
 	KindWait           = "wait"
 )
 
+// Waited is the turn of a wait that came due.
+type Waited struct {
+	Turn
+	// Askers are who asked in the run that made it.
+	Askers []string
+	// Task is the one that run was on, empty for one of a chat, and Since
+	// when that run began.
+	Task  string
+	Since time.Time
+}
+
 // Given hands a bot's poll what starts by itself, which nobody typed.
 type Given interface {
 	// Left ends, as the bot polls, what began and was cut off.

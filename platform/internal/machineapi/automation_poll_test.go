@@ -46,11 +46,11 @@ func (a oneAutomation) ClaimAutomation(context.Context, grn.GRN, string, time.Du
 	return a.turn, nil
 }
 
-func (a oneAutomation) ClaimWait(context.Context, grn.GRN, string, time.Duration, botrun.Limits) (chat.Turn, []string, error) {
+func (a oneAutomation) ClaimWait(context.Context, grn.GRN, string, time.Duration, botrun.Limits) (chat.Waited, error) {
 	if a.wait.ID == "" {
-		return chat.Turn{}, nil, chat.ErrNoTurn
+		return chat.Waited{}, chat.ErrNoTurn
 	}
-	return a.wait, []string{"grn:acme/iam/user/ada"}, nil
+	return chat.Waited{Turn: a.wait, Askers: []string{"grn:acme/iam/user/ada"}}, nil
 }
 
 func TestPollBotChat_AnAutomationsTurnGoesToAProcessThatTakesIt(t *testing.T) {

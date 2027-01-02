@@ -64,6 +64,9 @@ func (s *Store) Make(ctx context.Context, d botwait.Draft) (out botwait.Wait, er
 		if _, err := q.HoldBot(ctx, db.HoldBotParams{OrgGrn: d.Org.String(), BotID: d.Bot.Identifier, BotGrn: d.Bot.String()}); err != nil {
 			return pgxerr.Classify(err, "hold a bot's declaration", botwait.ErrNotFound, nil)
 		}
+		if err := q.HoldPlace(ctx, uid(run)); err != nil {
+			return pgxerr.Classify(err, "hold where a run is at", nil, nil)
+		}
 		made, err := q.HoldRun(ctx, db.HoldRunParams{ID: uid(run), OrgGrn: d.Org.String(), BotGrn: d.Bot.String()})
 		if err != nil {
 			return pgxerr.Classify(err, "hold the run a bot is at", botrun.ErrOver, nil)
@@ -253,7 +256,13 @@ func Comes(ctx context.Context, q db.DBTX, bot grn.GRN) (bool, error) {
 
 // StartDue makes, in tx, the turn of each wait of bot that is due.
 func StartDue(ctx context.Context, tx pgx.Tx, bot grn.GRN) error {
-	return pgxerr.Classify(db.New(tx).StartDue(ctx, bot.String()), "start what a bot waited for", nil, nil)
+	const op = "start what a bot waited for"
+	q := db.New(tx)
+	held, err := q.HoldMessagesDue(ctx, bot.String())
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	return pgxerr.Classify(q.StartDue(ctx, db.StartDueParams{BotGrn: bot.String(), Messages: held}), op, nil, nil)
 }
 
 func uid(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }

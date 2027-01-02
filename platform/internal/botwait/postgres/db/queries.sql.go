@@ -72,6 +72,54 @@ func (q *Queries) HoldBot(ctx context.Context, arg HoldBotParams) (string, error
 	return id, err
 }
 
+const holdMessagesDue = `-- name: HoldMessagesDue :many
+SELECT m.id FROM org_messages m
+WHERE m.id IN (SELECT w.message_id FROM bot_waits w WHERE w.bot_grn = $1 AND w.turn_id IS NULL AND w.at <= now())
+ORDER BY m.id
+FOR KEY SHARE SKIP LOCKED
+`
+
+// The messages that the waits of the bot whose time has come were made
+// at, but one that is being deleted. They are locked before the waits,
+// as a deletion of their chat locks them.
+func (q *Queries) HoldMessagesDue(ctx context.Context, botGrn string) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, holdMessagesDue, botGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const holdPlace = `-- name: HoldPlace :exec
+WITH place AS (
+    SELECT m.id FROM org_messages m
+    WHERE m.id = (SELECT t.message_id FROM bot_runs r JOIN bot_chat_turns t ON t.id = r.turn_id WHERE r.id = $1)
+    FOR KEY SHARE
+)
+SELECT 1 FROM bot_chat_turns t JOIN place p ON p.id = t.message_id
+WHERE t.id = (SELECT r.turn_id FROM bot_runs r WHERE r.id = $1)
+FOR SHARE OF t
+`
+
+// The message a run of a chat is at and then its turn, both as the
+// deletion of a chat and a stop lock them before the run.
+func (q *Queries) HoldPlace(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, holdPlace, id)
+	return err
+}
+
 const holdRun = `-- name: HoldRun :one
 SELECT r.depth, r.conversation, t.message_id, (r.ended_at IS NULL AND r.stop_at IS NULL)::boolean AS stands
 FROM bot_runs r LEFT JOIN bot_chat_turns t ON t.id = r.turn_id
@@ -252,6 +300,7 @@ const startDue = `-- name: StartDue :exec
 WITH due AS (
     SELECT w.id, w.org_grn, w.bot_grn, w.message_id, gen_random_uuid() AS turn FROM bot_waits w
     WHERE w.bot_grn = $1 AND w.turn_id IS NULL AND w.at <= now()
+      AND (w.message_id IS NULL OR w.message_id = ANY($2::uuid[]))
     ORDER BY w.at, w.id
     FOR UPDATE SKIP LOCKED
 ), turns AS (
@@ -263,9 +312,15 @@ WITH due AS (
 UPDATE bot_waits w SET turn_id = d.turn FROM due d JOIN turns t ON t.id = d.turn WHERE w.id = d.id
 `
 
-// Makes the turn of each wait of the bot whose time has come. One of a
-// chat answers the message it was made at, and has its place.
-func (q *Queries) StartDue(ctx context.Context, botGrn string) error {
-	_, err := q.db.Exec(ctx, startDue, botGrn)
+type StartDueParams struct {
+	BotGrn   string
+	Messages []pgtype.UUID
+}
+
+// Makes the turn of each wait of the bot whose time has come, of a chat
+// those at messages. One of a chat answers the message it was made at,
+// and has its place.
+func (q *Queries) StartDue(ctx context.Context, arg StartDueParams) error {
+	_, err := q.db.Exec(ctx, startDue, arg.BotGrn, arg.Messages)
 	return err
 }

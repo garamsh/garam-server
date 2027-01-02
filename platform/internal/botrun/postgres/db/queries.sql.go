@@ -207,18 +207,18 @@ func (q *Queries) BeginTurnRun(ctx context.Context, arg BeginTurnRunParams) (pgt
 
 const beginWaitRun = `-- name: BeginWaitRun :one
 INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id, task_id, conversation, depth, outside)
-SELECT p.org_grn, p.grn, 'wait', p.instance_grn, w.turn_id, m.task_id, m.conversation, m.depth + 1,
-    m.outside OR $1::boolean OR EXISTS (
-        SELECT 1 FROM bot_runs b WHERE b.bot_grn = m.bot_grn AND b.conversation = m.conversation AND b.outside)
+SELECT p.org_grn, p.grn, 'wait', p.instance_grn, w.turn_id, m.task_id, $1::text, m.depth + 1,
+    m.outside OR $2::boolean
 FROM bot_waits w JOIN bot_runs m ON m.id = w.run_id
 JOIN placed_bots p ON p.org_grn = w.org_grn AND p.grn = w.bot_grn AND p.id = grn_id(w.bot_grn)
-WHERE w.turn_id = $2::uuid
+WHERE w.turn_id = $3::uuid
 RETURNING id, outside
 `
 
 type BeginWaitRunParams struct {
-	Marked bool
-	TurnID pgtype.UUID
+	Conversation pgtype.Text
+	Marked       bool
+	TurnID       pgtype.UUID
 }
 
 type BeginWaitRunRow struct {
@@ -226,12 +226,11 @@ type BeginWaitRunRow struct {
 	Outside bool
 }
 
-// The run of a turn of a wait, which takes over the conversation, task
-// and depth, one deeper, of the run that made it, and its mark with that
-// of every other run of the conversation. No row for a bot that is placed
-// on no instance any more.
+// The run of a turn of a wait, which takes over the task, the mark and
+// the depth, one deeper, of the run that made it. No row for a bot that
+// is placed on no instance any more.
 func (q *Queries) BeginWaitRun(ctx context.Context, arg BeginWaitRunParams) (BeginWaitRunRow, error) {
-	row := q.db.QueryRow(ctx, beginWaitRun, arg.Marked, arg.TurnID)
+	row := q.db.QueryRow(ctx, beginWaitRun, arg.Conversation, arg.Marked, arg.TurnID)
 	var i BeginWaitRunRow
 	err := row.Scan(&i.ID, &i.Outside)
 	return i, err
@@ -563,6 +562,31 @@ DELETE FROM bot_runs WHERE turn_id = $1::uuid AND ended_at IS NULL
 
 func (q *Queries) DropTurnRun(ctx context.Context, turnID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, dropTurnRun, turnID)
+	return err
+}
+
+const dropWaitTurnsOf = `-- name: DropWaitTurnsOf :exec
+DELETE FROM bot_chat_turns WHERE id IN (
+    SELECT t.id FROM bot_waits w JOIN bot_chat_turns t ON t.id = w.turn_id
+    WHERE w.run_id = $1::uuid AND t.begun_at IS NULL AND t.completed_at IS NULL
+    ORDER BY t.id
+    FOR UPDATE OF t
+)
+`
+
+// Drops the turns that no process began of the waits a run made, and
+// those waits with them.
+func (q *Queries) DropWaitTurnsOf(ctx context.Context, runID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, dropWaitTurnsOf, runID)
+	return err
+}
+
+const dropWaitsOf = `-- name: DropWaitsOf :exec
+DELETE FROM bot_waits WHERE run_id = $1::uuid AND turn_id IS NULL
+`
+
+func (q *Queries) DropWaitsOf(ctx context.Context, runID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, dropWaitsOf, runID)
 	return err
 }
 
@@ -1555,13 +1579,79 @@ func (q *Queries) RunsAskedBy(ctx context.Context, arg RunsAskedByParams) ([]pgt
 	return items, nil
 }
 
+const runsOfConversation = `-- name: RunsOfConversation :many
+SELECT r.outside,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id AND NOT a.added_midway)::text[] AS askers
+FROM bot_runs r
+WHERE r.bot_grn = $1 AND r.conversation = $2::text
+  AND (coalesce(r.ended, '') NOT IN ('not_begun', 'not_chosen') OR r.outside)
+`
+
+type RunsOfConversationParams struct {
+	BotGrn       string
+	Conversation string
+}
+
+type RunsOfConversationRow struct {
+	Outside bool
+	Askers  []string
+}
+
+// The runs of one conversation of the bot, as ConversationRuns answers
+// them.
+func (q *Queries) RunsOfConversation(ctx context.Context, arg RunsOfConversationParams) ([]RunsOfConversationRow, error) {
+	rows, err := q.db.Query(ctx, runsOfConversation, arg.BotGrn, arg.Conversation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RunsOfConversationRow
+	for rows.Next() {
+		var i RunsOfConversationRow
+		if err := rows.Scan(&i.Outside, &i.Askers); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const runsOfTurn = `-- name: RunsOfTurn :many
+SELECT id FROM bot_runs WHERE turn_id = $1::uuid
+`
+
+func (q *Queries) RunsOfTurn(ctx context.Context, turnID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, runsOfTurn, turnID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const runsOnTask = `-- name: RunsOnTask :many
 SELECT id, bot_grn FROM bot_runs r
 WHERE r.org_grn = $1 AND r.task_id = $2::uuid
     AND (r.ended_at IS NULL OR r.ended = 'cut_off' AND r.stop_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id)
         OR r.kind = 'given' AND r.split_from IS NULL AND r.stop_at IS NULL AND r.session_id IS NOT NULL
-        AND r.ended IN ('done', 'failed', 'stopped') AND r.begun_at > now() - $3::interval)
+        AND r.ended IN ('done', 'failed', 'stopped') AND r.begun_at > now() - $3::interval
+        OR EXISTS (SELECT 1 FROM bot_waits w LEFT JOIN bot_chat_turns c ON c.id = w.turn_id
+            WHERE w.run_id = r.id AND (c.id IS NULL OR c.begun_at IS NULL AND c.completed_at IS NULL)))
 ORDER BY r.split_from IS NOT NULL, r.id
 `
 
@@ -1578,8 +1668,9 @@ type RunsOnTaskRow struct {
 
 // The runs in hand on a task. One told to stop still stands for a while,
 // so it is among them, and so is one cut off that another may yet go on
-// in place of, and one that ended and may still be split from. Those
-// split from another come after it.
+// in place of, one that ended and may still be split from, and one that
+// made a wait which did not begin. Those split from another come after
+// it.
 func (q *Queries) RunsOnTask(ctx context.Context, arg RunsOnTaskParams) ([]RunsOnTaskRow, error) {
 	rows, err := q.db.Query(ctx, runsOnTask, arg.OrgGrn, arg.TaskID, arg.GivenFor)
 	if err != nil {
@@ -1646,6 +1737,24 @@ SELECT 1 FROM orgs WHERE grn = $1 FOR SHARE
 
 func (q *Queries) ShareOrg(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, shareOrg, orgGrn)
+	return err
+}
+
+const shareTasksOfWaits = `-- name: ShareTasksOfWaits :exec
+SELECT 1 FROM tasks t
+WHERE (t.org_grn, t.id) IN (
+    SELECT m.org_grn, m.task_id FROM bot_waits w JOIN bot_runs m ON m.id = w.run_id
+    LEFT JOIN bot_chat_turns c ON c.id = w.turn_id
+    WHERE w.bot_grn = $1 AND w.message_id IS NULL AND w.at <= now()
+      AND (c.id IS NULL OR c.begun_at IS NULL AND c.completed_at IS NULL)
+)
+ORDER BY t.id
+FOR SHARE
+`
+
+// The tasks of the waits of a bot that came due and did not begin.
+func (q *Queries) ShareTasksOfWaits(ctx context.Context, botGrn string) error {
+	_, err := q.db.Exec(ctx, shareTasksOfWaits, botGrn)
 	return err
 }
 
@@ -2368,12 +2477,25 @@ func (q *Queries) UnstartTurnRows(ctx context.Context, turnID pgtype.UUID) error
 }
 
 const waitMadeIn = `-- name: WaitMadeIn :one
-SELECT run_id FROM bot_waits WHERE turn_id = $1::uuid
+SELECT m.id, m.task_id, m.conversation, m.begun_at FROM bot_waits w JOIN bot_runs m ON m.id = w.run_id
+WHERE w.turn_id = $1::uuid
 `
 
-func (q *Queries) WaitMadeIn(ctx context.Context, turnID pgtype.UUID) (pgtype.UUID, error) {
+type WaitMadeInRow struct {
+	ID           pgtype.UUID
+	TaskID       pgtype.UUID
+	Conversation pgtype.Text
+	BegunAt      pgtype.Timestamptz
+}
+
+func (q *Queries) WaitMadeIn(ctx context.Context, turnID pgtype.UUID) (WaitMadeInRow, error) {
 	row := q.db.QueryRow(ctx, waitMadeIn, turnID)
-	var run_id pgtype.UUID
-	err := row.Scan(&run_id)
-	return run_id, err
+	var i WaitMadeInRow
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.Conversation,
+		&i.BegunAt,
+	)
+	return i, err
 }

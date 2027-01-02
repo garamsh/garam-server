@@ -105,7 +105,7 @@ SELECT t.id, t.org_grn, t.message_id, m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
 WHERE t.bot_grn = $1 AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
-  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
+  AND (t.kind = 'chat' OR t.begun_at IS NOT NULL)
 LIMIT 2
 `
 
@@ -119,8 +119,8 @@ type CardTurnsRow struct {
 // The chat turns the bot holds and has not answered: the ones a card may
 // be asked under, of which there is meant to be one. A turn is in hand
 // once handed out, past its lease too, as a report and a reply take it:
-// nothing renews the lease while the bot works. An automation's that no
-// process began is in nobody's hands.
+// nothing renews the lease while the bot works. One that nobody typed
+// and no process began is in nobody's hands.
 func (q *Queries) CardTurns(ctx context.Context, botGrn string) ([]CardTurnsRow, error) {
 	rows, err := q.db.Query(ctx, cardTurns, botGrn)
 	if err != nil {
@@ -445,22 +445,22 @@ WITH claimed AS (
     UPDATE bot_chat_turns t SET
         claim_id = $1, claim_holder = $2, claim_expires_at = now() + $3::interval, attempts = t.attempts + 1
     WHERE t.id = (
-        SELECT r.id FROM bot_chat_turns r
-        WHERE r.bot_grn = $4 AND r.kind = 'wait' AND r.completed_at IS NULL AND r.stopped_at IS NULL
-          AND r.begun_at IS NULL AND r.attempts < $5
+        SELECT r.id FROM bot_chat_turns r JOIN bot_waits d ON d.turn_id = r.id
+        WHERE r.bot_grn = $4 AND r.kind = 'wait' AND r.id <> ALL ($5::uuid[]) AND r.completed_at IS NULL AND r.stopped_at IS NULL
+          AND r.begun_at IS NULL AND r.attempts < $6
           AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
-          AND ($6::interval = interval '0' OR r.created_at <= now() - $6::interval)
+          AND d.at <= now() - $7::interval
           AND EXISTS (SELECT 1 FROM placed_bots p
               WHERE p.org_grn = r.org_grn AND p.grn = r.bot_grn AND p.id = grn_id(r.bot_grn))
-        ORDER BY r.created_at, r.id
+        ORDER BY d.at, r.id
         LIMIT 1
-        FOR UPDATE SKIP LOCKED
+        FOR UPDATE OF r SKIP LOCKED
     )
     RETURNING t.id, t.org_grn, t.attempts, t.message_id, t.message_seq
 )
 SELECT c.id, c.org_grn, c.attempts, c.message_id, c.message_seq, w.at, w.created_at,
-    coalesce(m.sender_grn, '')::text AS sender_grn, coalesce(r.conversation, '')::text AS conversation
-FROM claimed c JOIN bot_waits w ON w.turn_id = c.id JOIN bot_runs r ON r.id = w.run_id
+    coalesce(m.sender_grn, '')::text AS sender_grn
+FROM claimed c JOIN bot_waits w ON w.turn_id = c.id
 LEFT JOIN org_messages m ON m.id = c.message_id
 `
 
@@ -469,31 +469,32 @@ type ClaimWaitTurnParams struct {
 	Holder      pgtype.Text
 	Lease       pgtype.Interval
 	BotGrn      string
+	Passed      []pgtype.UUID
 	MaxAttempts int32
 	Waited      pgtype.Interval
 }
 
 type ClaimWaitTurnRow struct {
-	ID           pgtype.UUID
-	OrgGrn       string
-	Attempts     int32
-	MessageID    pgtype.UUID
-	MessageSeq   int64
-	At           pgtype.Timestamptz
-	CreatedAt    pgtype.Timestamptz
-	SenderGrn    string
-	Conversation string
+	ID         pgtype.UUID
+	OrgGrn     string
+	Attempts   int32
+	MessageID  pgtype.UUID
+	MessageSeq int64
+	At         pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+	SenderGrn  string
 }
 
-// Hands the oldest turn of a wait that waited since before and did not
-// begin, spending one of its attempts. sender_grn is ” where the wait
-// was made in no chat.
+// Hands the turn of the wait that came due first, since before, and did
+// not begin, but none of passed, spending one of its attempts.
+// sender_grn is ” where the wait was made in no chat.
 func (q *Queries) ClaimWaitTurn(ctx context.Context, arg ClaimWaitTurnParams) (ClaimWaitTurnRow, error) {
 	row := q.db.QueryRow(ctx, claimWaitTurn,
 		arg.ClaimID,
 		arg.Holder,
 		arg.Lease,
 		arg.BotGrn,
+		arg.Passed,
 		arg.MaxAttempts,
 		arg.Waited,
 	)
@@ -507,7 +508,6 @@ func (q *Queries) ClaimWaitTurn(ctx context.Context, arg ClaimWaitTurnParams) (C
 		&i.At,
 		&i.CreatedAt,
 		&i.SenderGrn,
-		&i.Conversation,
 	)
 	return i, err
 }
@@ -1638,7 +1638,7 @@ const lockCardTurn = `-- name: LockCardTurn :one
 SELECT t.id FROM bot_chat_turns t
 WHERE t.bot_grn = $1 AND t.id = $2 AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
-  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
+  AND (t.kind = 'chat' OR t.begun_at IS NOT NULL)
 FOR UPDATE OF t
 `
 
@@ -2663,7 +2663,7 @@ SELECT DISTINCT m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
 WHERE t.bot_grn = $1 AND t.org_grn = $2 AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
-  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
+  AND (t.kind = 'chat' OR t.begun_at IS NOT NULL)
 LIMIT 2
 `
 

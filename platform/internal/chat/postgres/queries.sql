@@ -208,29 +208,29 @@ SELECT EXISTS (
 )::boolean;
 
 -- name: ClaimWaitTurn :one
--- Hands the oldest turn of a wait that waited since before and did not
--- begin, spending one of its attempts. sender_grn is '' where the wait
--- was made in no chat.
+-- Hands the turn of the wait that came due first, since before, and did
+-- not begin, but none of passed, spending one of its attempts.
+-- sender_grn is '' where the wait was made in no chat.
 WITH claimed AS (
     UPDATE bot_chat_turns t SET
         claim_id = @claim_id, claim_holder = @holder, claim_expires_at = now() + @lease::interval, attempts = t.attempts + 1
     WHERE t.id = (
-        SELECT r.id FROM bot_chat_turns r
-        WHERE r.bot_grn = @bot_grn AND r.kind = 'wait' AND r.completed_at IS NULL AND r.stopped_at IS NULL
+        SELECT r.id FROM bot_chat_turns r JOIN bot_waits d ON d.turn_id = r.id
+        WHERE r.bot_grn = @bot_grn AND r.kind = 'wait' AND r.id <> ALL (@passed::uuid[]) AND r.completed_at IS NULL AND r.stopped_at IS NULL
           AND r.begun_at IS NULL AND r.attempts < @max_attempts
           AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
-          AND (@waited::interval = interval '0' OR r.created_at <= now() - @waited::interval)
+          AND d.at <= now() - @waited::interval
           AND EXISTS (SELECT 1 FROM placed_bots p
               WHERE p.org_grn = r.org_grn AND p.grn = r.bot_grn AND p.id = grn_id(r.bot_grn))
-        ORDER BY r.created_at, r.id
+        ORDER BY d.at, r.id
         LIMIT 1
-        FOR UPDATE SKIP LOCKED
+        FOR UPDATE OF r SKIP LOCKED
     )
     RETURNING t.id, t.org_grn, t.attempts, t.message_id, t.message_seq
 )
 SELECT c.id, c.org_grn, c.attempts, c.message_id, c.message_seq, w.at, w.created_at,
-    coalesce(m.sender_grn, '')::text AS sender_grn, coalesce(r.conversation, '')::text AS conversation
-FROM claimed c JOIN bot_waits w ON w.turn_id = c.id JOIN bot_runs r ON r.id = w.run_id
+    coalesce(m.sender_grn, '')::text AS sender_grn
+FROM claimed c JOIN bot_waits w ON w.turn_id = c.id
 LEFT JOIN org_messages m ON m.id = c.message_id;
 
 -- name: ChatMarked :one
@@ -752,13 +752,13 @@ UPDATE bot_chat_turns SET completed_at = now() WHERE id IN (
 -- The chat turns the bot holds and has not answered: the ones a card may
 -- be asked under, of which there is meant to be one. A turn is in hand
 -- once handed out, past its lease too, as a report and a reply take it:
--- nothing renews the lease while the bot works. An automation's that no
--- process began is in nobody's hands.
+-- nothing renews the lease while the bot works. One that nobody typed
+-- and no process began is in nobody's hands.
 SELECT t.id, t.org_grn, t.message_id, m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
 WHERE t.bot_grn = @bot_grn AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
-  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
+  AND (t.kind = 'chat' OR t.begun_at IS NOT NULL)
 LIMIT 2;
 
 -- name: TurnAskers :many
@@ -768,7 +768,7 @@ SELECT DISTINCT m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
 WHERE t.bot_grn = @bot_grn AND t.org_grn = @org_grn AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
-  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
+  AND (t.kind = 'chat' OR t.begun_at IS NOT NULL)
 LIMIT 2;
 
 -- name: LockCardTurn :one
@@ -777,7 +777,7 @@ LIMIT 2;
 SELECT t.id FROM bot_chat_turns t
 WHERE t.bot_grn = @bot_grn AND t.id = @id AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
-  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
+  AND (t.kind = 'chat' OR t.begun_at IS NOT NULL)
 FOR UPDATE OF t;
 
 -- name: TurnHasCard :one

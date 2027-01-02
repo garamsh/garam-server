@@ -136,6 +136,11 @@ WHERE m.org_grn = @org_grn AND m.task_id = @task_id
 ORDER BY m.seq DESC
 LIMIT @most;
 
+-- name: MovesSince :many
+SELECT m.id, m.by_grn, m.at, m.said, m.key_version FROM task_moves m
+WHERE m.org_grn = @org_grn AND m.task_id = @task_id AND m.at >= @since
+ORDER BY m.seq;
+
 -- name: InsertQuestion :exec
 INSERT INTO task_questions (org_grn, task_id, id, by_grn, said, key_version)
 VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);

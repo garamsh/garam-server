@@ -139,8 +139,7 @@ func conversation(ctx context.Context, q *db.Queries, g Given, task pgtype.UUID)
 	}
 	name := ""
 	for _, r := range runs {
-		missing := slices.ContainsFunc(g.Askers, func(a string) bool { return !slices.Contains(r.Askers, a) })
-		if r.Outside || missing {
+		if r.Outside || !allIn(g.Askers, r.Askers) {
 			return uuid.NewString(), nil
 		}
 		name = r.Conversation.String
@@ -149,6 +148,11 @@ func conversation(ctx context.Context, q *db.Queries, g Given, task pgtype.UUID)
 		name = uuid.NewString()
 	}
 	return name, nil
+}
+
+// allIn reports whether each of who is among in.
+func allIn(who, in []string) bool {
+	return !slices.ContainsFunc(who, func(a string) bool { return !slices.Contains(in, a) })
 }
 
 // Placed reports whether the instance bot is placed on names its runs,

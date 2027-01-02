@@ -11,15 +11,18 @@
 --
 -- What this does to stored rows: nothing.
 --
--- The table it changes is locked first: a lock that is not had in 5
--- seconds is given up, and asked for again, 12 times in all, as
--- migration 000276 does.
+-- The table it changes and those it refers to are locked first, in the
+-- order in which a write to them locks them: what is not had in 5
+-- seconds is given up, all of it, and asked for again, 12 times in all,
+-- as migration 000276 does.
 SET LOCAL lock_timeout = '5s';
 DO $$
 BEGIN
     FOR v_try IN 1..12 LOOP
         BEGIN
+            LOCK TABLE orgs, bot_declarations, org_messages IN SHARE ROW EXCLUSIVE MODE;
             LOCK TABLE bot_chat_turns IN ACCESS EXCLUSIVE MODE;
+            LOCK TABLE bot_runs, cowork_space_keys IN SHARE ROW EXCLUSIVE MODE;
             RETURN;
         EXCEPTION WHEN lock_not_available THEN
             IF v_try = 12 THEN
