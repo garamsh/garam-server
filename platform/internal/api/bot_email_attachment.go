@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -23,8 +24,10 @@ var errNoAttachment = errorx.New(errorx.KindNotFound, "no such page or file")
 // emailCopies reads what a bot asks to send with an email: pages and
 // files of this organization that the bot, and who it acts for, may read,
 // as they are now. A page goes as Markdown, a file as it is. garam
-// fetches no address.
-func (s *Server) emailCopies(r *http.Request, orgSlug apigen.Org, bot grn.GRN, asked []string) ([]agentemail.OutFile, error) {
+// fetches no address. The bot is the one emailSender admitted: the proof
+// of a token is taken once, so a second look at it refuses the request.
+func (s *Server) emailCopies(r *http.Request, orgSlug apigen.Org, bot *user.User, asked []string) ([]agentemail.OutFile, error) {
+	admitted := func(*http.Request) (*user.User, error) { return bot, nil }
 	var out []agentemail.OutFile
 	left := agentemail.MaxSendBytes
 	for _, link := range asked {
@@ -33,7 +36,7 @@ func (s *Server) emailCopies(r *http.Request, orgSlug apigen.Org, bot grn.GRN, a
 			g != docOf(orgGRN(orgSlug), g.Identifier) {
 			return nil, agentemail.ErrAttachment
 		}
-		c, err := s.coworkBotCallOn(r, orgSlug, org.ActionDocumentRead, g.Identifier)
+		c, err := s.coworkOn(r, orgSlug, org.ActionDocumentRead, g.Identifier, admitted)
 		if errorx.IsKind(err, errorx.KindPermissionDenied) || errorx.IsKind(err, errorx.KindNotFound) {
 			return nil, errNoAttachment
 		}
