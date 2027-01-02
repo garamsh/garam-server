@@ -36,6 +36,7 @@ type Work interface {
 	Waiting(ctx context.Context, org, bot grn.GRN) ([]botrun.Candidate, error)
 	Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate, l botrun.Limits) error
 	PutOff(ctx context.Context, rows []string) error
+	NoteLimit(ctx context.Context, rows []string, after time.Duration) error
 	Held(ctx context.Context, org, bot grn.GRN) (bool, error)
 	Active(ctx context.Context, org grn.GRN, who []string) (bool, error)
 }
@@ -186,6 +187,7 @@ func (p *poll) Next(ctx context.Context, waited time.Duration) (chat.Turn, error
 			if err := p.s.work.PutOff(ctx, c.Rows); err != nil {
 				return chat.Turn{}, err
 			}
+			p.s.noteLimit(ctx, p.s.work, c.Rows, err)
 		case errorx.IsKind(err, errorx.KindOf(botrun.ErrState)):
 			// It moved since it was read, and is read again next time.
 		case err != nil:
@@ -200,6 +202,21 @@ func (p *poll) Next(ctx context.Context, waited time.Duration) (chat.Turn, error
 		}
 	}
 	return chat.Turn{}, chat.ErrNoTurn
+}
+
+// noteLimit keeps when err, a limit's refusal, lets rows through, for
+// whoever reads their task. A failure to keep it holds nothing up.
+func (s *Service) noteLimit(ctx context.Context, work interface {
+	NoteLimit(context.Context, []string, time.Duration) error
+}, rows []string, err error,
+) {
+	var limited *botrun.Limited
+	if !errors.As(err, &limited) {
+		return
+	}
+	if err := work.NoteLimit(ctx, rows, limited.After); err != nil {
+		slog.WarnContext(ctx, "keep that a limit holds work", "error", err)
+	}
 }
 
 // leave puts off work that could not be started for cause, so that it

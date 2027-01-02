@@ -161,6 +161,10 @@ type Beginning struct {
 	// where it was cut off, and empty for a new turn of the owner's own.
 	// Its mark and its ByPerson are taken.
 	After string
+	// SplitFrom is the run of given work of the session that this one is
+	// split from, whose askers, mark, depth and conversation it takes
+	// (garam ADR-0505 decision 22).
+	SplitFrom string
 	// Outside is that the desktop knows of outside words in it. False
 	// says nothing.
 	Outside bool

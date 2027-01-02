@@ -10,6 +10,21 @@ import (
 // Running is the state of a run that did not end, beside the endings.
 const Running = "running"
 
+// Start is one way a bot's start on a task stands: a run on it, or what
+// waits for one.
+type Start struct {
+	Task string
+	// Bot is whose rows wait, empty for a run.
+	Bot string
+	// Running is a run its bot is at. Without it, Starting is a run
+	// handed to a place that has not begun it, and Busy that the bot of
+	// what waits is at other work.
+	Running, Starting, Busy bool
+	Since                   time.Time
+	// Until is when a limit on starts lets it through, zero for none.
+	Until time.Time
+}
+
 // Viewer is a person who reads or stops the runs of one bot.
 type Viewer struct {
 	Who grn.GRN
@@ -79,6 +94,9 @@ type ToStop struct {
 
 // Board is the runs as people see and stop them.
 type Board interface {
+	// Starts answers how the starts of bots on the tasks of org stand.
+	// It says nothing of who asked or of what a run does.
+	Starts(ctx context.Context, org grn.GRN, tasks []string) ([]Start, error)
 	// Shown answers the runs v may be listed, of the last 90 days: one
 	// not ended to all, an ended one to who it is whole to, and none
 	// that did not begin.
