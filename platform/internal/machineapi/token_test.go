@@ -43,7 +43,8 @@ func TestSpecification_EveryOperationButTheExemptOnesTakesAToken(t *testing.T) {
 	exempt := map[string]bool{assertionExchangeRoute: true, keySetRoute: true, introspectionRoute: true, botMailboxRoute: true,
 		botMailboxAckRoute: true, botChatRoute: true, botChatReplyRoute: true,
 		botChatForgetsRoute: true, botChatForgotRoute: true, botChatBeginRoute: true,
-		botChatWorkRoute: true, botChatWatchRoute: true}
+		botChatWorkRoute: true, botChatWatchRoute: true,
+		botChatEarlierRoute: true}
 	listed, bearer, every := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	operations := 0
 	unbuilt := unbuiltOperations(t)
