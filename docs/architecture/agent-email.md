@@ -169,9 +169,9 @@ now answers.
 - Email is the organization's. It stays, read by nobody, where a
   registration, a member or an account ends, until an administrator names
   who is responsible or deletes it. No log holds an address or a word.
-- Spam and what a send that did not go said have a term of 30 days, from
-  when it came or ended. The send stays as a
-  record. What was sent, came back or has no known outcome is not deleted
+- Spam and what a send that reached nobody said have a term of 30 days,
+  from when it came or ended. The send stays as a record. What was sent,
+  came back, has no known outcome or was ended without one is not deleted
   for its age
   ([ADR-0493](./adr/0493-what-a-send-that-did-not-go-said-is-deleted-thirty-days-after-it-ended.md)).
 

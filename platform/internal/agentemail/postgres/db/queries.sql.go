@@ -207,7 +207,7 @@ func (q *Queries) ClearReaders(ctx context.Context, arg ClearReadersParams) erro
 const clearSend = `-- name: ClearSend :execrows
 UPDATE email_sends SET content_sealed = NULL, key_version = NULL, cleared_at = now()
 WHERE org_grn = $1 AND key = $2 AND cleared_at IS NULL
-    AND state IN ('refused', 'lapsed', 'failed', 'ended') AND state_at <= $3
+    AND state IN ('refused', 'lapsed', 'failed') AND state_at <= $3
 `
 
 type ClearSendParams struct {
@@ -655,8 +655,10 @@ func (q *Queries) DeleteSendRows(ctx context.Context, arg DeleteSendRowsParams) 
 }
 
 const deleteSpam = `-- name: DeleteSpam :many
-DELETE FROM emails WHERE org_grn = $1 AND id = $2 AND spam AND received_at <= $3
-RETURNING thread_id
+DELETE FROM emails e WHERE e.org_grn = $1 AND e.id = $2 AND e.spam AND e.received_at <= $3
+    AND NOT EXISTS (SELECT 1 FROM email_sends a WHERE a.org_grn = e.org_grn AND a.answers_email = e.id
+        AND a.state IN ('waiting', 'delayed', 'sending', 'unclear'))
+RETURNING e.thread_id
 `
 
 type DeleteSpamParams struct {
@@ -743,22 +745,35 @@ func (q *Queries) DomainName(ctx context.Context, id pgtype.UUID) (string, error
 }
 
 const dueDeletions = `-- name: DueDeletions :many
-SELECT object FROM email_object_deletions WHERE due_from <= now() ORDER BY due_from, object LIMIT $1
+SELECT object, due_from FROM email_object_deletions
+WHERE due_from <= now() AND (due_from, object) > ($1::timestamptz, $2::text)
+ORDER BY due_from, object LIMIT $3
 `
 
-func (q *Queries) DueDeletions(ctx context.Context, limit int32) ([]string, error) {
-	rows, err := q.db.Query(ctx, dueDeletions, limit)
+type DueDeletionsParams struct {
+	AfterDue    pgtype.Timestamptz
+	AfterObject string
+	Most        int32
+}
+
+type DueDeletionsRow struct {
+	Object  string
+	DueFrom pgtype.Timestamptz
+}
+
+func (q *Queries) DueDeletions(ctx context.Context, arg DueDeletionsParams) ([]DueDeletionsRow, error) {
+	rows, err := q.db.Query(ctx, dueDeletions, arg.AfterDue, arg.AfterObject, arg.Most)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []DueDeletionsRow
 	for rows.Next() {
-		var object string
-		if err := rows.Scan(&object); err != nil {
+		var i DueDeletionsRow
+		if err := rows.Scan(&i.Object, &i.DueFrom); err != nil {
 			return nil, err
 		}
-		items = append(items, object)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -974,19 +989,24 @@ SELECT org_grn, of, spam FROM (
     FROM (
         SELECT e.org_grn, e.id AS of, true AS spam, e.received_at AS at
         FROM emails e WHERE e.spam AND e.received_at <= $1
+            AND NOT EXISTS (SELECT 1 FROM email_sends a WHERE a.org_grn = e.org_grn AND a.answers_email = e.id
+                AND a.state IN ('waiting', 'delayed', 'sending', 'unclear'))
         UNION ALL
         SELECT s.org_grn, s.key AS of, false AS spam, s.state_at AS at
         FROM email_sends s
-        WHERE s.state IN ('refused', 'lapsed', 'failed', 'ended') AND s.cleared_at IS NULL
+        WHERE s.state IN ('refused', 'lapsed', 'failed') AND s.cleared_at IS NULL
             AND s.state_at <= $2
     ) due
+    WHERE org_grn <> ALL($3::text[]) AND of <> ALL($4::uuid[])
 ) turns
-ORDER BY turn, at, of LIMIT $3
+ORDER BY turn, at, of LIMIT $5
 `
 
 type ExpiredEmailParams struct {
 	SpamBefore   pgtype.Timestamptz
 	UnsentBefore pgtype.Timestamptz
+	SkipOrgs     []string
+	Skip         []pgtype.UUID
 	Most         int32
 }
 
@@ -997,11 +1017,18 @@ type ExpiredEmailRow struct {
 }
 
 // ExpiredEmail is what is due to be deleted for its age: spam by when it
-// came, and a send that did not go by when it ended. Each
-// organization's first comes before any's second, so that what fails of
-// one keeps no other waiting.
+// came, and a send that reached nobody by when it ended. Spam that a
+// send not yet settled answers stays, as a press may read it. Each
+// organization's first comes before any's second. What this pass could
+// not delete is left out.
 func (q *Queries) ExpiredEmail(ctx context.Context, arg ExpiredEmailParams) ([]ExpiredEmailRow, error) {
-	rows, err := q.db.Query(ctx, expiredEmail, arg.SpamBefore, arg.UnsentBefore, arg.Most)
+	rows, err := q.db.Query(ctx, expiredEmail,
+		arg.SpamBefore,
+		arg.UnsentBefore,
+		arg.SkipOrgs,
+		arg.Skip,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1914,6 +1941,38 @@ SELECT pg_advisory_xact_lock(hashtextextended('email sends', 0))
 // One send at a time counts what the deployment has sent.
 func (q *Queries) HoldSending(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, holdSending)
+	return err
+}
+
+const holdThreadOfEmail = `-- name: HoldThreadOfEmail :exec
+SELECT t.id FROM email_threads t JOIN emails e ON e.org_grn = t.org_grn AND e.thread_id = t.id
+WHERE e.org_grn = $1 AND e.id = $2 FOR UPDATE OF t
+`
+
+type HoldThreadOfEmailParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// HoldThreadOfEmail locks the thread before what is in it is deleted, in
+// the order that deleting an organization takes them.
+func (q *Queries) HoldThreadOfEmail(ctx context.Context, arg HoldThreadOfEmailParams) error {
+	_, err := q.db.Exec(ctx, holdThreadOfEmail, arg.OrgGrn, arg.ID)
+	return err
+}
+
+const holdThreadOfSend = `-- name: HoldThreadOfSend :exec
+SELECT t.id FROM email_threads t JOIN email_sends s ON s.org_grn = t.org_grn AND s.thread_id = t.id
+WHERE s.org_grn = $1 AND s.key = $2 FOR UPDATE OF t
+`
+
+type HoldThreadOfSendParams struct {
+	OrgGrn string
+	Key    pgtype.UUID
+}
+
+func (q *Queries) HoldThreadOfSend(ctx context.Context, arg HoldThreadOfSendParams) error {
+	_, err := q.db.Exec(ctx, holdThreadOfSend, arg.OrgGrn, arg.Key)
 	return err
 }
 

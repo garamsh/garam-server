@@ -417,7 +417,9 @@ ON CONFLICT (object) DO UPDATE SET due_from = excluded.due_from;
 DELETE FROM email_object_deletions WHERE object = ANY(@objects::text[]);
 
 -- name: DueDeletions :many
-SELECT object FROM email_object_deletions WHERE due_from <= now() ORDER BY due_from, object LIMIT $1;
+SELECT object, due_from FROM email_object_deletions
+WHERE due_from <= now() AND (due_from, object) > (@after_due::timestamptz, @after_object::text)
+ORDER BY due_from, object LIMIT @most;
 
 -- One send at a time counts what the deployment has sent.
 -- name: HoldSending :exec
@@ -760,28 +762,43 @@ WHERE a.id = s.address_id AND a.domain_id = @domain_id AND s.state IN ('waiting'
 RETURNING s.org_grn, s.bot_grn, s.key, s.thread_id, s.why, s.was_delayed;
 
 -- ExpiredEmail is what is due to be deleted for its age: spam by when it
--- came, and a send that did not go by when it ended. Each
--- organization's first comes before any's second, so that what fails of
--- one keeps no other waiting.
+-- came, and a send that reached nobody by when it ended. Spam that a
+-- send not yet settled answers stays, as a press may read it. Each
+-- organization's first comes before any's second. What this pass could
+-- not delete is left out.
 -- name: ExpiredEmail :many
 SELECT org_grn, of, spam FROM (
     SELECT org_grn, of, spam, at, row_number() OVER (PARTITION BY org_grn ORDER BY at, of) AS turn
     FROM (
         SELECT e.org_grn, e.id AS of, true AS spam, e.received_at AS at
         FROM emails e WHERE e.spam AND e.received_at <= @spam_before
+            AND NOT EXISTS (SELECT 1 FROM email_sends a WHERE a.org_grn = e.org_grn AND a.answers_email = e.id
+                AND a.state IN ('waiting', 'delayed', 'sending', 'unclear'))
         UNION ALL
         SELECT s.org_grn, s.key AS of, false AS spam, s.state_at AS at
         FROM email_sends s
-        WHERE s.state IN ('refused', 'lapsed', 'failed', 'ended') AND s.cleared_at IS NULL
+        WHERE s.state IN ('refused', 'lapsed', 'failed') AND s.cleared_at IS NULL
             AND s.state_at <= @unsent_before
     ) due
+    WHERE org_grn <> ALL(@skip_orgs::text[]) AND of <> ALL(@skip::uuid[])
 ) turns
 ORDER BY turn, at, of LIMIT @most;
 
--- name: DeleteSpam :many
-DELETE FROM emails WHERE org_grn = @org_grn AND id = @id AND spam AND received_at <= @before
-RETURNING thread_id;
+-- HoldThreadOfEmail locks the thread before what is in it is deleted, in
+-- the order that deleting an organization takes them.
+-- name: HoldThreadOfEmail :exec
+SELECT t.id FROM email_threads t JOIN emails e ON e.org_grn = t.org_grn AND e.thread_id = t.id
+WHERE e.org_grn = @org_grn AND e.id = @id FOR UPDATE OF t;
 
+-- name: HoldThreadOfSend :exec
+SELECT t.id FROM email_threads t JOIN email_sends s ON s.org_grn = t.org_grn AND s.thread_id = t.id
+WHERE s.org_grn = @org_grn AND s.key = @key FOR UPDATE OF t;
+
+-- name: DeleteSpam :many
+DELETE FROM emails e WHERE e.org_grn = @org_grn AND e.id = @id AND e.spam AND e.received_at <= @before
+    AND NOT EXISTS (SELECT 1 FROM email_sends a WHERE a.org_grn = e.org_grn AND a.answers_email = e.id
+        AND a.state IN ('waiting', 'delayed', 'sending', 'unclear'))
+RETURNING e.thread_id;
 -- DeleteEmptyThread deletes a thread with neither an email nor a send, and
 -- so takes no send with it.
 -- name: DeleteEmptyThread :exec
@@ -792,7 +809,7 @@ DELETE FROM email_threads t WHERE t.org_grn = @org_grn AND t.id = @id
 -- name: ClearSend :execrows
 UPDATE email_sends SET content_sealed = NULL, key_version = NULL, cleared_at = now()
 WHERE org_grn = @org_grn AND key = @key AND cleared_at IS NULL
-    AND state IN ('refused', 'lapsed', 'failed', 'ended') AND state_at <= @before;
+    AND state IN ('refused', 'lapsed', 'failed') AND state_at <= @before;
 
 -- name: DeleteClearedCopies :exec
 DELETE FROM email_send_attachments WHERE org_grn = @org_grn AND send_key = @send_key;
