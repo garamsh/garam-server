@@ -46,6 +46,7 @@ import (
 	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
 	"github.com/garamsh/garam-server/platform/internal/device"
 	devicepg "github.com/garamsh/garam-server/platform/internal/device/postgres"
+	directmessagepg "github.com/garamsh/garam-server/platform/internal/directmessage/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
@@ -529,6 +530,7 @@ func serveAPI(cmd *cobra.Command) error {
 		})).
 		WithMailbox(messagepg.New(pool, documents)).
 		WithTeamMail(teammail.NewService(teammailpg.New(pool, documents))).
+		WithDirectMessages(directmessagepg.New(pool, documents)).
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
 		WithService(orgservice.Cowork, documents).
@@ -546,6 +548,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithConnectionCalls(appconn.NewCalls(asks, botrunpg.New(pool))).
 		// No domain connects where no mail service is set.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), connecting).
+		WithEmailReading(agentemailpg.NewSends(pool, documents, agentemail.SendLimits{}, agentemail.StopThresholds{}, time.Now)).
 		WithAccounts(accountpg.New(pool, documents).WithServices(erasures)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
@@ -985,6 +988,9 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, notices map[strin
 		// error body reaches that refusal.
 		ErrorHandlerFunc: bindingErrorOf(srv),
 	})
+	if s, ok := srv.(*api.Server); ok {
+		s.UndoThrough(handler)
+	}
 	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(keepOffSpans(api.RefuseOtherSites(handler)), serviceAPI)))
 }
 

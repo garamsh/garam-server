@@ -56,16 +56,34 @@ email garam itself sends has a From on a domain that is a company's. No
 run is given an email yet, so a send that answers one is answered as not
 found.
 
+**Built: what is read.** A bot's threads, one thread, what it sent and
+what went with that are answered to a person who reads its email, and to
+the bot's token with `iam:email.read` in a run where everybody who asked
+in it reads it, both by the rows and then by the policy. To anybody else
+there is neither thread nor send, and no bot's token answers a send. The
+bot itself is asked too. Where garam's rows say the policy is told of no
+such bot, as of a cluster's bot that was deleted, the same question is
+asked of the organization, so its email is read still. What is held and
+what has not gone is not answered among a thread's emails, and what is
+answered bears the mark of outside words, what was sent among it, so a
+run that goes by itself is given none of it. A thread is listed by the
+oldest and the newest of one folder, spam being a folder of its own, and
+by what is still to go only where nothing else is there; a thread's read
+has its spam too, each marked. A send a person ended is shown as one
+that may have gone, and is dated by when it was first counted as handed
+over. A page of a thread is bounded in size as in number, and the next
+one begins after the last email gone through, one that went as it was
+read among them. Nothing that came attached is said to be kept until it
+can be read.
+
 **Decided, not built:** giving a run an email; asking an administrator
-for a domain; the permission check after the rows, and the action
-`iam:email.read`; the Inbox rows and `org_changes` rows of an address's
-end; reading what was received, and what a bot's token reads of what was
-sent; leaving a bot's list without the rows its askers may not read;
-deleting a bot's email, with the bot or without it, so a deletion that
-asks for it is refused; forwarded addresses; how many emails wait at the
-source and how old the oldest is, which the queue's own measures say;
-telling the responsible person that a reader was added or that another
-now answers.
+for a domain; the Inbox rows and `org_changes` rows of an address's end;
+downloading what came attached to an email; leaving a bot's list without
+the rows its askers may not read; deleting a bot's email, with the bot
+or without it, so a deletion that asks for it is refused; forwarded
+addresses; how many emails wait at the source and how old the oldest is,
+which the queue's own measures say; telling the responsible person that
+a reader was added or that another now answers.
 
 ## Current decisions
 

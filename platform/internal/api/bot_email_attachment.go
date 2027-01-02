@@ -105,7 +105,7 @@ func (s *Server) emailCopy(r *http.Request, c *caller, id string, most int) (age
 func (s *Server) GetBotEmailSendAttachment(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org,
 	slug apigen.BotSlug, send apigen.EmailSendId, attachment apigen.EmailAttachmentId) {
 	o, bot := orgGRN(orgSlug), registration.NewBotGRN(orgGRN(orgSlug), slug)
-	if _, err := s.emailReader(r, o, bot); err != nil {
+	if err := s.emailSendReader(r, o, bot); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -117,6 +117,10 @@ func (s *Server) GetBotEmailSendAttachment(w http.ResponseWriter, r *http.Reques
 	}
 	f, err := s.emailOutbound.Sends.File(r.Context(), o, bot, id, number)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.givenOne(r, true); err != nil {
 		writeError(w, err)
 		return
 	}

@@ -7,6 +7,7 @@ package api
 
 import (
 	"cmp"
+	"net/http"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -25,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
+	"github.com/garamsh/garam-server/platform/internal/directmessage"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -198,7 +200,8 @@ type Server struct {
 	mailbox message.Mailbox
 	// teamMail keeps the mail of teams; nil answers its routes
 	// unavailable, and leaves receivedBy out of what is answered.
-	teamMail *teammail.Service
+	teamMail       *teammail.Service
+	directMessages directmessage.Store
 	// presenceStream is what streamPresence follows, nil where the
 	// server follows none.
 	presenceStream *presenceStream
@@ -267,6 +270,7 @@ type Server struct {
 	// emailOutbound takes what bots send, nil where the deployment
 	// sends none.
 	emailOutbound *agentemail.Outbound
+	emailReading  agentemail.Reading
 	emailDomains  *agentemail.Service
 	// devices keeps device sign-ins (ADR-0120); nil answers the device
 	// grant unavailable.
@@ -301,6 +305,8 @@ type Server struct {
 	// accessLog is what an organization's access log is read from; nil
 	// answers its route unavailable.
 	accessLog *AccessLog
+	// routes is the server's own, which an undoing asks for the reverse.
+	routes http.Handler
 	// keptSecrets holds what waits for a person to take.
 	keptSecrets keptsecret.Store
 	// apps keeps the app system's records (ADR-0192); nil answers its
