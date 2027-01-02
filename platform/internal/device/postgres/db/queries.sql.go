@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const beatAskStream = `-- name: BeatAskStream :execrows
+UPDATE remote_asks SET heard_at = now()
+WHERE owner_grn = $1 AND target = $2 AND stream_id::text = $3::text
+`
+
+type BeatAskStreamParams struct {
+	OwnerGrn string
+	Target   string
+	StreamID string
+}
+
+func (q *Queries) BeatAskStream(ctx context.Context, arg BeatAskStreamParams) (int64, error) {
+	result, err := q.db.Exec(ctx, beatAskStream, arg.OwnerGrn, arg.Target, arg.StreamID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const beatStream = `-- name: BeatStream :execrows
 UPDATE remote_streams SET heard_at = now()
 WHERE owner_grn = $1 AND device_id = $2 AND stream_id::text = $3::text AND open
@@ -31,13 +50,13 @@ func (q *Queries) BeatStream(ctx context.Context, arg BeatStreamParams) (int64, 
 }
 
 const beginApproval = `-- name: BeginApproval :one
-INSERT INTO remote_approvals (owner_grn, approval_id, way, adds, expires_at)
-VALUES ($1, $2, $3, $4, now() + interval '2 minutes')
+INSERT INTO remote_approvals (owner_grn, approval_id, way, adds, expires_at, for_session)
+VALUES ($1, $2, $3, $4, now() + interval '2 minutes', $5)
 ON CONFLICT (owner_grn) DO UPDATE SET approval_id = excluded.approval_id, way = excluded.way,
-    adds = excluded.adds, expires_at = excluded.expires_at, listed_offer = NULL, listed_signature = NULL, new_commitment = NULL,
+    adds = excluded.adds, expires_at = excluded.expires_at, for_session = excluded.for_session, listed_offer = NULL, listed_signature = NULL, new_commitment = NULL,
     new_offer = NULL, new_signature = NULL, proof = NULL
 WHERE remote_approvals.approval_id <> excluded.approval_id OR remote_approvals.expires_at <= now()
-RETURNING owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof, adds
+RETURNING owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof, adds, for_session
 `
 
 type BeginApprovalParams struct {
@@ -45,6 +64,7 @@ type BeginApprovalParams struct {
 	ApprovalID []byte
 	Way        string
 	Adds       pgtype.Text
+	ForSession pgtype.UUID
 }
 
 // BeginApproval takes the place of the person's one approval and every
@@ -56,6 +76,7 @@ func (q *Queries) BeginApproval(ctx context.Context, arg BeginApprovalParams) (R
 		arg.ApprovalID,
 		arg.Way,
 		arg.Adds,
+		arg.ForSession,
 	)
 	var i RemoteApproval
 	err := row.Scan(
@@ -70,6 +91,7 @@ func (q *Queries) BeginApproval(ctx context.Context, arg BeginApprovalParams) (R
 		&i.NewSignature,
 		&i.Proof,
 		&i.Adds,
+		&i.ForSession,
 	)
 	return i, err
 }
@@ -170,6 +192,22 @@ func (q *Queries) ClaimedDevice(ctx context.Context, arg ClaimedDeviceParams) ([
 	return device_id, err
 }
 
+const closeAskStream = `-- name: CloseAskStream :exec
+UPDATE remote_asks SET stream_id = NULL, heard_at = NULL
+WHERE owner_grn = $1 AND target = $2 AND stream_id::text = $3::text
+`
+
+type CloseAskStreamParams struct {
+	OwnerGrn string
+	Target   string
+	StreamID string
+}
+
+func (q *Queries) CloseAskStream(ctx context.Context, arg CloseAskStreamParams) error {
+	_, err := q.db.Exec(ctx, closeAskStream, arg.OwnerGrn, arg.Target, arg.StreamID)
+	return err
+}
+
 const closeStream = `-- name: CloseStream :exec
 UPDATE remote_streams SET open = false, heard_at = now()
 WHERE owner_grn = $1 AND device_id = $2 AND stream_id::text = $3::text
@@ -184,6 +222,29 @@ type CloseStreamParams struct {
 func (q *Queries) CloseStream(ctx context.Context, arg CloseStreamParams) error {
 	_, err := q.db.Exec(ctx, closeStream, arg.OwnerGrn, arg.DeviceID, arg.StreamID)
 	return err
+}
+
+const countAsk = `-- name: CountAsk :execrows
+INSERT INTO remote_asks (owner_grn, target, asked) VALUES ($1, $2, ARRAY[now()])
+ON CONFLICT (owner_grn, target) DO UPDATE
+SET asked = ARRAY(SELECT at FROM unnest(remote_asks.asked) AS at WHERE at > now() - interval '1 hour') || now()
+WHERE (SELECT count(*) FROM unnest(remote_asks.asked) AS at WHERE at > now() - interval '1 hour') < $3::int
+`
+
+type CountAskParams struct {
+	OwnerGrn string
+	Target   string
+	Most     int32
+}
+
+// CountAsk counts one request of the target, and none past most in an
+// hour.
+func (q *Queries) CountAsk(ctx context.Context, arg CountAskParams) (int64, error) {
+	result, err := q.db.Exec(ctx, countAsk, arg.OwnerGrn, arg.Target, arg.Most)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const countRead = `-- name: CountRead :one
@@ -580,7 +641,7 @@ func (q *Queries) GetListedDevice(ctx context.Context, arg GetListedDeviceParams
 }
 
 const getOpenApproval = `-- name: GetOpenApproval :one
-SELECT owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof, adds FROM remote_approvals WHERE owner_grn = $1 AND expires_at > now()
+SELECT owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof, adds, for_session FROM remote_approvals WHERE owner_grn = $1 AND expires_at > now()
 `
 
 func (q *Queries) GetOpenApproval(ctx context.Context, ownerGrn string) (RemoteApproval, error) {
@@ -598,6 +659,7 @@ func (q *Queries) GetOpenApproval(ctx context.Context, ownerGrn string) (RemoteA
 		&i.NewSignature,
 		&i.Proof,
 		&i.Adds,
+		&i.ForSession,
 	)
 	return i, err
 }
@@ -757,6 +819,39 @@ func (q *Queries) LatestNumber(ctx context.Context, arg LatestNumberParams) (int
 	var number int64
 	err := row.Scan(&number)
 	return number, err
+}
+
+const listAskStreams = `-- name: ListAskStreams :many
+SELECT a.target, d.device_id FROM remote_asks a
+LEFT JOIN remote_devices d ON d.owner_grn = a.owner_grn AND d.session_id = a.session_id AND d.removed_sequence IS NULL
+WHERE a.owner_grn = $1 AND a.heard_at > now() - interval '90 seconds'
+`
+
+type ListAskStreamsRow struct {
+	Target   string
+	DeviceID []byte
+}
+
+// ListAskStreams answers the sessions that hold one now, each with the
+// listed device it claimed, if any.
+func (q *Queries) ListAskStreams(ctx context.Context, ownerGrn string) ([]ListAskStreamsRow, error) {
+	rows, err := q.db.Query(ctx, listAskStreams, ownerGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAskStreamsRow
+	for rows.Next() {
+		var i ListAskStreamsRow
+		if err := rows.Scan(&i.Target, &i.DeviceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDevices = `-- name: ListDevices :many
@@ -1123,7 +1218,7 @@ func (q *Queries) LockHead(ctx context.Context, ownerGrn string) (LockHeadRow, e
 }
 
 const lockOpenApproval = `-- name: LockOpenApproval :one
-SELECT owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof, adds FROM remote_approvals WHERE owner_grn = $1 AND approval_id = $2 AND expires_at > now() FOR UPDATE
+SELECT owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof, adds, for_session FROM remote_approvals WHERE owner_grn = $1 AND approval_id = $2 AND expires_at > now() FOR UPDATE
 `
 
 type LockOpenApprovalParams struct {
@@ -1146,6 +1241,7 @@ func (q *Queries) LockOpenApproval(ctx context.Context, arg LockOpenApprovalPara
 		&i.NewSignature,
 		&i.Proof,
 		&i.Adds,
+		&i.ForSession,
 	)
 	return i, err
 }
@@ -1214,6 +1310,41 @@ type MoveHeadParams struct {
 func (q *Queries) MoveHead(ctx context.Context, arg MoveHeadParams) error {
 	_, err := q.db.Exec(ctx, moveHead, arg.OwnerGrn, arg.Sequence, arg.Hash)
 	return err
+}
+
+const notifyAsk = `-- name: NotifyAsk :exec
+SELECT pg_notify($1::text, $2::text)
+`
+
+type NotifyAskParams struct {
+	Channel string
+	Payload string
+}
+
+func (q *Queries) NotifyAsk(ctx context.Context, arg NotifyAskParams) error {
+	_, err := q.db.Exec(ctx, notifyAsk, arg.Channel, arg.Payload)
+	return err
+}
+
+const openAskStream = `-- name: OpenAskStream :one
+INSERT INTO remote_asks (owner_grn, target, session_id, stream_id, heard_at)
+VALUES ($1, $2::uuid::text, $2::uuid, gen_random_uuid(), now())
+ON CONFLICT (owner_grn, target)
+DO UPDATE SET session_id = excluded.session_id, stream_id = excluded.stream_id, heard_at = now()
+RETURNING stream_id::text
+`
+
+type OpenAskStreamParams struct {
+	OwnerGrn  string
+	SessionID pgtype.UUID
+}
+
+// OpenAskStream makes a new stream the one of the session.
+func (q *Queries) OpenAskStream(ctx context.Context, arg OpenAskStreamParams) (string, error) {
+	row := q.db.QueryRow(ctx, openAskStream, arg.OwnerGrn, arg.SessionID)
+	var stream_id string
+	err := row.Scan(&stream_id)
+	return stream_id, err
 }
 
 const openStream = `-- name: OpenStream :one

@@ -207,6 +207,7 @@ projects: grn org_grn name roles policies
 registered_bot_access_traces: id bot_grn actor target
 registered_bot_credentials: bot_grn token_hash
 remote_approvals: owner_grn approval_id way listed_offer listed_signature new_commitment new_offer new_signature proof adds
+remote_asks: owner_grn target
 remote_claims: owner_grn device_id
 remote_devices: owner_grn device_id kind role identity_key approval_key
 remote_envelopes: owner_grn recipient_id sender_id class head signature ciphertext

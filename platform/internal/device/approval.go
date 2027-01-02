@@ -30,7 +30,10 @@ type Approval struct {
 	// Adds is the kind of device the listed one said it is adding, or
 	// empty where it said none. Nothing is decided by it: the proof and
 	// the signatures are what the two devices check.
-	Adds        remote.Kind
+	Adds remote.Kind
+	// For is the session whose request the approval answers, or empty.
+	// Where it is set, the new device's parts are taken from it alone.
+	For         string
 	Ends        time.Time
 	Commitment  []byte
 	ListedOffer *remote.Signed
@@ -62,9 +65,11 @@ var (
 
 // BeginApproval opens owner's approval under id. The one that was open
 // before is over. Begun again as it is open, it is answered with its
-// parts, and by another way or for another kind it is ErrPartGiven.
+// parts, and by another way, for another kind or for another session it
+// is ErrPartGiven. asker is the session whose request it answers, or
+// empty.
 func (s *Service) BeginApproval(
-	ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way, adds remote.Kind,
+	ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way, adds remote.Kind, asker string,
 ) (Approval, error) {
 	if way != remote.WayQR && way != remote.WayNumbers {
 		return Approval{}, ErrWay
@@ -76,8 +81,8 @@ func (s *Service) BeginApproval(
 	default:
 		return Approval{}, ErrAdds
 	}
-	begun, err := s.store.BeginApproval(ctx, owner, id, way, adds)
-	if err == nil && (begun.Way != way || begun.Adds != adds) {
+	begun, err := s.store.BeginApproval(ctx, owner, id, way, adds, asker)
+	if err == nil && (begun.Way != way || begun.Adds != adds || begun.For != asker) {
 		return Approval{}, ErrPartGiven
 	}
 	return begun, err
@@ -95,10 +100,15 @@ func (s *Service) EndApproval(ctx context.Context, owner grn.GRN, id remote.Rand
 
 // GivePart keeps value as the part of owner's approval id and answers
 // the approval. What an offer says is checked by the two devices alone.
+// A part of the new device's, of an approval for a session, is taken from
+// that session alone.
 func (s *Service) GivePart(
-	ctx context.Context, owner grn.GRN, id remote.RandomID, part Part, value PartValue,
+	ctx context.Context, owner grn.GRN, id remote.RandomID, part Part, value PartValue, session string,
 ) (Approval, error) {
 	return s.store.GivePart(ctx, owner, id, func(held Approval) (Approval, error) {
+		if held.For != "" && part != PartListedOffer && held.For != session {
+			return held, ErrOtherDevice
+		}
 		return held.with(part, value)
 	})
 }

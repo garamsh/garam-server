@@ -18,12 +18,18 @@ import (
 // from now. The one before goes with its parts. One open under the same
 // ID is answered as it is.
 func (s *Store) BeginApproval(
-	ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way, adds remote.Kind,
+	ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way, adds remote.Kind, asker string,
 ) (device.Approval, error) {
+	var forSession pgtype.UUID
+	if asker != "" {
+		if err := forSession.Scan(asker); err != nil {
+			return device.Approval{}, device.ErrAskForm
+		}
+	}
 	q := db.New(s.pool)
 	row, err := q.BeginApproval(ctx, db.BeginApprovalParams{
 		OwnerGrn: owner.String(), ApprovalID: id[:], Way: string(way),
-		Adds: pgtype.Text{String: string(adds), Valid: adds != ""},
+		Adds: pgtype.Text{String: string(adds), Valid: adds != ""}, ForSession: forSession,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		row, err = q.GetOpenApproval(ctx, owner.String())
@@ -99,6 +105,9 @@ func approval(row db.RemoteApproval) device.Approval {
 	held := device.Approval{
 		ID: remote.RandomID(row.ApprovalID), Way: remote.Way(row.Way), Adds: remote.Kind(row.Adds.String), Ends: row.ExpiresAt.Time,
 		Commitment: row.NewCommitment, Proof: row.Proof,
+	}
+	if row.ForSession.Valid {
+		held.For = row.ForSession.String()
 	}
 	if row.ListedOffer != nil {
 		held.ListedOffer = &remote.Signed{Document: row.ListedOffer, Signature: row.ListedSignature}

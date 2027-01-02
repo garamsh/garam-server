@@ -64,7 +64,7 @@ func streaming(t *testing.T, streams func(*pgxpool.Pool) api.RemoteStreams) func
 // announced are streams that only an announcement wakes.
 func announced(t *testing.T, stopping <-chan struct{}) func(*pgxpool.Pool) api.RemoteStreams {
 	return func(p *pgxpool.Pool) api.RemoteStreams {
-		return api.RemoteStreams{Changes: heard(t, p), Beat: time.Hour, Stopping: stopping}
+		return api.RemoteStreams{Asks: devicepg.NewAskFeed(), Changes: heard(t, p), Beat: time.Hour, Stopping: stopping}
 	}
 }
 
@@ -103,8 +103,13 @@ func (p person) follow(d remoteDevice) stream {
 // followWith is follow until ctx ends.
 func (p person) followWith(ctx context.Context, d remoteDevice) stream {
 	p.t.Helper()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		p.s.url+"/api/v1/me/remote/devices/"+d.object.ID().String()+"/stream", nil)
+	return p.followPath(ctx, "/v1/me/remote/devices/"+d.object.ID().String()+"/stream")
+}
+
+// followPath opens the event stream at path until ctx ends.
+func (p person) followPath(ctx context.Context, path string) stream {
+	p.t.Helper()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.s.url+"/api"+path, nil)
 	require.NoError(p.t, err)
 	p.present(req)
 	resp, err := http.DefaultClient.Do(req)
@@ -489,7 +494,7 @@ func TestDeviceStream_NamesTheLastNumberOfASenderThatIsStillThere(t *testing.T) 
 
 func TestDeviceStream_AreOfAnAccountAtMostSoMany(t *testing.T) {
 	r := newRemoteStackWith(t, streaming(t, func(*pgxpool.Pool) api.RemoteStreams {
-		return api.RemoteStreams{Changes: silent{}, Beat: time.Hour}
+		return api.RemoteStreams{Asks: devicepg.NewAskFeed(), Changes: silent{}, Beat: time.Hour}
 	}))
 	for range api.StreamsOfAnAccount {
 		r.atWeb.follow(r.browser).next("list", nil)
@@ -553,7 +558,7 @@ func TestDeviceStream_StopsSendingWhereItIsOver(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRemoteStackWith(t, streaming(t, func(*pgxpool.Pool) api.RemoteStreams {
-				return api.RemoteStreams{Changes: silent{}, Beat: one.beat, Stopping: one.stopping}
+				return api.RemoteStreams{Asks: devicepg.NewAskFeed(), Changes: silent{}, Beat: one.beat, Stopping: one.stopping}
 			}))
 			r.send(t, r.atPC, remote.ClassKept, 1)
 			held, waits := r.heldAt(t, "remote_envelopes", "ListEnvelopeNames")
@@ -666,7 +671,7 @@ func TestDeviceStream_EndsAsTheProcessStops(t *testing.T) {
 func TestDeviceStream_ReadsAgainWhereAnAnnouncementWasLost(t *testing.T) {
 	// A feed that hears nothing, so that only the beat finds what came.
 	r := newRemoteStackWith(t, streaming(t, func(*pgxpool.Pool) api.RemoteStreams {
-		return api.RemoteStreams{Changes: devicepg.NewFeed(), Beat: 200 * time.Millisecond}
+		return api.RemoteStreams{Asks: devicepg.NewAskFeed(), Changes: devicepg.NewFeed(), Beat: 200 * time.Millisecond}
 	}))
 	web := r.atWeb.follow(r.browser)
 	web.next("list", nil)

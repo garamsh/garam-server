@@ -154,7 +154,7 @@ func TestDeviceService_TakesNoBrowser(t *testing.T) {
 	listed, err := service.Devices(ctx, ada)
 	require.NoError(t, err)
 	assert.Len(t, listed, 1)
-	_, err = service.BeginApproval(ctx, ada, remote.RandomID{1}, remote.WayQR, remote.KindBrowser)
+	_, err = service.BeginApproval(ctx, ada, remote.RandomID{1}, remote.WayQR, remote.KindBrowser, "")
 	assert.ErrorIs(t, err, device.ErrBrowser)
 	_, err = service.OpenApproval(ctx, ada)
 	assert.ErrorIs(t, err, device.ErrNoApproval)

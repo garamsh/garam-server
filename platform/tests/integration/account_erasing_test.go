@@ -156,6 +156,7 @@ var seededWith = map[string]map[string]string{
 	"service_erasures":            {"service": "'cowork'"},
 	"direct_messages":             {"body_sealed": sealedAtOne, "key_version": "1", "sender_grn": "'grn:root/iam/user/' || gen_random_uuid()", "recipient_grn": "'grn:root/iam/user/' || gen_random_uuid()"},
 	"remote_approvals":            {"approval_id": bytesOf16},
+	"remote_asks":                 {"target": "'x'"},
 	"remote_claims":               {"device_id": bytesOf32},
 	"remote_devices":              {"device_id": bytesOf32, "identity_key": bytesOf65, "approval_key": bytesOf65},
 	"remote_envelopes":            {"recipient_id": bytesOf32, "sender_id": bytesOf32, "signature": bytesOf64, "ends_at": "now()"},
