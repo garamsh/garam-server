@@ -2412,25 +2412,25 @@ func (e CredentialEventOutcome) Valid() bool {
 
 // Defines values for DeclarationOutcomeOutcome.
 const (
-	DeclarationOutcomeOutcomeApplied             DeclarationOutcomeOutcome = "applied"
-	DeclarationOutcomeOutcomeConflict            DeclarationOutcomeOutcome = "conflict"
-	DeclarationOutcomeOutcomeInvalid             DeclarationOutcomeOutcome = "invalid"
-	DeclarationOutcomeOutcomeNamespaceNotWatched DeclarationOutcomeOutcome = "namespaceNotWatched"
-	DeclarationOutcomeOutcomeRefused             DeclarationOutcomeOutcome = "refused"
+	Applied             DeclarationOutcomeOutcome = "applied"
+	Conflict            DeclarationOutcomeOutcome = "conflict"
+	Invalid             DeclarationOutcomeOutcome = "invalid"
+	NamespaceNotWatched DeclarationOutcomeOutcome = "namespaceNotWatched"
+	Refused             DeclarationOutcomeOutcome = "refused"
 )
 
 // Valid indicates whether the value is a known member of the DeclarationOutcomeOutcome enum.
 func (e DeclarationOutcomeOutcome) Valid() bool {
 	switch e {
-	case DeclarationOutcomeOutcomeApplied:
+	case Applied:
 		return true
-	case DeclarationOutcomeOutcomeConflict:
+	case Conflict:
 		return true
-	case DeclarationOutcomeOutcomeInvalid:
+	case Invalid:
 		return true
-	case DeclarationOutcomeOutcomeNamespaceNotWatched:
+	case NamespaceNotWatched:
 		return true
-	case DeclarationOutcomeOutcomeRefused:
+	case Refused:
 		return true
 	default:
 		return false
@@ -4533,19 +4533,19 @@ func (e RemoteApprovalBeginWay) Valid() bool {
 
 // Defines values for RemoteAskAnswerAnswer.
 const (
-	RemoteAskAnswerAnswerLocked  RemoteAskAnswerAnswer = "locked"
-	RemoteAskAnswerAnswerOpened  RemoteAskAnswerAnswer = "opened"
-	RemoteAskAnswerAnswerRefused RemoteAskAnswerAnswer = "refused"
+	RemoteAskLocked  RemoteAskAnswerAnswer = "locked"
+	RemoteAskOpened  RemoteAskAnswerAnswer = "opened"
+	RemoteAskRefused RemoteAskAnswerAnswer = "refused"
 )
 
 // Valid indicates whether the value is a known member of the RemoteAskAnswerAnswer enum.
 func (e RemoteAskAnswerAnswer) Valid() bool {
 	switch e {
-	case RemoteAskAnswerAnswerLocked:
+	case RemoteAskLocked:
 		return true
-	case RemoteAskAnswerAnswerOpened:
+	case RemoteAskOpened:
 		return true
-	case RemoteAskAnswerAnswerRefused:
+	case RemoteAskRefused:
 		return true
 	default:
 		return false
