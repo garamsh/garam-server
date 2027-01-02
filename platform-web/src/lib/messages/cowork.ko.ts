@@ -109,7 +109,7 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.comment.resolve": "해결",
   "cowork.comment.reopen": "다시 열기",
   "cowork.comment.resolvedBy": "{who} 해결함, {when}",
-  "cowork.comment.makeTask": "태스크로 만들기",
+  "cowork.comment.makeTask": "할 일로 만들기",
   "cowork.comment.actions": "{who}의 댓글 메뉴",
   "cowork.comment.edit": "고치기",
   "cowork.comment.keep": "저장",

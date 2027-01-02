@@ -229,7 +229,7 @@ var readmeOf = []struct{ folder, english, korean string }{
 	{FolderDocuments, "documents of the organization and of its teams and projects, in Markdown. Beside each are its values (.page.json) and its comments (.comments.json), and a folder of its name holds the documents and files under it",
 		"조직, 팀, 프로젝트의 문서(Markdown). 문서마다 속성(.page.json)과 댓글(.comments.json)이 옆에 있고, 같은 이름의 폴더에 그 아래의 문서와 파일이 있습니다"},
 	{FolderTrash, "documents in the trash, in the same form", "휴지통에 있는 문서, 같은 형식"},
-	{FolderTasks, "tasks, with their comments, questions and answers", "태스크와 그 댓글, 질문, 답"},
+	{FolderTasks, "tasks, with their comments, questions and answers", "할 일과 그 댓글, 질문, 답"},
 	{FolderOrganization, "members, teams, projects, roles, permission rules with each of their versions, bots, skills and connections", "구성원, 팀, 프로젝트, 역할, 권한 규칙과 그 모든 판, 봇, 스킬, 연결"},
 	{FolderRecords, "records of access, of changes and of what was refused, one JSON value a line", "접근과 변경과 거절된 것의 기록, 한 줄에 JSON 값 하나"},
 	{FolderEmail, "the email of bots, an .eml each with its attachments, and what is known of each. Spam, and email kept back while its domain was not connected, is not in it",

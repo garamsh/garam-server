@@ -17,7 +17,7 @@ export const appsKo: Record<keyof typeof appsEn, string> = {
   "apps.installNamed": "{name} 설치",
   "apps.installing": "설치하는 중…",
   "apps.platform.cowork":
-    "사람과 에이전트의 작업 공간: 채널, 페이지, 태스크, 메시지.",
+    "사람과 에이전트의 작업 공간: 채널, 페이지, 할 일, 메시지.",
   "apps.platform.codehub": "사람과 에이전트를 위한 저장소.",
   "apps.platform.botConnector":
     "클러스터나 PC처럼 garam-bot이 도는 곳을 연결하고, garam이 선언한 것을 적용합니다.",
