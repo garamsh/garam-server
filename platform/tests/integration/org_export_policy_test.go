@@ -53,7 +53,7 @@ func TestOrgExport_HasTheRulesAndRecordsThatItsOwnerMayNotRead(t *testing.T) {
 	e := exportWorldOf(t, registrationWorldOver(t, p, s.acme, s.ownerGRN))
 	store := memory.New()
 	export := e.prepare(t)
-	e.serve(t, store, cli.CompanyParts(p, documentpg.New(p, yjsEngine(t), spaceKeys(t)), relaygrpc.New(s.rp.client))...)
+	e.serve(t, store, cli.CompanyParts(p, documentpg.New(p, yjsEngine(t), spaceKeys(t)), memory.New(), relaygrpc.New(s.rp.client))...)
 	e.becomes(t, export.ID, orgexport.Ready)
 	unpacked := e.unpack(t, store, export.ID)
 

@@ -85,7 +85,9 @@ func (s *Server) delegated(r *http.Request) (*user.User, error) {
 	}
 	return &user.User{GRN: accepted.Bot, OnBehalfOf: accepted.Owner, Scope: accepted.Scope,
 		DelegationDevice: accepted.ClientID, DelegationSession: accepted.SessionID,
-		DelegationIssuedAt: accepted.IssuedAt, BotRun: accepted.BotRun}, nil
+		DelegationIssuedAt: accepted.IssuedAt, BotRun: accepted.BotRun,
+		BotRunByPerson: accepted.Standing.ByAPerson(),
+		BotRunOutside:  accepted.Standing.Outside}, nil
 }
 
 // delegatedOrSession is who a route the desktop's bots call with the

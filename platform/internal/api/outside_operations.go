@@ -196,6 +196,7 @@ var botOperations = map[string]gives{
 	"PUT /v1/orgs/{org}/cowork/uploads/{upload}/parts/{part}":                              givesNone,
 	"POST /v1/orgs/{org}/groups/{group}/mail":                                              givesNone,
 	"POST /v1/orgs/{org}/seats/{seat}/mail":                                                givesNone,
+	"POST /v1/orgs/{org}/bots/{bot}/email/sends":                                           givesNone,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/mail":                                       givesNone,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/reply":                          givesNone,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking":                         givesNone,
@@ -415,6 +416,7 @@ var heldOperations = map[string]holds{
 	"GET /v1/orgs/{org}/bot-skills":                                                        heldByNothing,
 	"GET /v1/orgs/{org}/bot-skills/{skill}":                                                heldByNothing,
 	"GET /v1/orgs/{org}/services":                                                          heldByNothing,
+	"POST /v1/orgs/{org}/bots/{bot}/email/sends":                                           heldByPolicy,
 	"GET /v1/orgs/{org}/bots/{bot}/email":                                                  heldByNothing,
 	// These answer a turn of one person's own alone, with what is theirs.
 	"GET /v1/orgs/{org}/bots/{bot}/automations":                heldByNothing,

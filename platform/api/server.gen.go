@@ -17018,6 +17018,21 @@ type ListBotConnectionToolsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// ListBotEmailSendsParams defines parameters for ListBotEmailSends.
+type ListBotEmailSendsParams struct {
+	// State List the sends in this state alone.
+	State *EmailSendState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Thread List the sends of this thread alone.
+	Thread *string `form:"thread,omitempty" json:"thread,omitempty"`
+
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListBotEventsParams defines parameters for ListBotEvents.
 type ListBotEventsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -18067,6 +18082,12 @@ type SetBotEmailJSONRequestBody = BotEmailSettings
 // NameBotEmailResponsibleJSONRequestBody defines body for NameBotEmailResponsible for application/json ContentType.
 type NameBotEmailResponsibleJSONRequestBody = BotEmailResponsible
 
+// SendBotEmailJSONRequestBody defines body for SendBotEmail for application/json ContentType.
+type SendBotEmailJSONRequestBody = EmailSendRequest
+
+// AnswerBotEmailSendJSONRequestBody defines body for AnswerBotEmailSend for application/json ContentType.
+type AnswerBotEmailSendJSONRequestBody = EmailSendAnswer
+
 // MarkBotInboxJSONRequestBody defines body for MarkBotInbox for application/json ContentType.
 type MarkBotInboxJSONRequestBody = InboxMarks
 
@@ -18238,6 +18259,9 @@ type StartCoworkUploadJSONRequestBody = CoworkUploadDraft
 
 // ConnectEmailDomainJSONRequestBody defines body for ConnectEmailDomain for application/json ContentType.
 type ConnectEmailDomainJSONRequestBody = EmailDomainRequest
+
+// RemoveEmailReturnJSONRequestBody defines body for RemoveEmailReturn for application/json ContentType.
+type RemoveEmailReturnJSONRequestBody = EmailReturnRemoval
 
 // CreateGroupJSONRequestBody defines body for CreateGroup for application/json ContentType.
 type CreateGroupJSONRequestBody = GroupCreate
@@ -19214,6 +19238,21 @@ type ServerInterface interface {
 	// NameBotEmailResponsible Name who is responsible for a bot's email that nobody is. Requires `iam:email-domain.manage`.
 	// (PUT /v1/orgs/{org}/bots/{bot}/email/responsible)
 	NameBotEmailResponsible(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// ListBotEmailSends List what a bot sent or asked to send, the newest first. Requires `iam:email.read`.
+	// (GET /v1/orgs/{org}/bots/{bot}/email/sends)
+	ListBotEmailSends(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotEmailSendsParams)
+	// SendBotEmail Send an email as a bot. Requires `iam:email.send`.
+	// (POST /v1/orgs/{org}/bots/{bot}/email/sends)
+	SendBotEmail(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// GetBotEmailSend Read a send, with all of what goes and why it waits. Requires `iam:email.read`.
+	// (GET /v1/orgs/{org}/bots/{bot}/email/sends/{send})
+	GetBotEmailSend(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, emailSendId EmailSendId)
+	// AnswerBotEmailSend Answer a send that waits or whose outcome is unknown. Requires being responsible for the bot's email.
+	// (POST /v1/orgs/{org}/bots/{bot}/email/sends/{send}/answer)
+	AnswerBotEmailSend(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, emailSendId EmailSendId)
+	// GetBotEmailSendAttachment Read an attachment of a send, as it goes. Requires `iam:email.read`.
+	// (GET /v1/orgs/{org}/bots/{bot}/email/sends/{send}/attachments/{attachment})
+	GetBotEmailSendAttachment(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, emailSendId EmailSendId, emailAttachmentId EmailAttachmentId)
 	// ListBotEvents List a bot's recent changes of state. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bots/{bot}/events)
 	ListBotEvents(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotEventsParams)
@@ -19737,6 +19776,9 @@ type ServerInterface interface {
 	// CheckEmailDomain Look at a domain's records now. Requires `iam:email-domain.manage`.
 	// (POST /v1/orgs/{org}/email-domains/{domain}/check)
 	CheckEmailDomain(w http.ResponseWriter, r *http.Request, org Org, emailDomainId EmailDomainId)
+	// RemoveEmailReturn Write again to an address that came back. Requires `iam:email-domain.manage`.
+	// (POST /v1/orgs/{org}/email-returns/removal)
+	RemoveEmailReturn(w http.ResponseWriter, r *http.Request, org Org)
 	// ListOrgEvents Read what happened in an organization beyond its audit records. Requires the `admin` role.
 	// (GET /v1/orgs/{org}/events)
 	ListOrgEvents(w http.ResponseWriter, r *http.Request, org Org, params ListOrgEventsParams)
@@ -25851,6 +25893,272 @@ func (siw *ServerInterfaceWrapper) NameBotEmailResponsible(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.NameBotEmailResponsible(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotEmailSends operation middleware
+func (siw *ServerInterfaceWrapper) ListBotEmailSends(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotEmailSendsParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "thread" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "thread", r.URL.Query(), &params.Thread, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "thread"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotEmailSends(w, r, org, botSlug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendBotEmail operation middleware
+func (siw *ServerInterfaceWrapper) SendBotEmail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendBotEmail(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBotEmailSend operation middleware
+func (siw *ServerInterfaceWrapper) GetBotEmailSend(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "send" -------------
+	var emailSendId EmailSendId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "send", r.PathValue("send"), &emailSendId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "send", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotEmailSend(w, r, org, botSlug, emailSendId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerBotEmailSend operation middleware
+func (siw *ServerInterfaceWrapper) AnswerBotEmailSend(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "send" -------------
+	var emailSendId EmailSendId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "send", r.PathValue("send"), &emailSendId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "send", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerBotEmailSend(w, r, org, botSlug, emailSendId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBotEmailSendAttachment operation middleware
+func (siw *ServerInterfaceWrapper) GetBotEmailSendAttachment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "send" -------------
+	var emailSendId EmailSendId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "send", r.PathValue("send"), &emailSendId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "send", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attachment" -------------
+	var emailAttachmentId EmailAttachmentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attachment", r.PathValue("attachment"), &emailAttachmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attachment", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotEmailSendAttachment(w, r, org, botSlug, emailSendId, emailAttachmentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -32582,6 +32890,32 @@ func (siw *ServerInterfaceWrapper) CheckEmailDomain(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckEmailDomain(w, r, org, emailDomainId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveEmailReturn operation middleware
+func (siw *ServerInterfaceWrapper) RemoveEmailReturn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveEmailReturn(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -43717,10 +44051,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/email-domains/{domain}", wrapper.RemoveEmailDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/email-domains/{domain}", wrapper.GetEmailDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/email-domains/{domain}/check", wrapper.CheckEmailDomain)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/email-returns/removal", wrapper.RemoveEmailReturn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email", wrapper.GetBotEmail)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email", wrapper.SetBotEmail)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/responsible", wrapper.NameBotEmailResponsible)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/unowned-email", wrapper.ListUnownedEmail)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/sends", wrapper.ListBotEmailSends)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/sends", wrapper.SendBotEmail)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/sends/{send}", wrapper.GetBotEmailSend)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/sends/{send}/attachments/{attachment}", wrapper.GetBotEmailSendAttachment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/sends/{send}/answer", wrapper.AnswerBotEmailSend)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/inbox", wrapper.ListBotInbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/inbox", wrapper.MarkBotInbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/links/preview", wrapper.PreviewLinks)

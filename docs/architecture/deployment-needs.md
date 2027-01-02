@@ -1354,20 +1354,30 @@ set, which the chart does from `api.botEmail.receive`:
   `garam_email_unfit_announcements_total`, which counts announcements
   that do not fit the topic, bucket or prefix that are set.
 
-**The rest is decided, not built**
-([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
-[agent-email.md](./agent-email.md)). All of it is optional: with none of
-it set no bot has email. For sending, `serve api` will need:
+**Sending is built**, and `serve api` sends once these are set, which the
+chart does from `api.botEmail.send`:
 
-- **A credential for sending by SMTP**, apart from the one for
-  invitations. The deployment says how many addresses the service lets
-  it write to in a day.
-- **A resolver** that answers CNAME and MX records too and keeps no
-  answer longer than 10 minutes.
+| Variable | What it is |
+|---|---|
+| `GARAM_EMAIL_OUT_SMTP_HOST`, `GARAM_EMAIL_OUT_SMTP_PORT` | where bots' email is handed over; the port is 587 |
+| `GARAM_EMAIL_OUT_SMTP_USERNAME`, `GARAM_EMAIL_OUT_SMTP_PASSWORD_FILE` | its credential |
+| `GARAM_EMAIL_OUT_TAG_HEADER`, `GARAM_EMAIL_OUT_DIVISION_HEADER`, `GARAM_EMAIL_OUT_HEADERS` | the headers the service reads a send's ID, its organization and its settings from |
+| `GARAM_EMAIL_OUT_EVENT_TOPICS` | the SNS topics whose signature an announcement of a bounce or a report has to bear, comma separated |
+| `GARAM_EMAIL_SEND_DAILY` | required: what the service lets the deployment send in a day |
+| `GARAM_EMAIL_SEND_BOT_DAILY`, `GARAM_EMAIL_SEND_ORG_DAILY` | a bot's and an organization's: 50 and 200 |
+| `GARAM_EMAIL_STOP_RETURNS`, `GARAM_EMAIL_STOP_REPORTS` | the bounces and reports that stop an organization: 5 and 2 |
+
+- **Its credential sends and does nothing else**, and is not the one of
+  invitations. The invitations' credential is limited to a From on
+  garam's own domain, so that it cannot write as a company.
 - **A mail service that keeps each organization's standing apart**, where
   it has such a division, and whose own list of closed addresses for the
   whole account is off.
-- **An alarm on reports of spam**, which are counted one by one.
+- **Its events** are announced to `POST /mail/sns` by a topic that
+  is named above. Without one, nothing is taken back and nothing stops
+  by itself.
+- **Alarms** on `garam_email_sends{state="unclear"}`, on `waiting` that
+  only grows, and on `garam_email_returns_total`.
 
 ## Garam staff access
 

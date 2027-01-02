@@ -342,6 +342,33 @@ api:
         secretKeyKey: secret-key
       addressHourly: ""
       orgHourly: ""
+    # send is where what bots send is submitted, an SMTP service of its
+    # own apart from api.mail's. With no host nothing is sent. Set host
+    # and daily together; daily is the addresses the deployment may send
+    # to in 24 hours, as the mail service allows it. username and
+    # credentials.secretName are set together or not at all. headers are
+    # written on every email; in tagHeader and divisionHeader {} stands
+    # for the send's ID and the organization's division. botDaily and
+    # orgDaily bound a bot and an organization; empty takes 50 and 200.
+    # eventTopics are the SNS topics that announce bounces and reports,
+    # and stopReturns and stopReports the counts of them that stop an
+    # organization; empty takes 5 and 2.
+    send:
+      host: ""
+      port: ""
+      username: ""
+      credentials:
+        secretName: ""
+        passwordKey: password
+      headers: []
+      tagHeader: ""
+      divisionHeader: ""
+      botDaily: ""
+      orgDaily: ""
+      daily: ""
+      eventTopics: []
+      stopReturns: ""
+      stopReports: ""
     storagePercent: ""
   # Delivers the policy feed to the policy service (ADR-0140), which is
   # a required part of every deployment (ADR-0146), so the rest are

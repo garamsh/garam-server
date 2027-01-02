@@ -637,6 +637,32 @@ func (q *Queries) HasUnbegunTurn(ctx context.Context, botGrn string) (bool, erro
 	return column_1, err
 }
 
+const heldRun = `-- name: HeldRun :one
+SELECT kind, outside, by_person FROM bot_runs
+WHERE id = $1 AND bot_grn = $2 AND ended_at IS NULL
+FOR SHARE
+`
+
+type HeldRunParams struct {
+	ID     pgtype.UUID
+	BotGrn string
+}
+
+type HeldRunRow struct {
+	Kind     string
+	Outside  bool
+	ByPerson bool
+}
+
+// The run a write is made in, held so that its mark does not change
+// before that write is committed.
+func (q *Queries) HeldRun(ctx context.Context, arg HeldRunParams) (HeldRunRow, error) {
+	row := q.db.QueryRow(ctx, heldRun, arg.ID, arg.BotGrn)
+	var i HeldRunRow
+	err := row.Scan(&i.Kind, &i.Outside, &i.ByPerson)
+	return i, err
+}
+
 const holdRun = `-- name: HoldRun :one
 SELECT id FROM bot_runs WHERE id = $1 FOR NO KEY UPDATE
 `

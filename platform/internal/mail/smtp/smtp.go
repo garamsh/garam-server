@@ -93,71 +93,126 @@ func (s *Sender) Send(ctx context.Context, m garammail.Message) error {
 	if err != nil {
 		return err
 	}
+	return s.submit(ctx, to, body)
+}
+
+// submit speaks SMTP for one message.
+func (s *Sender) submit(ctx context.Context, to string, body []byte) error {
+	server := Server{Host: s.cfg.Host, Port: s.cfg.Port, Username: s.cfg.Username, Password: s.cfg.Password, TLS: s.cfg.TLS}
+	_, err := server.Submit(ctx, s.from.Address, []string{to}, body)
+	return err
+}
+
+// Server is a submission server and as whom it is spoken to.
+type Server struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	// TLS is the TLS configuration STARTTLS uses; nil verifies the
+	// server's certificate for Host against the system's roots.
+	TLS *tls.Config
+}
+
+// ErrUnclear is a submission whose end the server did not answer: it may
+// have the message.
+var ErrUnclear = errorx.New(errorx.KindUnavailable, "smtp data: whether the server took the message is not known")
+
+// unclear is a failure that is also [ErrUnclear], in its own words.
+type unclear struct{ error }
+
+func (u unclear) Unwrap() error { return u.error }
+
+func (unclear) Is(target error) bool { return target == ErrUnclear }
+
+// Submit hands body to the server for every one of to, and answers what
+// the server said as it took it. Every error is the service's or the
+// network's, so each is unavailable and none names an address; any but
+// ErrUnclear says that the server has nothing.
+func (s Server) Submit(ctx context.Context, from string, to []string, body []byte) (string, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, sendTimeout)
 		defer cancel()
 	}
-	return s.submit(ctx, to, body)
-}
-
-// submit speaks SMTP for one message. Every error is the service's or
-// the network's, so each is unavailable and none names the address.
-func (s *Sender) submit(ctx context.Context, to string, body []byte) error {
-	addr := net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.cfg.Port))
+	addr := net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return errorx.Wrap(err, "smtp dial", errorx.KindUnavailable)
+		return "", errorx.Wrap(err, "smtp dial", errorx.KindUnavailable)
 	}
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	}
-	c, err := smtp.NewClient(conn, s.cfg.Host)
+	c, err := smtp.NewClient(conn, s.Host)
 	if err != nil {
 		_ = conn.Close()
-		return failedAt("greeting", err)
+		return "", failedAt("greeting", err)
 	}
 	defer func() { _ = c.Close() }()
-	if err := c.Hello(helloName(s.from.Address)); err != nil {
-		return failedAt("hello", err)
+	if err := c.Hello(helloName(from)); err != nil {
+		return "", failedAt("hello", err)
 	}
 	// Nothing is said in the clear: a server that offers no STARTTLS
 	// is refused rather than written to.
 	if ok, _ := c.Extension("STARTTLS"); !ok {
-		return errorx.New(errorx.KindUnavailable, "smtp server offers no STARTTLS")
+		return "", errorx.New(errorx.KindUnavailable, "smtp server offers no STARTTLS")
 	}
-	tlsCfg := s.cfg.TLS
+	tlsCfg := s.TLS
 	if tlsCfg == nil {
-		tlsCfg = &tls.Config{ServerName: s.cfg.Host, MinVersion: tls.VersionTLS12}
+		tlsCfg = &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
 	}
 	if err := c.StartTLS(tlsCfg); err != nil {
-		return failedAt("starttls", err)
+		return "", failedAt("starttls", err)
 	}
-	if s.cfg.Username != "" {
-		if err := c.Auth(smtp.PlainAuth("", s.cfg.Username, s.cfg.Password, s.cfg.Host)); err != nil {
-			return failedAt("auth", err)
+	if s.Username != "" {
+		if err := c.Auth(smtp.PlainAuth("", s.Username, s.Password, s.Host)); err != nil {
+			return "", failedAt("auth", err)
 		}
 	}
-	if err := c.Mail(s.from.Address); err != nil {
-		return failedAt("mail from", err)
+	if err := c.Mail(from); err != nil {
+		return "", failedAt("mail from", err)
 	}
-	if err := c.Rcpt(to); err != nil {
-		return failedAt("recipient", err)
+	for _, recipient := range to {
+		if err := c.Rcpt(recipient); err != nil {
+			return "", failedAt("recipient", err)
+		}
 	}
-	w, err := c.Data()
+	answer, err := data(c.Text, body)
 	if err != nil {
-		return failedAt("data", err)
-	}
-	if _, err := w.Write(body); err != nil {
-		return failedAt("data", err)
-	}
-	if err := w.Close(); err != nil {
-		return failedAt("data", err)
+		return "", err
 	}
 	// The server has the message: how the connection ends changes nothing.
 	_ = c.Quit()
-	return nil
+	return answer, nil
+}
+
+// data sends body and answers the server's words on taking it, which
+// [smtp.Client.Data] drops.
+func data(text *textproto.Conn, body []byte) (string, error) {
+	if err := text.PrintfLine("DATA"); err != nil {
+		return "", failedAt("data", err)
+	}
+	if _, _, err := text.ReadResponse(354); err != nil {
+		return "", failedAt("data", err)
+	}
+	w := text.DotWriter()
+	// Until the closing dot is written the server has no message.
+	if _, err := w.Write(body); err != nil {
+		return "", failedAt("data", err)
+	}
+	if err := w.Close(); err != nil {
+		return "", unclear{failedAt("data", err)}
+	}
+	_, answer, err := text.ReadResponse(250)
+	var refused *textproto.Error
+	switch {
+	case errors.As(err, &refused):
+		return "", failedAt("data", err)
+	case err != nil:
+		return "", unclear{failedAt("data", err)}
+	}
+	return answer, nil
 }
 
 // failedAt names the step a server refused by the number of its answer. Its

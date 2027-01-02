@@ -264,7 +264,10 @@ type Server struct {
 	// emailDomains connects domains at the mail service, nil where the
 	// deployment has none (ADR-0476).
 	emailRecipients *agentemail.Recipients
-	emailDomains    *agentemail.Service
+	// emailOutbound takes what bots send, nil where the deployment
+	// sends none.
+	emailOutbound *agentemail.Outbound
+	emailDomains  *agentemail.Service
 	// devices keeps device sign-ins (ADR-0120); nil answers the device
 	// grant unavailable.
 	devices authn.DeviceStore
