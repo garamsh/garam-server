@@ -64,6 +64,21 @@ type AuditRecord struct {
 	Day time.Time
 	// Trial is set on a trial's record alone.
 	Trial *AuditTrial
+	// Undoable says that the write is as its record left it and the
+	// reader may do its reverse, on a line of the access log alone.
+	Undoable bool
+	// Undoes and UndoneBy are the other line an undoing ties this one to,
+	// nil where there is none.
+	Undoes, UndoneBy *AuditTied
+}
+
+// AuditTied is the other of the two writes an undoing ties together.
+type AuditTied struct {
+	ID                     int64
+	Subject, Actor         string
+	At                     time.Time
+	Outcome                string
+	VersionFrom, VersionTo int32
 }
 
 // AuditPage is one page of records, newest first. NextPageToken reads

@@ -25,9 +25,9 @@ var sealedOfTheBase = []string{
 // sealedOfTheirOwn are the tables with a sealed column that sealedTables
 // leaves out, as a test of their own fills each: a person's webhooks and
 // what waits at them, the titles of what a bot works on, the
-// addresses of an organization's bots and the email that came for and
-// went from them.
-var sealedOfTheirOwn = []string{"webhooks", "webhook_requests", "bot_work_names", "email_addresses", "email_org_states", "emails", "email_attachments", "email_sends", "email_send_attachments"}
+// addresses of an organization's bots, the email that came for and went
+// from them and what two people of one say to each other.
+var sealedOfTheirOwn = []string{"webhooks", "webhook_requests", "bot_work_names", "email_addresses", "email_org_states", "emails", "email_attachments", "email_sends", "email_send_attachments", "direct_messages"}
 
 // contentInPlaintext are the columns of content that are not sealed, by
 // why each is not.
@@ -50,6 +50,7 @@ var contentInPlaintext = map[string][]string{
 // names of things, what a person set, and the keys, codes and tokens,
 // which have rules of their own.
 const noContent = `
+direct_messages: org_grn sender_grn recipient_grn request_id
 app_keys: app_grn kid public_jwk
 app_slugs: slug
 apps: grn slug org_grn name visibility requested_actions instances delivery machine_operations issuer_audiences fixed_policies review_actions

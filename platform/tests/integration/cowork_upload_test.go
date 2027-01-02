@@ -1058,6 +1058,8 @@ func TestMigration000194_GoesBackOnlyWhileTheStoreHoldsNothing(t *testing.T) {
 	ctx := context.Background()
 	w := newUploadWorld(t, "mig189", filesIn(memory.New()))
 	// What stands on a column of its goes first, as it does on the way back.
+	messages, err := os.ReadFile(downOf(t, "direct_messages"))
+	require.NoError(t, err)
 	errands, err := os.ReadFile(downOf(t, "task_errands"))
 	require.NoError(t, err)
 	rises, err := os.ReadFile(downOf(t, "outside_words_of_before"))
@@ -1071,6 +1073,8 @@ func TestMigration000194_GoesBackOnlyWhileTheStoreHoldsNothing(t *testing.T) {
 		tx, err := w.pool.Begin(ctx)
 		require.NoError(t, err)
 		defer func() { _ = tx.Rollback(ctx) }()
+		_, err = tx.Exec(ctx, string(messages))
+		require.NoError(t, err)
 		_, err = tx.Exec(ctx, string(errands))
 		require.NoError(t, err)
 		_, err = tx.Exec(ctx, string(rises))

@@ -16,8 +16,11 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	"github.com/garamsh/garam-server/platform/internal/directmessage"
+	directmessagepg "github.com/garamsh/garam-server/platform/internal/directmessage/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	messagepg "github.com/garamsh/garam-server/platform/internal/message/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -252,7 +255,7 @@ func TestOutsideWords_EveryTableWithAMarkSetsItAndHoldsIt(t *testing.T) {
 		seen++
 	}
 	require.NoError(t, rows.Err())
-	assert.Equal(t, 13, seen)
+	assert.Equal(t, 14, seen)
 }
 
 func TestOutsideWords_CommentsAndMailBearTheMark(t *testing.T) {
@@ -295,6 +298,41 @@ func TestOutsideWords_CommentsAndMailBearTheMark(t *testing.T) {
 		assert.Equal(t, want, piece.Outside, "a team's mail")
 		assert.Equal(t, want, answer.Outside, "the answer to it")
 	}
+}
+
+// A message one of a marked run wrote reaches its recipient marked, and
+// what a send answers is what is stored.
+func TestOutsideWords_ADirectMessageBearsTheMarkOfWhoWroteIt(t *testing.T) {
+	w := newMarkWorld(t, "markdirect")
+	messages := directmessagepg.New(w.pool, keySpace(t, w.pool))
+	person := grn.New(grn.RootOwner, user.ServiceType, "markdirect-dee")
+	require.NoError(t, w.users.Create(t.Context(), user.New(person, "Dee")))
+	require.NoError(t, w.orgs.AddMember(t.Context(), org.NewMembership(w.org, person, org.RoleMember)))
+
+	for _, sent := range []struct {
+		ctx     context.Context
+		from    grn.GRN
+		outside bool
+		who     string
+	}{
+		{w.person(w.owner), w.owner, false, "a member"},
+		{w.clean(), w.bot, false, "a run nothing reached"},
+		{w.marked(), w.bot, true, "a marked run"},
+		{t.Context(), w.owner, true, "one who is not known"},
+	} {
+		out, err := messages.Send(sent.ctx, w.org, directmessage.Draft{
+			RequestID: uuid.NewString(), From: sent.from, To: person, Body: sent.who,
+		})
+		require.NoError(t, err, sent.who)
+		assert.Equal(t, sent.outside, out.Outside, sent.who)
+		read, err := messages.Conversation(t.Context(), w.org, person, sent.from, listfilter.Filter{Limit: 1})
+		require.NoError(t, err, sent.who)
+		require.Len(t, read, 1, sent.who)
+		assert.Equal(t, sent.outside, read[0].Outside, sent.who)
+	}
+
+	_, err := w.pool.Exec(t.Context(), `UPDATE direct_messages SET outside = false WHERE outside`)
+	assert.ErrorContains(t, err, "is not taken back")
 }
 
 // Each write of a task marks it, so that the mark of a task holds for its
@@ -543,17 +581,19 @@ func TestOutsideWords_WhatWasThereIsReadByWhoWroteIt(t *testing.T) {
 
 	// What stands on the marks' functions goes first, as it does on the
 	// way back.
-	errands := func(name string) {
+	later := func(migration, name string) {
 		t.Helper()
-		found := strings.Replace(downOf(t, "task_errands"), ".down.sql", "."+name+".sql", 1)
+		found := strings.Replace(downOf(t, migration), ".down.sql", "."+name+".sql", 1)
 		sql, err := os.ReadFile(found)
 		require.NoError(t, err)
 		execSQL(t, w.pool, string(sql))
 	}
-	errands("down")
+	later("direct_messages", "down")
+	later("task_errands", "down")
 	step("down")
 	step("up")
-	errands("up")
+	later("task_errands", "up")
+	later("direct_messages", "up")
 
 	for id, want := range map[string]*bool{member: new(false), gone: new(false), bots: nil, edited: nil, marked: new(true)} {
 		assert.Equal(t, want, w.mark(id), map[string]string{

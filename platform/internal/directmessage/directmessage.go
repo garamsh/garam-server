@@ -1,0 +1,108 @@
+// Package directmessage keeps the messages two of an organization send
+// each other one at a time, which only those two read (garam ADR-0498).
+// A body is sealed under the organization's key, and no error, record or
+// log of this package carries one.
+package directmessage
+
+import (
+	"context"
+	"regexp"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+const (
+	// ColumnBody names where a body is kept, which it is sealed for.
+	ColumnBody = "direct_messages.body"
+	// MaxBody is the most bytes of UTF-8 a body holds.
+	MaxBody = 32 * 1024
+	// MaxPage is the most messages of a conversation one page holds.
+	MaxPage = 50
+	// HourlyLimit is how many messages to people a person sends in an
+	// hour (ADR-0498 decision 14).
+	HourlyLimit = 120
+)
+
+// Sentinel errors.
+var (
+	ErrSelf          = errorx.NewWithCode(errorx.KindInvalidArgument, "message.self", "a message goes to somebody else", nil)
+	ErrRequestID     = errorx.NewWithCode(errorx.KindInvalidArgument, "message.request_id", "a request id is 1 to 128 letters, digits and ._~-", nil)
+	ErrRequestReused = errorx.NewWithCode(errorx.KindAlreadyExists, "message.request_reused", "the request id names a message that says something else or goes to somebody else", nil)
+	ErrBody          = errorx.New(errorx.KindInvalidArgument, "a message is 1 byte to 32 KiB of UTF-8")
+	ErrNotFound      = errorx.New(errorx.KindNotFound, "no such recipient")
+	ErrUnavailable   = errorx.NewWithCode(errorx.KindFailedPrecondition, "message.recipient_unavailable", "this one cannot be written to", nil)
+	ErrLimit         = errorx.NewWithCode(errorx.KindResourceExhausted, "message.limit", "too many messages in the last hour", nil)
+)
+
+var requestID = regexp.MustCompile(`^[A-Za-z0-9._~-]{1,128}$`)
+
+// Draft is a message to be sent.
+type Draft struct {
+	RequestID string
+	From, To  grn.GRN
+	Body      string
+}
+
+// Validate refuses a draft that is none.
+func (d Draft) Validate() error {
+	switch {
+	case d.From == d.To:
+		return ErrSelf
+	case !requestID.MatchString(d.RequestID):
+		return ErrRequestID
+	case d.Body == "" || len(d.Body) > MaxBody || !utf8.ValidString(d.Body):
+		return ErrBody
+	}
+	return nil
+}
+
+// Message is one message as one of its two reads it.
+type Message struct {
+	ID        string
+	From, To  string
+	Body      string
+	Outside   bool
+	CreatedAt time.Time
+}
+
+// Other is where the other one of a conversation stands to whoever asks.
+type Other struct {
+	// Name is empty where there is none to show.
+	Name string
+	// Member says they are of the organization, and Suspended that they
+	// are suspended in it.
+	Member, Suspended bool
+	// Deleted says they deleted their account.
+	Deleted bool
+	// Exchanged says the one who asks has a message with them.
+	Exchanged bool
+}
+
+// Reachable reports whether a send to them is accepted as far as they go.
+func (o Other) Reachable() bool { return o.Member && !o.Suspended && !o.Deleted }
+
+// Store keeps the messages.
+type Store interface {
+	// Send keeps d in org and answers it, or the message already kept
+	// under its request id.
+	Send(ctx context.Context, org grn.GRN, d Draft) (Message, error)
+	// Other answers where other stands in org to me.
+	Other(ctx context.Context, org, me, other grn.GRN) (Other, error)
+	// Conversation answers the messages between me and other, the latest
+	// first, from before on.
+	Conversation(ctx context.Context, org, me, other grn.GRN, f listfilter.Filter) ([]Message, error)
+}
+
+// BodyAt is where the body of the message id of an organization is kept.
+// It is bound to both ends, so that one given another recipient does not
+// open.
+func BodyAt(org string, id uuid.UUID, from, to string) sealedtext.Place {
+	return sealedtext.Place{Org: org, ID: id, Column: ColumnBody, Row: from + " " + to}
+}

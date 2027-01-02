@@ -1069,7 +1069,8 @@ message UndoWriteRequest {
 message UndoWriteResponse {
   UndoResult result = 1;
   // changed_by, changed_actor and changed_at are of the last write of
-  // the rule, on CHANGED alone, where one is recorded.
+  // the rule on CHANGED, and of the write that undid the line on NEVER
+  // of one already undone, where one is recorded.
   string changed_by = 2;
   string changed_actor = 3;
   google.protobuf.Timestamp changed_at = 4;

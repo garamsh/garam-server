@@ -195,9 +195,28 @@ that every record of it names the bot's GRN and never a person's:
   line. So does a rule taken in another organization or by a change that
   wrote no row, a rule an install's purge of an earlier incarnation
   takes, and a role told to the policy service after its request ended.
-- **Decided, not built:** who asked a bot to make a change, and
-  `undoOrgChange`, which does the reverse operation of a line, asked as
-  that operation is, where nothing changed the same since.
+- **Undoing (`undoOrgChange`, ADR-0473 decision 10).** A person's own
+  session, in a browser or an app that holds a key, with
+  `iam:audit.read`. A rule's line is the policy service's `UndoWrite`.
+  For a line of the platform's tables the reverse is asked through the
+  route that makes it by hand, so all that route asks and refuses holds,
+  and `000312_org_change_undo.up.sql` ties the two lines in the change's
+  transaction, refusing what was already undone or changed since. Who
+  left the organization since is a change of their role, their
+  suspension and their places in teams and projects.
+- **`undoable` is less than the press asks.** A line is offered where
+  the reverse's own action is allowed, for a member above the member
+  role with an administrator's evidence and, of an owner,
+  `iam:org.delete`, and an invitation only while nobody took it. The
+  press may still refuse: a grant a team holds, a role's evidence, a
+  guardrail, or a thing since deleted.
+- **Not undone:** a member removed, a thing deleted, a key or token
+  issued, mail sent, an app installed or removed and a connection ended;
+  and, though garam's ADR-0480 decision 16 lists or implies them, a
+  skill's version and switch (the line keeps nothing of before), a
+  team's move to another place, and the first name of a bot or first
+  contact of a team (an undoing puts a value back and takes none off).
+- **Decided, not built:** who asked a bot to make a change.
 
 ## The policy service's record
 
