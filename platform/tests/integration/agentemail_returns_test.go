@@ -173,11 +173,15 @@ func TestAgentEmailReturns_CountsEachNoticeOnceAndNothingTheServiceDidNotTry(t *
 	})
 	assert.Equal(t, 1, stops(), "the second report")
 	assert.Equal(t, 1, w.count(`inbox_rows WHERE of_type = 'email_stop' AND kind = 'event'
-		AND owner_grn = '`+w.ada.String()+`' AND link = '`+w.a.String()+`'`))
-	page, err := w.inboxOf().Inbox(t.Context(), w.a, task.InboxListing{Who: w.ada.String(), Link: w.a.String(), Max: 10})
+		AND owner_grn = '`+w.ada.String()+`'`))
+	page, err := w.inboxOf().Inbox(t.Context(), w.a, task.InboxListing{Who: w.ada.String(), Max: 10, PerTask: 10})
 	require.NoError(t, err)
 	require.Len(t, page.Groups, 1)
 	require.Len(t, page.Groups[0].Rows, 1)
+	// The page after this one is asked for by the ID the link ends in.
+	of := page.Groups[0].Rows[0].OfID
+	assert.Equal(t, "grn:acme/iam/email-stop/"+of, page.Groups[0].Link)
+	assert.Equal(t, of, page.Groups[0].Key())
 	assert.Equal(t, task.OfCompany, page.Groups[0].Rows[0].OfType)
 	require.NotNil(t, page.Groups[0].Rows[0].Company)
 	assert.Equal(t, "email_stopped", page.Groups[0].Rows[0].Company.What)

@@ -451,9 +451,10 @@ func tellChange(ctx context.Context, q *db.Queries, from, to agentemail.Domain) 
 		return err
 	}
 	of := uuid.New()
+	link := grn.NewIn(to.Org.Identifier, "iam", "email-domain", to.ID.String()).String()
 	for _, one := range administrators {
 		if err := q.InsertDomainRow(ctx, db.InsertDomainRowParams{
-			OwnerGrn: one, OrgGrn: org, Link: to.ID.String(), OfID: id(of), Notice: notice,
+			OwnerGrn: one, OrgGrn: org, Link: link, OfID: id(of), Notice: notice,
 		}); err != nil {
 			return err
 		}
