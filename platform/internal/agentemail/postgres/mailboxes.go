@@ -37,6 +37,15 @@ func NewMailboxes(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Mailboxes {
 
 var _ agentemail.Mailboxes = (*Mailboxes)(nil)
 
+// PolicyKnows implements agentemail.Mailboxes.
+func (s *Mailboxes) PolicyKnows(ctx context.Context, bot grn.GRN) (bool, error) {
+	known, err := db.New(s.pool).PolicyKnows(ctx, bot.String())
+	if err != nil {
+		return false, errorx.Wrap(err, "ask whether the policy knows a bot")
+	}
+	return known, nil
+}
+
 // MayRead implements agentemail.Mailboxes.
 func (s *Mailboxes) MayRead(ctx context.Context, org, bot, person grn.GRN) (bool, error) {
 	may, err := db.New(s.pool).MayRead(ctx, db.MayReadParams{

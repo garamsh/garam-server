@@ -548,6 +548,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithConnectionCalls(appconn.NewCalls(asks, botrunpg.New(pool))).
 		// No domain connects where no mail service is set.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), connecting).
+		WithEmailReading(agentemailpg.NewSends(pool, documents, agentemail.SendLimits{}, agentemail.StopThresholds{}, time.Now)).
 		WithAccounts(accountpg.New(pool, documents).WithServices(erasures)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
@@ -575,6 +576,12 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	go expiry.Sweep(ctx, emailExpiredEvery, func(err error) {
 		obs.logger.Warn("what email was due to be deleted was not all deleted", slog.String("error", err.Error()))
+	})
+	// What was held is released or deleted whether or not this
+	// deployment still receives.
+	onHold := &agentemail.Held{Repo: inbox, Clear: inbox.ClearObjects}
+	go onHold.Sweep(ctx, emailHeldEvery, func(err error) {
+		obs.logger.Warn("what held email was due was not all done", slog.String("error", err.Error()))
 	})
 	if appleNotices != nil {
 		srv.WithAppleNotices(appleNotices)
@@ -896,6 +903,10 @@ const historyForgottenEvery = time.Hour
 
 // emailExpiredEvery is how often email that is due for its age is deleted.
 const emailExpiredEvery = time.Minute
+
+// emailHeldEvery is how often held email whose domain went on or ended is
+// released or deleted.
+const emailHeldEvery = time.Minute
 
 // sendsSweptEvery is how often what is due of bots' sends is done.
 const sendsSweptEvery = time.Minute

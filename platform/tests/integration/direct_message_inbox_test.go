@@ -2,9 +2,11 @@ package integration_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 
+	"github.com/golang-migrate/migrate/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -164,4 +166,37 @@ func TestDirectMessage_ARowSaysNothingOfAnothersMessage(t *testing.T) {
 	assert.Equal(t, "hidden", rows[0]["preview"])
 	assert.Nil(t, rows[0]["title"])
 	assert.Nil(t, rows[0]["from"])
+}
+
+// Its migration adds to the rows of the one before it and takes nothing
+// of theirs, going down alone or with it.
+func TestDirectMessage_ItsInboxMigrationGoesDownAndUp(t *testing.T) {
+	url := isolatedSchema(t, pool(t), "migrate_direct_message_inbox")
+	m, err := migrate.New("file://"+migrationsDir(t), url)
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = m.Close() })
+	if err := m.Migrate(314); !errors.Is(err, migrate.ErrNoChange) {
+		require.NoError(t, err)
+	}
+	p := connect(t, url, nil)
+	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ('grn:acme', 'acme', now(), now())`)
+	row := func(kind, ofType, notice string) {
+		t.Helper()
+		execSQL(t, p, `INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice) VALUES
+			('grn:x', 'grn:acme', '`+kind+`', 'l', '`+ofType+`', gen_random_uuid(), `+notice+`)`)
+	}
+	row("event", "email_domain", "'email_domain_ended'")
+	row("mail", "direct", "NULL")
+
+	require.NoError(t, m.Steps(-1))
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM inbox_rows WHERE of_type = 'email_domain'`))
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM inbox_rows`))
+	row("event", "email_domain", "'email_domain_ended'")
+	require.NoError(t, m.Steps(1))
+	row("mail", "direct", "NULL")
+	row("event", "email_domain", "'email_domain_ended'")
+
+	require.NoError(t, m.Steps(-2))
+	require.NoError(t, m.Steps(2))
+	row("mail", "direct", "NULL")
 }
