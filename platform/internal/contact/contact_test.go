@@ -48,6 +48,9 @@ func (w *world) Entries(_ context.Context, _ grn.GRN, sel contact.Selection) ([]
 	w.selected = append(w.selected, sel)
 	var out []contact.Entry
 	for _, e := range w.entries {
+		if sel.PeopleOnly && e.Kind != contact.Person {
+			continue
+		}
 		if sel.Every || slices.Contains(sel.Addresses, e.ID) || slices.Contains(sel.Addresses, e.GRN) || sel.Owner != "" && e.Owner == sel.Owner {
 			out = append(out, e)
 		}

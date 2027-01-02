@@ -22,7 +22,6 @@ output-options:
     - giveEmailAddress
     - listBotEmailRunPages
     - listEmailAddresses
-    - listMyDirectMessageRecipients
     - listSlackChannels
     - restoreBotEmail
     - setBotAutomationPages
