@@ -114,15 +114,20 @@ SELECT id, channel, private, other_company, app_in, name, read_at FROM slack_cha
 WHERE team_id = @team_id AND id = ANY (@ids::uuid[]);
 
 -- name: KeepChannels :exec
+-- One somebody holds keeps what it had, and is asked of Slack again.
 UPDATE slack_channels c
 SET private = f.private, other_company = f.other_company, app_in = f.app_in, name = nullif(f.name, ''), read_at = @at
 FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@private::boolean[]) AS private, unnest(@other_company::boolean[]) AS other_company,
              unnest(@app_in::boolean[]) AS app_in, unnest(@names::text[]) AS name) f
+JOIN (SELECT was.id FROM slack_channels was WHERE was.id = ANY (@ids::uuid[]) ORDER BY was.id FOR UPDATE SKIP LOCKED) held
+    ON held.id = f.id
 WHERE c.id = f.id;
 
 -- name: ForgetChannels :exec
-UPDATE slack_channels SET private = NULL, other_company = NULL, app_in = NULL, name = NULL, read_at = NULL
-WHERE read_at < @before;
+-- One somebody holds is left to the next.
+UPDATE slack_channels c SET private = NULL, other_company = NULL, app_in = NULL, name = NULL, read_at = NULL
+FROM (SELECT was.id FROM slack_channels was WHERE was.read_at < @before ORDER BY was.id FOR UPDATE SKIP LOCKED) old
+WHERE c.id = old.id;
 
 -- name: GetRooms :one
 SELECT slack_user, rooms, rooms_at FROM slack_people WHERE org_grn = @org_grn AND user_grn = @user_grn;
@@ -131,7 +136,11 @@ SELECT slack_user, rooms, rooms_at FROM slack_people WHERE org_grn = @org_grn AN
 UPDATE slack_people SET rooms = @rooms::text[], rooms_at = @at WHERE team_id = @team_id AND slack_user = @slack_user;
 
 -- name: ForgetRooms :exec
-UPDATE slack_people SET rooms = NULL, rooms_at = NULL WHERE rooms_at < @before;
+-- One somebody holds is left to the next.
+UPDATE slack_people p SET rooms = NULL, rooms_at = NULL
+FROM (SELECT was.team_id, was.slack_user FROM slack_people was WHERE was.rooms_at < @before
+      ORDER BY was.team_id, was.slack_user FOR UPDATE SKIP LOCKED) old
+WHERE p.team_id = old.team_id AND p.slack_user = old.slack_user;
 
 -- name: TakeTurn :one
 -- Posts to one channel go a second apart, whichever replica sends them:

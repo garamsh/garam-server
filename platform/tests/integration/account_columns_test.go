@@ -180,7 +180,7 @@ org_work_items: assignee_grn given_by_grn title context
 password_attempts: client network holder name
 org_marks: entity_id
 policy_outbox: entity_id
-product_items: title content
+product_items: title content content_sealed
 product_moves: actor_grn
 product_processes: owner_grn
 products: manager_grn promotion_title promotion_summary promotion_intro
@@ -195,11 +195,11 @@ slack_calls: user_grn bot_grn
 slack_threads: bot_grn
 slack_words_given: bot_grn
 store_files: owner_grn name data
-store_order_messages: author_grn body
-store_orders: placed_by_grn for_grn title request result
+store_order_messages: author_grn body body_sealed
+store_orders: placed_by_grn for_grn title request result request_sealed result_sealed
 team_mail: team_name body body_sealed
 task_answers: by_grn said
-task_changes: by_grn
+task_changes: by_grn asked_for
 task_comments: by_grn said
 task_errand_answers: said
 task_errand_events: owner_grn bot_grn let_readers
@@ -208,7 +208,7 @@ task_errands: owner_grn bot_grn
 task_moves: by_grn said
 task_people: who_grn
 task_questions: by_grn said
-tasks: head text
+tasks: head text confirmed_by
 org_changes: actor_grn owner_grn asked_by item member_grn made
 connections: account
 email_domains: connected_by
@@ -411,6 +411,10 @@ cowork_errand_pages: org_grn
 cowork_errand_reads: org_grn
 task_gone: org_grn
 task_gone_comments: org_grn
+cowork_task_page_changes: org_grn
+task_held: org_grn
+task_move_unopened: org_grn
+task_move_forbidden: org_grn rules
 task_moves: org_grn
 task_moving: org_grn
 task_people: org_grn

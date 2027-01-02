@@ -352,6 +352,10 @@ bot, in `bot_declarations` and in the log its connector reads
   whether it holds content and whether that is sealed, and a column it
   says nothing of fails it.
 
+The words of an order, and of the item that carries it on the maker's
+board, are kept the same way, as
+[organizations.md](./organizations.md) says.
+
 ## A bot's mailbox
 
 The messages addressed to a bot garam declared, and how its process
@@ -559,6 +563,14 @@ conversation and no other
   `bot_run`, and every request reads the row
   ([machine-identity.md](./machine-identity.md) §A declared bot's
   token).
+- **Built: a write of a task adds its writer to the runs on it.** A
+  title, text, due time, link or answer, and a move that gives the task,
+  adds whom the write is made for to every run in hand on it, in the
+  write's transaction, and tells a run to stop where one of them may not
+  start its bot or more than 20 asked. `confirmTask` keeps who saw which
+  version, by a person's session
+  ([ADR-0496](./adr/0496-a-write-that-words-a-task-adds-its-writer-to-the-runs-on-it-in-the-writes-transaction-and-a-person-confirms-the-version-they-saw.md)).
+  No run is started for a task yet.
 - **One function reads the bot's Inbox rows that have not started**, and
   only what the organization itself gave starts the bot. `pollBotChat`
   hands it out beside the chat's turns, to a process that says it takes

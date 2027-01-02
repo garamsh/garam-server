@@ -41,6 +41,8 @@ type Work struct {
 	Askers []grn.GRN
 	// Asked is that a person allowed this call.
 	Asked bool
+	// counted is that the call was counted among the bot's already.
+	counted bool
 }
 
 // Endpoint is a service's server with the token it is called with.

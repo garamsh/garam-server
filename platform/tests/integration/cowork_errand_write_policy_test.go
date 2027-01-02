@@ -130,6 +130,13 @@ func (r deskRun) titles() []string {
 }
 
 // guards has a guardrail of Ada's in force until the case ends.
+func (w *accessWorld) drafts(name, text string) {
+	w.t.Helper()
+	at := policyrelay.Write{Writer: w.user("ada"), Org: orgRootGRN("acme"), ID: name}
+	require.NoError(w.t, relaygrpc.New(w.rp.client).Create(context.Background(), at, name,
+		policyrelay.Body{Kind: policyrelay.KindGuardrail, Text: text}))
+}
+
 func (w *accessWorld) guards(name, text string) {
 	w.t.Helper()
 	ctx, relay := context.Background(), relaygrpc.New(w.rp.client)

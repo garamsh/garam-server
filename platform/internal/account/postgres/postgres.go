@@ -21,6 +21,7 @@ import (
 	servicepg "github.com/garamsh/garam-server/platform/internal/orgservice/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -29,6 +30,7 @@ import (
 // Store implements account.Store against PostgreSQL.
 type Store struct {
 	pool     *pgxpool.Pool
+	keys     sealedtext.KeySpace
 	orgs     *orgpg.Store
 	chats    *chatpg.Store
 	services *servicepg.Erasures
@@ -49,9 +51,11 @@ var (
 	_ account.Eraser = (*Store)(nil)
 )
 
-// New constructs a Postgres-backed account.Store.
-func New(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool, orgs: orgpg.New(pool), chats: chatpg.New(pool, nil)}
+// New constructs a Postgres-backed account.Store. Erasing an account
+// seals with keys what it leaves to others, and a store that erases none
+// may be given nil.
+func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
+	return &Store{pool: pool, keys: keys, orgs: orgpg.New(pool).WithKeys(keys), chats: chatpg.New(pool, nil)}
 }
 
 // Standing implements account.Store.

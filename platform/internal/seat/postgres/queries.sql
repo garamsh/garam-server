@@ -508,3 +508,7 @@ SELECT m.id::text AS key, json_strip_nulls(json_build_object('id', m.id, 'at', m
 FROM bot_seat_moves m
 WHERE m.org_grn = @org_grn AND m.id > coalesce(nullif(@after::text, ''), '0')::bigint
 ORDER BY m.id LIMIT @most;
+
+-- name: TaskMovesLeft :one
+-- Whether a seat of the organization has tasks still to be moved.
+SELECT EXISTS (SELECT 1 FROM bot_seat_task_moves WHERE org_grn = @org_grn);

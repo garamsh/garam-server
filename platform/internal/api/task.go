@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -127,7 +128,7 @@ func (s *Server) taskWrite(r *http.Request, orgSlug apigen.Org, action string) (
 
 // taskActor is the caller as a task's rules know them.
 func (s *Server) taskActor(r *http.Request, c *caller) (task.Actor, error) {
-	by := task.Actor{ID: c.user.GRN.String()}
+	by := task.Actor{ID: c.user.GRN.String(), Starts: s.taskStarts(r, c)}
 	if on := c.user.Errand; on != nil {
 		by.Under = &task.ErrandWord{
 			Owner: by.ID, Bot: on.Bot.String(), ID: on.ID, Run: on.Run, Session: on.Session, Key: on.Key,
@@ -137,6 +138,7 @@ func (s *Server) taskActor(r *http.Request, c *caller) (task.Actor, error) {
 	if by.Bot = c.user.GRN.ServiceType != user.ServiceType; !by.Bot {
 		return by, nil
 	}
+	by.Run = c.user.BotRun
 	if c.user.OnBehalfOf.ServiceType == user.ServiceType {
 		by.Owner = c.user.OnBehalfOf.String()
 	}
@@ -161,6 +163,36 @@ func (s *Server) taskActor(r *http.Request, c *caller) (task.Actor, error) {
 	var err error
 	by.Messages, err = s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, c.org, message.ActionSend)
 	return by, err
+}
+
+// taskStarts answers task.Actor.Starts of c: whether the policy service
+// lets each of who start a bot, a person by chatting with it and a bot by
+// messaging it (garam ADR-0481 decision 8). They are asked of in one
+// call, and the writer as every question about c is.
+func (s *Server) taskStarts(r *http.Request, c *caller) func(context.Context, string, []string) (bool, error) {
+	return func(ctx context.Context, bot string, who []string) (bool, error) {
+		target, err := grn.Parse(bot)
+		if err != nil {
+			return false, errorx.Wrap(err, "stored bot", errorx.KindInternal)
+		}
+		asked := make([]policydecision.Question, len(who))
+		for i, one := range who {
+			asker, err := grn.Parse(one)
+			if err != nil {
+				return false, errorx.Wrap(err, "stored asker", errorx.KindInternal)
+			}
+			q := policydecision.Question{Subject: asker}
+			if asker == c.user.GRN {
+				q = partiesOf(c.user)
+			}
+			q.Action, q.Resource, q.Probe = org.ActionBotChat, target, true
+			if asker.ServiceType != user.ServiceType {
+				q.Action = message.ActionSend
+			}
+			asked[i] = q
+		}
+		return s.allowsAll(ctx, asked)
+	}
 }
 
 // newTaskBound bounds whom each bot brings into tasks an hour, in this

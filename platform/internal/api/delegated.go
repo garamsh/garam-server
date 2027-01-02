@@ -42,13 +42,18 @@ func delegatedPresented(r *http.Request) bool {
 // the bot was read is recorded as a refused use of the bot's
 // credential; the caller is told no more than that the token is not
 // accepted. A personal bot's token stands for its owner, held to the
-// errand it names (ADR-0395 decision 12).
+// errand it names (ADR-0395 decision 12), and one that names no run
+// opens the routes of [askedByHub] alone once its place names its runs.
 func (s *Server) delegated(r *http.Request) (*user.User, error) {
 	if s.issuer == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "no bot token is accepted on this listener")
 	}
 	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	accepted, err := s.issuer.AcceptErrandOrDelegation(r.Context(), r, s.issuer.Identifier()+r.URL.EscapedPath(), token)
+	accept := s.issuer.AcceptErrandOrDelegation
+	if askedByHub(r) {
+		accept = s.issuer.AcceptBotProcess
+	}
+	accepted, err := accept(r.Context(), r, s.issuer.Identifier()+r.URL.EscapedPath(), token)
 	var on *user.Errand
 	if err == nil {
 		on, err = s.errandOf(r, accepted)

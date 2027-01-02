@@ -274,7 +274,7 @@ func serveAPI(cmd *cobra.Command) error {
 	calls = appconnpg.NewCalls(pool, documents)
 	tasks := taskpg.New(documents.Scoped(seal.Tasks))
 	documents.NameTaskErrands(tasks)
-	documents.WithNotices(tasks)
+	documents.WithNotices(tasks).WithTaskMoves(tasks)
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
@@ -417,6 +417,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	tasksMoveAll, err := envBool(envTasksMove, "false")
+	if err != nil {
+		return err
+	}
 	defaultEngine, err := bot.ParseEngine(envOr(envDefaultBotEngine, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envDefaultBotEngine))
@@ -482,7 +486,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithSeats(seats).
 		WithBotRecords(botrecordpg.New(pool), bots).
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
-		WithProducts(productpg.New(pool)).
+		WithProducts(productpg.New(pool, documents)).
 		WithChat(chatpg.New(pool, documents)).
 		WithChatCards(chatpg.NewCards(documents)).
 		WithSuggestions(suggested, suggestions).
@@ -503,7 +507,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithServices(orgservicepg.New(pool)).
 		WithErasing(erasures).
 		WithLive(documents, liveFeed).
-		WithMarket(productpg.New(pool)).
+		WithMarket(productpg.New(pool, documents)).
 		WithPlugins(plugins).
 		WithConnections(connections).
 		WithSlackLinks(slackLinks).WithSlackChannels(slackChannels).
@@ -511,7 +515,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithConnectionCalls(appconn.NewCalls(asks, botrunpg.New(pool))).
 		// No domain connects where no mail service is set.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), connecting).
-		WithAccounts(accountpg.New(pool).WithServices(erasures)).
+		WithAccounts(accountpg.New(pool, documents).WithServices(erasures)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
@@ -643,6 +647,9 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := countStartsRefusedFull(obs.registry, srv); err != nil {
 		return err
 	}
+	// Who may read a page, as the move of tasks asks it.
+	reads := srv.MoveReads(orgReaders(documents))
+	documents.WithHeldTasks(tasks, reads)
 	// A role a bot was given with its seat, that the request that gave it
 	// did not tell the policy service of (ADR-0393).
 	go srv.TellSeatRoles(orgchange.ByGaram(ctx), seatRolesToldEvery)
@@ -655,7 +662,7 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := finishOrgErasing(orgchange.ByGaram(ctx), srv, obs.logger, obs.registry); err != nil {
 		return err
 	}
-	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, photos, obs.logger, obs.registry); err != nil {
+	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, documents, photos, obs.logger, obs.registry); err != nil {
 		return err
 	}
 
@@ -672,6 +679,12 @@ func serveAPI(cmd *cobra.Command) error {
 	addr := envOr(envHTTPAddr, ":8080")
 	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, notices), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
+	left, err := forbiddenGauge(obs.registry)
+	if err != nil {
+		return err
+	}
+	go moveTasks(ctx, mover{documents: documents, tasks: tasks, seats: seats.TaskMovesLeft, may: reads,
+		rules: srv.MoveRules(tasks.OldestOwner), all: tasksMoveAll}, left, obs.logger)
 	return obs.serveThenDrain(ctx, httpSrv, httpSrv.ListenAndServe, asks.Drain, appconn.DrainWithin)
 }
 
@@ -738,7 +751,7 @@ func connectionService(ctx context.Context, pool *pgxpool.Pool, sealer ca.Sealer
 			Ended:  slackapp.EndBy(store),
 			Logger: logger,
 		})
-		cfg.Slack = slackpost.New(slackpost.Config{Channels: channels, Method: slackpost.MethodPost,
+		cfg.Slack = slackpost.New(slackpost.Config{Channels: channels, Switches: cfg.Switches, Method: slackpost.MethodPost,
 			Picture: providers.SlackPictureURL, Logger: logger})
 	}
 	service = appconn.NewService(appconnpg.New(pool), cfg)

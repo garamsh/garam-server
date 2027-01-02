@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -162,58 +163,53 @@ func reachOf(internet string, hosts []string) bot.Reach {
 
 // DeleteOrg removes the Organization and, via foreign keys, its
 // Groups, Projects, Memberships, and Invitations. An order others placed
-// with it stays (migration 000216).
+// with it stays (migration 000216), and one a bot of it placed elsewhere
+// stays with its maker.
 func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 	const op = "delete org"
 	if s.services == nil {
 		return errorx.New(errorx.KindInternal, "deleting an organization has no services to ask")
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return pgxerr.Classify(err, op, nil, nil)
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if err := hold(ctx, tx, g); err != nil {
-		return err
-	}
-	del := func(q *db.Queries) (int64, error) {
-		if err := q.LockPageRows(ctx, g.String()); err != nil {
-			return 0, err
+	holdOrg := orgfencepg.Holding(g)
+	return s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		if err := holdOrg(ctx, tx); err != nil {
+			return err
 		}
-		held, err := q.HoldOrg(ctx, g.String())
-		if err != nil {
-			return 0, err
-		}
-		// Another process finished it while this one waited.
-		if held == 0 {
-			return 0, org.ErrOrgNotFound
-		}
-		stands, err := q.DeletionStands(ctx, g.String())
-		if err != nil {
-			return 0, err
-		}
-		if !stands {
-			return 0, org.ErrOrgChanged
-		}
-		since, err := q.ErasingSince(ctx, g.String())
-		if err != nil {
-			return 0, err
-		}
-		if err := s.services.Finish(ctx, tx, orgservice.Subject{GRN: g, Org: true}, since.Time); err != nil {
-			return 0, err
-		}
-		if err := q.NameDeletion(ctx, g.String()); err != nil {
-			return 0, err
-		}
-		return q.DeleteOrg(ctx, g.String())
-	}
-	if err := deleteRecordingIn(ctx, tx, s.q.WithTx(tx), op, org.ErrOrgNotFound, del); err != nil {
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return errorx.Wrap(pgxerr.Classify(err, op, org.ErrOrgNotFound, nil), op)
-	}
-	return nil
+		return deleteRecordingIn(ctx, tx, s.q.WithTx(tx), op, org.ErrOrgNotFound, func(q *db.Queries) (int64, error) {
+			if err := q.LockPageRows(ctx, g.String()); err != nil {
+				return 0, err
+			}
+			held, err := q.HoldOrg(ctx, g.String())
+			if err != nil {
+				return 0, err
+			}
+			// Another process finished it while this one waited.
+			if held == 0 {
+				return 0, org.ErrOrgNotFound
+			}
+			stands, err := q.DeletionStands(ctx, g.String())
+			if err != nil {
+				return 0, err
+			}
+			if !stands {
+				return 0, org.ErrOrgChanged
+			}
+			since, err := q.ErasingSince(ctx, g.String())
+			if err != nil {
+				return 0, err
+			}
+			if err := s.services.Finish(ctx, tx, orgservice.Subject{GRN: g, Org: true}, since.Time); err != nil {
+				return 0, err
+			}
+			if err := productpg.LeaveOrders(ctx, tx, keys, g); err != nil {
+				return 0, err
+			}
+			if err := q.NameDeletion(ctx, g.String()); err != nil {
+				return 0, err
+			}
+			return q.DeleteOrg(ctx, g.String())
+		})
+	})
 }
 
 // BeginErasing implements org.Store.

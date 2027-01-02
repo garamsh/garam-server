@@ -1126,14 +1126,12 @@ func (s *Server) ListMyCoworkTodos(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	me := c.user.GRN.String()
-	found, err := document.Find(r.Context(), s.cowork, c.org, s.visible(r, c),
-		func(n document.Node) bool { return document.Names(n, me) }, document.MaxScan)
+	assigned, err := s.assignedPages(r, c, c.user.GRN.String())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.writeLegacyList(w, r, c, entryNodes(document.Assigned(found, me), document.MyItems))
+	s.writeLegacyList(w, r, c, entryNodes(assigned, document.MyItems))
 }
 
 func entryNodes(entries []document.AgendaEntry, max int) []document.Node {

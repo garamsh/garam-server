@@ -163,19 +163,21 @@ var seededWith = map[string]map[string]string{
 	"remote_streams":              {"device_id": bytesOf32},
 	"slack_words":                 {"said": sealedAtOne, "key_version": "1"},
 	"store_files":                 {"data": "'x'", "size": "1", "order_id": "gen_random_uuid()"},
-	"store_orders":                {"deleted_maker": "'x'"},
-	"task_answers":                {"said": sealedAtOne, "key_version": "1"},
-	"task_changes":                {"parts": "ARRAY['made']"},
-	"task_comments":               {"said": sealedAtOne, "key_version": "1"},
-	"task_errand_answers":         {"said": sealedAtOne, "key_version": "1"},
-	"task_errand_questions":       {"said": sealedAtOne, "key_version": "1"},
-	"task_people":                 {"reader": "true"},
-	"task_moves":                  {"said": sealedAtOne, "key_version": "1"},
-	"task_questions":              {"said": sealedAtOne, "key_version": "1"},
-	"team_mail":                   {"direction": "'in'", "received": "'team'", "writer_grn": "'somebody'", "held_at": "NULL"},
-	"team_mail.holder_grn":        {"held_at": "now()"},
-	"team_mail.for_grn":           {"direction": "'out'", "received": "NULL", "in_reply_to": "gen_random_uuid()"},
-	"user_photos":                 {"id": "replace(gen_random_uuid()::text, '-', '')", "photo_key": sealedAtOne, "key_version": "1", "size": "1"},
+	// One with no maker left either goes with the account.
+	"store_orders":          {"maker_org_grn": "'grn:root/iam/org/acme'"},
+	"task_answers":          {"said": sealedAtOne, "key_version": "1"},
+	"task_changes":          {"parts": "ARRAY['made']"},
+	"tasks.confirmed_by":    {"confirmed_version": "1", "head": sealedAtOne, "text": sealedAtOne, "key_version": "1"},
+	"task_comments":         {"said": sealedAtOne, "key_version": "1"},
+	"task_errand_answers":   {"said": sealedAtOne, "key_version": "1"},
+	"task_errand_questions": {"said": sealedAtOne, "key_version": "1"},
+	"task_people":           {"reader": "true"},
+	"task_moves":            {"said": sealedAtOne, "key_version": "1"},
+	"task_questions":        {"said": sealedAtOne, "key_version": "1"},
+	"team_mail":             {"direction": "'in'", "received": "'team'", "writer_grn": "'somebody'", "held_at": "NULL"},
+	"team_mail.holder_grn":  {"held_at": "now()"},
+	"team_mail.for_grn":     {"direction": "'out'", "received": "NULL", "in_reply_to": "gen_random_uuid()"},
+	"user_photos":           {"id": "replace(gen_random_uuid()::text, '-', '')", "photo_key": sealedAtOne, "key_version": "1", "size": "1"},
 
 	// What org_export_kinds_test.go seeds beside those.
 	"apps":                            {"grn": "'grn:acme/iam/app/UUID'", "slug": "'UUID'", "delivery": "'pull'"},
@@ -191,7 +193,6 @@ var seededWith = map[string]map[string]string{
 	"bot_usage_notices":               {"bot_id": "'x'", "period": "now()"},
 	"machine_authentication_evidence": {"caller_grn": "'grn:acme/iam/bot/UUID'"},
 	"org_exports":                     {"state": "'canceled'", "ended_at": "now()"},
-	"store_orders.maker_org_grn":      {"deleted_maker": "NULL"},
 }
 
 // Bytes of the lengths the checks of the remote devices' tables ask for.
@@ -274,7 +275,7 @@ func (w erasingWorld) holding(t *testing.T, table, column string, who grn.GRN) i
 // namesAPerson reports whether a listed column holds the GRN of a person.
 func namesAPerson(column string) bool {
 	switch column {
-	case "actor", "cause_principal", "conversation", "entity_id", "let_readers", "member_grns", "note_taker", "readers", "who":
+	case "actor", "asked_for", "cause_principal", "conversation", "entity_id", "let_readers", "member_grns", "note_taker", "readers", "who":
 		return true
 	case "bot_grn", "from_bot_grn", "grn":
 		return false
@@ -661,5 +662,5 @@ func TestAccountErasing_TakesTheWorksOfThePersonsTurns(t *testing.T) {
 
 func TestAccountErasing_NoAccountIsErasedWithoutServicesToAsk(t *testing.T) {
 	w := newErasingWorld(t)
-	require.ErrorContains(t, accountpg.New(w.p).Erase(t.Context(), w.ada), "no services to ask")
+	require.ErrorContains(t, accountpg.New(w.p, keySpace(t, w.p)).Erase(t.Context(), w.ada), "no services to ask")
 }

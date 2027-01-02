@@ -163,6 +163,11 @@ func (t Table) write(ctx context.Context, tx pgx.Tx, key seal.SpaceKey, r sealed
 			args = append(args, sealed)
 		}
 	}
+	// Says that the write seals and changes nothing, which a table that
+	// is otherwise held as it was lets through.
+	if _, err := tx.Exec(ctx, `SELECT set_config('garam.resealing', 'on', true)`); err != nil {
+		return pgxerr.Classify(err, "write a row of "+t.Name, nil, nil)
+	}
 	_, err := tx.Exec(ctx, t.change(key.Version()), args...)
 	return pgxerr.Classify(err, "write a row of "+t.Name, nil, nil)
 }
@@ -459,9 +464,9 @@ func (s *Passes) UnsealMessages(ctx context.Context) error {
 	return s.unseal(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return !t.Message }))
 }
 
-// UnsealWords is Unseal for what bots are told alone, for the release
-// that keeps it in plaintext. No process may serve the api or the
-// machines meanwhile.
+// UnsealWords is Unseal for what bots are told and the words of an
+// order alone, for the release that keeps them in plaintext. No process
+// may serve the api or the machines meanwhile.
 func (s *Passes) UnsealWords(ctx context.Context) error {
 	return s.unseal(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return !t.Word }))
 }

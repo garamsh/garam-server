@@ -73,6 +73,7 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 	acme, other := orgRootGRN("acme"), orgRootGRN("other")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(other, "other")))
+	asBeforeTheMove(t, p)
 	h := &coworkHTTP{t: t, acme: acme, tokens: map[string]string{}, store: documentpg.New(p, yjsEngine(t), keys).WithFiles(filesIn(memory.New()))}
 	for name, in := range map[string]grn.GRN{"ada": acme, "bob": acme, "eve": other} {
 		who := grn.New(grn.RootOwner, user.ServiceType, name)
@@ -95,6 +96,8 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		WithService(orgservice.Cowork, h.store).
 		WithSeats(seatpg.New(p, keySpace(t, p))).
 		WithTasks(taskpg.New(keySpace(t, p).Scoped(seal.Tasks)))
+	moves := taskpg.New(keySpace(t, p).Scoped(seal.Tasks))
+	h.store.WithNotices(moves).WithTaskMoves(moves)
 	handler := apigen.HandlerWithOptions(h.api, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations},

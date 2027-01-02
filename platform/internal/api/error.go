@@ -159,6 +159,8 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	status := wire.StatusOf(errorx.KindOf(err))
 	var size *document.FileSizeError
 	switch {
+	case errors.Is(err, errTasksLeft):
+		status = http.StatusGone
 	case errors.Is(err, errBodyTooLarge):
 		status = http.StatusRequestEntityTooLarge
 	case errors.Is(err, product.ErrFileSize), errors.As(err, &size), errors.Is(err, photo.ErrTooLarge):

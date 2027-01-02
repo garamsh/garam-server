@@ -374,10 +374,12 @@ func (q *Queries) FindChannels(ctx context.Context, arg FindChannelsParams) ([]F
 }
 
 const forgetChannels = `-- name: ForgetChannels :exec
-UPDATE slack_channels SET private = NULL, other_company = NULL, app_in = NULL, name = NULL, read_at = NULL
-WHERE read_at < $1
+UPDATE slack_channels c SET private = NULL, other_company = NULL, app_in = NULL, name = NULL, read_at = NULL
+FROM (SELECT was.id FROM slack_channels was WHERE was.read_at < $1 ORDER BY was.id FOR UPDATE SKIP LOCKED) old
+WHERE c.id = old.id
 `
 
+// One somebody holds is left to the next.
 func (q *Queries) ForgetChannels(ctx context.Context, before pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, forgetChannels, before)
 	return err
@@ -405,9 +407,13 @@ func (q *Queries) ForgetNames(ctx context.Context, before pgtype.Timestamptz) er
 }
 
 const forgetRooms = `-- name: ForgetRooms :exec
-UPDATE slack_people SET rooms = NULL, rooms_at = NULL WHERE rooms_at < $1
+UPDATE slack_people p SET rooms = NULL, rooms_at = NULL
+FROM (SELECT was.team_id, was.slack_user FROM slack_people was WHERE was.rooms_at < $1
+      ORDER BY was.team_id, was.slack_user FOR UPDATE SKIP LOCKED) old
+WHERE p.team_id = old.team_id AND p.slack_user = old.slack_user
 `
 
+// One somebody holds is left to the next.
 func (q *Queries) ForgetRooms(ctx context.Context, before pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, forgetRooms, before)
 	return err
@@ -773,6 +779,8 @@ UPDATE slack_channels c
 SET private = f.private, other_company = f.other_company, app_in = f.app_in, name = nullif(f.name, ''), read_at = $1
 FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::boolean[]) AS private, unnest($4::boolean[]) AS other_company,
              unnest($5::boolean[]) AS app_in, unnest($6::text[]) AS name) f
+JOIN (SELECT was.id FROM slack_channels was WHERE was.id = ANY ($2::uuid[]) ORDER BY was.id FOR UPDATE SKIP LOCKED) held
+    ON held.id = f.id
 WHERE c.id = f.id
 `
 
@@ -785,6 +793,7 @@ type KeepChannelsParams struct {
 	Names        []string
 }
 
+// One somebody holds keeps what it had, and is asked of Slack again.
 func (q *Queries) KeepChannels(ctx context.Context, arg KeepChannelsParams) error {
 	_, err := q.db.Exec(ctx, keepChannels,
 		arg.At,

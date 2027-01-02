@@ -25,7 +25,7 @@ import { slugFromGrn } from "@/lib/grn";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { findBotRegistration } from "./registered-bots";
-import { listOrgs, lookupGroups, lookupOrgMembers, orgPath } from "./orgs";
+import { lookupGroups, lookupOrgMembers, orgPath } from "./orgs";
 
 /**
  * The console's reads and writes of an organization's seats (garam
@@ -255,116 +255,6 @@ export async function readSeatRights(
       role,
       givable,
     }));
-  });
-}
-
-type Version = Pick<
-  Schemas["BotSeatVersion"],
-  "version" | "name" | "job" | "instructions" | "at"
->;
-
-type Mine = Pick<
-  Schemas["MyBotSeat"],
-  "organization" | "seat" | "state" | "declinedVersion"
-> & {
-  terms: Version;
-  acceptedTerms?: Version;
-  request?: Pick<Schemas["BotSeatRequest"], "id" | "at">;
-  skillsWaiting?: number;
-};
-
-const VersionParser = z.object({
-  version: z.number().int(),
-  name: z.string(),
-  job: z.string(),
-  instructions: z.string().optional(),
-  at: z.string(),
-});
-
-const MyPageParser = parserFor<{ seats: Mine[]; nextPageToken?: string }>()(
-  z.object({
-    seats: z.array(
-      z.object({
-        organization: ContactParser,
-        seat: z.string(),
-        state: z.enum(["asked", "applied", "filled", "removed"]),
-        declinedVersion: z.number().int().optional(),
-        terms: VersionParser,
-        acceptedTerms: VersionParser.optional(),
-        request: z.object({ id: z.string(), at: z.string() }).optional(),
-        skillsWaiting: z.number().int().optional(),
-      }),
-    ),
-    nextPageToken: z.string().optional(),
-  }),
-);
-
-/** What of the caller's seats waits for their answer. */
-export type SeatLetter = {
-  id: string;
-  org: string;
-  orgName: string;
-  at: string;
-  terms: SeatTerms;
-  // The terms the bot runs with, where these are a change of them.
-  before?: SeatTerms;
-  // Which answer of the member's an answer names: the request's, and
-  // the version of the terms read.
-  request?: string;
-  version: number;
-  // Set where what waits is that many skills of the organization, which
-  // are accepted on the PC the seat's bot runs on (garam ADR-0429).
-  skills?: number;
-};
-
-const termsOf = ({ name, job, instructions }: Version): SeatTerms => ({
-  name,
-  job,
-  instructions,
-});
-
-export async function readSeatLetters(): Promise<SeatAnswer<SeatLetter[]>> {
-  return answer(async () => {
-    const seats = await garamFetchEveryPage(
-      "/me/bot-seats",
-      MyPageParser,
-      (page) => page.seats,
-    );
-    return seats.flatMap((mine) => {
-      const { state, terms, acceptedTerms: accepted } = mine;
-      const changed =
-        state === "filled" &&
-        accepted !== undefined &&
-        terms.version > accepted.version &&
-        mine.declinedVersion !== terms.version;
-      const skills: SeatLetter[] = mine.skillsWaiting
-        ? [
-            {
-              id: `skills:${mine.seat}`,
-              org: mine.organization.id,
-              orgName: named(mine.organization),
-              at: "",
-              terms: termsOf(terms),
-              version: terms.version,
-              skills: mine.skillsWaiting,
-            },
-          ]
-        : [];
-      if (state !== "asked" && !changed) return skills;
-      return [
-        ...skills,
-        {
-          id: mine.seat,
-          org: mine.organization.id,
-          orgName: named(mine.organization),
-          at: (state === "asked" && mine.request?.at) || terms.at,
-          terms: termsOf(terms),
-          request: state === "asked" ? mine.request?.id : undefined,
-          version: terms.version,
-          before: changed ? termsOf(accepted) : undefined,
-        },
-      ];
-    });
   });
 }
 
@@ -704,80 +594,5 @@ export async function endSeat(
       { method: "DELETE" },
     );
     return null;
-  });
-}
-
-/** The member declines a request made of them. */
-export async function declineSeat(
-  org: string,
-  request: string,
-  version: number,
-): Promise<SeatAnswer<null>> {
-  return answer(async () => {
-    await garamFetchAuthenticated(
-      `/orgs/${orgPath(org)}/seat-requests/${orgPath(request)}/refusal`,
-      z.unknown(),
-      json("POST", { version }),
-    );
-    return null;
-  });
-}
-
-/** The member declines the later terms of the seat their bot is in. */
-export async function declineSeatTerms(
-  org: string,
-  seat: string,
-  version: number,
-): Promise<SeatAnswer<null>> {
-  return answer(async () => {
-    await garamFetchAuthenticated(
-      `${seatPath(org, seat)}/terms/refusal`,
-      z.unknown(),
-      json("POST", { version }),
-    );
-    return null;
-  });
-}
-
-/** A member's application for a seat of an organization the caller keeps. */
-export type SeatApplicationLetter = {
-  org: string;
-  orgName: string;
-  seat: Seat;
-};
-
-/**
- * The applications that wait in every organization whose seats the
- * caller keeps. An organization whose seats could not be read is named
- * in `failed`, with why, and leaves the others standing.
- */
-export async function readSeatApplications(): Promise<
-  SeatAnswer<{
-    list: SeatApplicationLetter[];
-    failed: string[];
-    failure?: string;
-  }>
-> {
-  return answer(async () => {
-    const failed: string[] = [];
-    let failure: string | undefined;
-    const read = await Promise.all(
-      (await listOrgs()).map(async (org) => {
-        const slug = slugFromGrn(org.grn);
-        // A question that fails is no refusal.
-        const keep = await mayKeepSeats(slug).catch(() => true);
-        if (!keep) return [];
-        const seats = await readSeats(slug);
-        if (!seats.ok) {
-          failed.push(slug);
-          failure = seats.message;
-          return [];
-        }
-        return seats.data
-          .filter((seat) => seat.state === "applied" && seat.request)
-          .map((seat) => ({ org: slug, orgName: org.name, seat }));
-      }),
-    );
-    return { list: read.flat(), failed, failure };
   });
 }

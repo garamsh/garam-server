@@ -17,7 +17,10 @@
 > decisions 8 and 9 amended by
 > [ADR-0478](./0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
 > (a call from Slack starts a bot, and its run's last words are posted in
-> the thread)
+> the thread);
+> decisions 1 and 7 amended by
+> [ADR-0496](./0496-a-write-that-words-a-task-adds-its-writer-to-the-runs-on-it-in-the-writes-transaction-and-a-person-confirms-the-version-they-saw.md)
+> (what is kept of who asked and of a confirmation)
 > Date: 2026-12-31
 
 garam's ADR-0481 says which work starts a bot of an organization, with
@@ -442,3 +445,11 @@ a process that takes it.
   has it go back to an earlier one, by their session alone: the record
   of the bot and that of each session of the owner are cleared, and it
   is recorded.
+- 2027-01-01 — A desktop asks garam with the bot's delegated token, and
+  not with the bot's own credential, so the routes its hub asks while the
+  bot is at no work take that token without a run too. It is issued as a
+  cluster's is, for garam with `iam:message.send` alone. An answer to
+  mail is among them, as a cluster's reply is: the hub names the run that
+  wrote it while that run stands, and one it carries later bears the
+  mark. An app connection's token is not: the hub knows which run its
+  gateway asks for.

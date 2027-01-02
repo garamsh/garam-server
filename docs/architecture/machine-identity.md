@@ -616,8 +616,11 @@ them.
   (`namesRunsSince`). Afterwards a token without one is refused with
   `bot.no_run`, and so is the cluster bot's service token (§A declared
   bot's token), which can name none. The one token issued without a run
-  is the one the bot's process polls, reports and replies with, and it
-  opens those routes alone.
+  is for garam with `iam:message.send` alone. A cluster bot's process
+  polls, reports and replies with it, and a desktop's hub reads, takes
+  and answers the bot's mail, reports its presence and records who opened
+  its mailbox. It opens those routes alone, and what it writes bears the
+  mark. An app connection's token takes that of the run.
 - **A registered bot's own credential is refused alike** once its owner
   began a run of that bot, but for five routes (`betweenRuns` in
   `platform/internal/api`). A hub asks four while the bot is at no work:

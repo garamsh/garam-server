@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -21,6 +22,22 @@ func (s *Server) WithSlackChannels(c *slackapp.Channels) *Server {
 	return s
 }
 
+// channelArgument is the one argument that names a post's channel. Where
+// another is written nearly so, none is told as the channel.
+func channelArgument(arguments []apigen.ConnectionCallArgument) *apigen.ConnectionCallArgument {
+	var out *apigen.ConnectionCallArgument
+	for i := range arguments {
+		if !strings.EqualFold(arguments[i].Name, slackChannelArgument) {
+			continue
+		}
+		if out != nil || arguments[i].Name != slackChannelArgument {
+			return nil
+		}
+		out = &arguments[i]
+	}
+	return out
+}
+
 // nameSlackChannels says of each channel that calls ask to post in what
 // reader may see of it. One that is there no more is a private one.
 func (s *Server) nameSlackChannels(ctx context.Context, org, reader grn.GRN, calls ...*apigen.ConnectionCall) error {
@@ -33,17 +50,18 @@ func (s *Server) nameSlackChannels(ctx context.Context, org, reader grn.GRN, cal
 		if c == nil || c.Asked == nil || c.Provider == nil || !s.connections.OfSlackApp(*c.Provider) {
 			continue
 		}
-		for i := range c.Asked.Arguments {
-			argument := &c.Asked.Arguments[i]
-			id, err := uuid.Parse(argument.Text)
-			if argument.Name != slackChannelArgument || err != nil {
-				continue
-			}
-			if named[id] == nil {
-				ids = append(ids, id)
-			}
-			named[id] = append(named[id], argument)
+		argument := channelArgument(c.Asked.Arguments)
+		if argument == nil {
+			continue
 		}
+		id, err := uuid.Parse(argument.Text)
+		if err != nil {
+			continue
+		}
+		if named[id] == nil {
+			ids = append(ids, id)
+		}
+		named[id] = append(named[id], argument)
 	}
 	labels, err := s.slackChannels.LabelsFor(ctx, org, reader, ids)
 	if err != nil {

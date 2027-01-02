@@ -155,8 +155,10 @@ func (s *Service) callAs(ctx context.Context, name string, number int, work Work
 	if number != 0 && r.Number != number {
 		return never, ErrNotFound
 	}
-	if err := s.countCall(org, name, work.Bot); err != nil {
-		return never, err
+	if !work.counted {
+		if err := s.countCall(org, name, work.Bot); err != nil {
+			return never, err
+		}
 	}
 	token, err := s.tokenFor(ctx, r, "")
 	if err != nil {

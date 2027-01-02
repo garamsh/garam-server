@@ -118,6 +118,10 @@ func RowOperations() []string {
 	return out
 }
 
+// IsOldTaskPath reports whether every operation of path is one of before
+// the move of tasks.
+func IsOldTaskPath(path string) bool { return oldTaskPaths[path] }
+
 // HeldPerThing are the actions a permit cannot be told to give on
 // everything inside an entity.
 var HeldPerThing = heldPerThing
