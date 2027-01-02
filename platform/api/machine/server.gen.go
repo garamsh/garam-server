@@ -781,6 +781,15 @@ type BotChatDelivery struct {
 	Turn BotChatTurn `json:"turn"`
 }
 
+// BotChatEarlier defines model for BotChatEarlier.
+type BotChatEarlier struct {
+	// Text The messages, oldest first, each with who wrote it and when, at most 64 KiB of UTF-8, the newest kept.
+	Text string `json:"text"`
+
+	// Truncated Whether older messages, or part of one, were left out.
+	Truncated bool `json:"truncated"`
+}
+
 // BotChatFailure What a turn's task failed for, where the bot can tell by the kind of its engine's error or its status, and never by its words. garam keeps it with the message, and refuses no reply for a reason it does not know. That of a `given` turn, which has no message, is not kept. A garam of before does not read it.
 type BotChatFailure struct {
 	// Alone True where the bot had said nothing before it failed: `body` is then an English sentence of the reason alone.
@@ -1667,6 +1676,12 @@ type ListBotChatForgetsParams struct {
 	PageToken *string `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// ReadBotChatEarlierParams defines parameters for ReadBotChatEarlier.
+type ReadBotChatEarlierParams struct {
+	// ClaimId The `claim_id` the turn was handed out with.
+	ClaimId string `form:"claim_id" json:"claim_id"`
+}
+
 // WatchBotChatTurnParams defines parameters for WatchBotChatTurn.
 type WatchBotChatTurnParams struct {
 	// ClaimId The `claim_id` the turn was handed out with.
@@ -1825,6 +1840,9 @@ type ServerInterface interface {
 	// BeginBotChatTurn Say that the bot is about to start on a turn that nobody typed.
 	// (POST /bots/{bot}/chat/turns/{turn}/begin)
 	BeginBotChatTurn(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string)
+	// ReadBotChatEarlier Read what was said before the turn in hand.
+	// (GET /bots/{bot}/chat/turns/{turn}/earlier)
+	ReadBotChatEarlier(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string, params ReadBotChatEarlierParams)
 	// ReplyBotChat Answer a chat turn in the conversation it came from.
 	// (POST /bots/{bot}/chat/turns/{turn}/reply)
 	ReplyBotChat(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string)
@@ -2346,6 +2364,57 @@ func (siw *ServerInterfaceWrapper) BeginBotChatTurn(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.BeginBotChatTurn(w, r, botGrn, turn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReadBotChatEarlier operation middleware
+func (siw *ServerInterfaceWrapper) ReadBotChatEarlier(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "turn" -------------
+	var turn string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "turn", r.PathValue("turn"), &turn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "turn", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReadBotChatEarlierParams
+
+	// ------------- Required query parameter "claim_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "claim_id", r.URL.Query(), &params.ClaimId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "claim_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "claim_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadBotChatEarlier(w, r, botGrn, turn, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3462,6 +3531,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/runs/{run}", wrapper.GetBotRunState)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/work", wrapper.ReportBotChatWork)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/watch", wrapper.WatchBotChatTurn)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/earlier", wrapper.ReadBotChatEarlier)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/reply", wrapper.ReplyBotChat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operation-authorities/introspection", wrapper.IntrospectOperationAuthority)

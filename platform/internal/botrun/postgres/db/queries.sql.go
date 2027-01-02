@@ -1137,6 +1137,18 @@ func (q *Queries) MarkRun(ctx context.Context, id pgtype.UUID) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const markTurnRuns = `-- name: MarkTurnRuns :execrows
+UPDATE bot_runs SET outside = true WHERE turn_id = $1::uuid AND ended_at IS NULL
+`
+
+func (q *Queries) MarkTurnRuns(ctx context.Context, turnID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, markTurnRuns, turnID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const movedOn = `-- name: MovedOn :one
 SELECT (CASE WHEN r.kind = 'slack' THEN NOT EXISTS (
         SELECT 1 FROM bot_run_rows o JOIN inbox_rows i ON i.id = o.row_id JOIN slack_words w ON w.call_id = i.of_id

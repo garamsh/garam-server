@@ -549,6 +549,19 @@ conversation and no other
   conversation names to forget from `listBotChatForgets` and drops each
   with `ackBotChatForget` once its workspace says the records are gone
   ([ADR-0413](./adr/0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md)).
+- **Deleted work is forgotten with its task** (garam ADR-0526
+  decision 10). `bot_task_conversations` keeps the name of each
+  conversation a cluster's bot has had over a task, and no word of it,
+  written by the database as a run is given the name and moved by it to
+  the names to forget as the task is deleted. A run is removed after 90
+  days, so the name is not read off the runs. A name whose run was
+  removed before the table was made is not in it.
+- **A bot reads what was said before** the turn in its hand at
+  `readBotChatEarlier` (garam ADR-0526 decision 9): what the turn's
+  person and the bot wrote before it, answers to earlier turns included,
+  without garam's notices, the newest 64 KiB. Words whose turn's run had
+  the mark of outside words give it to the run that reads them, and are
+  not answered where no run can take it.
 - **`replyBotChat` answers a turn** with the bot's message in its
   conversation, to the person and replying to their message, one per
   turn; a second reply answers the first. A reply writes no turn, and a

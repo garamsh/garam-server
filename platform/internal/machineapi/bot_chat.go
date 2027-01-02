@@ -223,6 +223,28 @@ func (s *Server) suggest(ctx context.Context, reply chat.Reply, text *string) {
 	}
 }
 
+// ReadBotChatEarlier answers what was said before the turn in the bot's
+// hand (ADR-0526 decision 9).
+func (s *Server) ReadBotChatEarlier(
+	w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, turn string, params machinegen.ReadBotChatEarlierParams,
+) {
+	bot, ok := s.chatCaller(w, r, botGRN)
+	if !ok {
+		return
+	}
+	history, ok := s.turns.(chat.History)
+	if !ok {
+		writeError(w, errorx.New(errorx.KindUnavailable, "no chat is kept on this listener"))
+		return
+	}
+	earlier, err := history.Earlier(r.Context(), bot, turn, params.ClaimId)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, machinegen.BotChatEarlier{Text: earlier.Text, Truncated: earlier.Truncated})
+}
+
 // ListBotChatForgets answers the conversations of the bot that were
 // deleted and its process has not forgotten (ADR-0413).
 func (s *Server) ListBotChatForgets(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, params machinegen.ListBotChatForgetsParams) {

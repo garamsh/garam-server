@@ -255,6 +255,7 @@ bot_chat_cards: org_grn bot_grn kind state revision question_id
 bot_chat_contexts: org_grn bot_grn
 bot_chat_gone_turns: bot_grn
 bot_chat_forgets: org_grn bot_grn
+bot_task_conversations: org_grn bot_grn
 bot_chat_turns: org_grn bot_grn traceparent claim_holder kind
 bot_declaration_changes: instance_grn op declaration_id traceparent
 bot_declaration_heads: instance_grn
