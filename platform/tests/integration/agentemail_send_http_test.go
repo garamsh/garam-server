@@ -325,7 +325,8 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 	sweep()
 	assert.Equal(t, "unclear", state(lost))
 	assert.Equal(t, 1, rows("request"), "the person decides what becomes of it")
-	assert.Equal(t, 6, rows("event"), "each that waited told the bot how it ended")
+	assert.Equal(t, 7, rows("event"),
+		"each that waited told the bot how it ended, and the person of the delayed one its domain stopped")
 	assert.Len(t, outbox.Sent(), 2, "nothing is handed over again")
 
 	// So is what the service leaves unknown.
@@ -334,7 +335,7 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 	press(unknown)
 	assert.Equal(t, "unclear", state(unknown))
 	assert.Equal(t, 2, rows("request"))
-	assert.Equal(t, 7, rows("event"))
+	assert.Equal(t, 8, rows("event"))
 }
 
 func TestAgentEmailHTTP_AnAdministratorTakesABounceOffAndSeesAStop(t *testing.T) {

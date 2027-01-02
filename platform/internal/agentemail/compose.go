@@ -19,13 +19,14 @@ const maxReferences = 20
 
 // Compose answers what a send says and to whom, as it is shown and as it
 // goes (ADR-0482 decision 18). botName and orgName name the sender, and
-// original is the email it answers, or nil.
-func Compose(asked Asked, original *Original, botName, orgName string) SendContent {
+// original is the email it answers, or nil. named are the lines the text
+// is to hold before its last one.
+func Compose(asked Asked, original *Original, botName, orgName string, named ...string) SendContent {
 	out := SendContent{
 		FromName: SenderName(botName, orgName),
 		Subject:  strings.TrimSpace(asked.Subject),
 		// SenderName of no bot is the organization's name, cleaned.
-		Text: Signed(SenderName("", orgName), asked.Subject, asked.Text),
+		Text: Signed(SenderName("", orgName), asked.Subject, asked.Text, named...),
 	}
 	for _, to := range asked.To {
 		if to = Normal(to); !slices.Contains(out.To, to) {

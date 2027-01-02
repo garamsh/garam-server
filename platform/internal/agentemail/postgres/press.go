@@ -140,14 +140,24 @@ func (m mailbox) closeSend(ctx context.Context, send agentemail.Send, state agen
 	}); err != nil {
 		return agentemail.Send{}, err
 	}
+	// A delayed one that does not go is told to the responsible person:
+	// nobody was there to see it.
+	unseen := send.State == agentemail.SendDelayed &&
+		(state == agentemail.SendRefused || state == agentemail.SendFailed)
 	send.State, send.Again = state, again
+	send.WasDelayed = send.WasDelayed || state == agentemail.SendDelayed
 	if err := m.q.DeleteSendRows(ctx, db.DeleteSendRowsParams{OrgGrn: m.org.String(), OfID: id(send.Key)}); err != nil {
 		return agentemail.Send{}, err
 	}
-	// A send that waited and ends here tells the bot. One that goes on
-	// tells it as it is settled.
+	if unseen {
+		if err := m.tellResponsible(ctx, "event", send.Key, send.Thread); err != nil {
+			return agentemail.Send{}, err
+		}
+	}
+	// A send that waited or was delayed and ends here tells the bot. One
+	// that goes on tells it as it is settled.
 	ended := state == agentemail.SendRefused || state == agentemail.SendLapsed || state == agentemail.SendFailed
-	if ended && len(send.Why) > 0 {
+	if ended && (len(send.Why) > 0 || send.WasDelayed) {
 		return send, m.tellBot(ctx, send.Key, send.Thread)
 	}
 	return send, nil

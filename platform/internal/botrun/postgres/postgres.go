@@ -83,6 +83,16 @@ func Held(ctx context.Context, tx pgx.Tx, id string, bot grn.GRN) (botrun.Standi
 	return botrun.Standing{ID: id, Kind: botrun.Kind(row.Kind), Outside: row.Outside, ByPerson: row.ByPerson}, nil
 }
 
+// AskersOf answers who asked in the run, as tx reads it.
+func AskersOf(ctx context.Context, tx pgx.Tx, id string) ([]string, error) {
+	run, ok := parse(id)
+	if !ok {
+		return nil, nil
+	}
+	who, err := db.New(tx).RunAskers(ctx, run)
+	return who, pgxerr.Classify(err, "read who asked in a bot run", nil, nil)
+}
+
 // Names implements botrun.Runs.
 func (s *Store) Names(ctx context.Context, at botrun.Place) (bool, error) {
 	instance, session, err := place(at)

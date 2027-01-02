@@ -229,7 +229,8 @@ func (s *Server) emailSender(r *http.Request, bot grn.GRN) (agentemail.Asking, e
 // mayBotSend asks the policy for iam:email.send on the bot, of the bot
 // and, where a person owns it, of them with it (ADR-0476 decision 14). It
 // is asked as a send is taken, pressed and let go after a delay, the last
-// two with no request of the bot's.
+// two with no request of the bot's. A bot the policy lets send that is
+// switched off answers agentemail.ErrBotOff.
 func (s *Server) mayBotSend(ctx context.Context, o, bot grn.GRN) error {
 	q := policydecision.Question{Subject: bot, Action: org.ActionEmailSend, Resource: bot}
 	if s.registrations != nil {
@@ -248,6 +249,16 @@ func (s *Server) mayBotSend(ctx context.Context, o, bot grn.GRN) error {
 	}
 	if !d.Allowed {
 		return errorx.New(errorx.KindPermissionDenied, "the policy does not let this bot send email")
+	}
+	if s.botRecords == nil {
+		return nil
+	}
+	off, err := s.botRecords.SwitchedOff(ctx, o, bot)
+	if err != nil {
+		return err
+	}
+	if off {
+		return agentemail.ErrBotOff
 	}
 	return nil
 }

@@ -175,7 +175,7 @@ func (o *Outbound) Press(ctx context.Context, org, bot grn.GRN, p Press) (Send, 
 	// What a press lets go is asked of the policy again: a rule may have
 	// been written since the send was asked.
 	if p.Kind == PressSend || p.Kind == PressSendAgain {
-		if err := o.may(ctx, org, bot); err != nil {
+		if err := o.may(ctx, org, bot); err != nil && !errors.Is(err, ErrBotOff) {
 			return Send{}, err
 		}
 	}
@@ -214,6 +214,8 @@ func (o *Outbound) sweep(ctx context.Context) error {
 			switch err := o.may(ctx, one.Org, one.Bot); {
 			case err == nil:
 				one.Permit = PermitAllowed
+			case errors.Is(err, ErrBotOff):
+				one.Permit = PermitOff
 			case errorx.IsKind(err, errorx.KindPermissionDenied):
 				one.Permit = PermitRefused
 			default:

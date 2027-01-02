@@ -67,13 +67,13 @@ func (s *Sends) Advance(ctx context.Context, of agentemail.DueSend) (agentemail.
 // closeEnded refuses what has not gone from the addresses of a domain
 // that ends, in the transaction that ends it: a domain connected again
 // sends none of it.
-func closeEnded(ctx context.Context, q *db.Queries, domain uuid.UUID, now time.Time) error {
+func closeEnded(ctx context.Context, tx pgx.Tx, q *db.Queries, domain uuid.UUID, now time.Time) error {
 	rows, err := q.CloseSendsOfDomain(ctx, db.CloseSendsOfDomainParams{DomainID: id(domain), StateAt: at(now)})
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
-		box := mailbox{q: q}
+		box := mailbox{q: q, tx: tx}
 		if box.org, err = grn.Parse(row.OrgGrn); err != nil {
 			return err
 		}
@@ -83,13 +83,33 @@ func closeEnded(ctx context.Context, q *db.Queries, domain uuid.UUID, now time.T
 		if err := q.DeleteSendRows(ctx, db.DeleteSendRowsParams{OrgGrn: row.OrgGrn, OfID: row.Key}); err != nil {
 			return err
 		}
-		if len(row.Why) > 0 {
+		if len(row.Why) > 0 || row.WasDelayed {
 			if err := box.tellBot(ctx, row.Key.Bytes, row.ThreadID.Bytes); err != nil {
+				return err
+			}
+		}
+		if row.WasDelayed {
+			if err := box.tellResponsible(ctx, "event", row.Key.Bytes, row.ThreadID.Bytes); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// hold has a delayed send wait for the responsible person's press, as one
+// asked to wait does: it counts in the limits when it is pressed.
+func (m mailbox) hold(ctx context.Context, send agentemail.Send, now time.Time) (agentemail.Send, error) {
+	out, err := m.closeSend(ctx, send, agentemail.SendWaiting, uuid.Nil, now)
+	if err != nil {
+		return agentemail.Send{}, err
+	}
+	if err := m.q.UncountSendAddresses(ctx, db.UncountSendAddressesParams{
+		OrgGrn: m.org.String(), SendKey: id(send.Key),
+	}); err != nil {
+		return agentemail.Send{}, err
+	}
+	return out, m.tellResponsible(ctx, "request", send.Key, send.Thread)
 }
 
 // advance reads the send again under the locks: what was due of it may be
@@ -139,7 +159,7 @@ func (s *Sends) advance(ctx context.Context, box mailbox, of agentemail.DueSend)
 			if err != nil {
 				return none, false, err
 			}
-			if len(send.Why) > 0 {
+			if len(send.Why) > 0 || send.WasDelayed {
 				if err := box.tellBot(ctx, send.Key, send.Thread); err != nil {
 					return none, false, err
 				}
@@ -149,6 +169,10 @@ func (s *Sends) advance(ctx context.Context, box mailbox, of agentemail.DueSend)
 	case agentemail.SendDelayed:
 		if gone {
 			out, err := box.closeSend(ctx, send, agentemail.SendRefused, uuid.Nil, now)
+			return out, false, err
+		}
+		if of.Permit == agentemail.PermitOff {
+			out, err := box.hold(ctx, send, now)
 			return out, false, err
 		}
 		// One the policy was not asked about waits for the next pass.

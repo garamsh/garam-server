@@ -208,7 +208,7 @@ const closeSendsOfDomain = `-- name: CloseSendsOfDomain :many
 UPDATE email_sends s SET state = 'refused', state_at = $1
 FROM email_addresses a
 WHERE a.id = s.address_id AND a.domain_id = $2 AND s.state IN ('waiting', 'delayed')
-RETURNING s.org_grn, s.bot_grn, s.key, s.thread_id, s.why
+RETURNING s.org_grn, s.bot_grn, s.key, s.thread_id, s.why, s.was_delayed
 `
 
 type CloseSendsOfDomainParams struct {
@@ -217,11 +217,12 @@ type CloseSendsOfDomainParams struct {
 }
 
 type CloseSendsOfDomainRow struct {
-	OrgGrn   string
-	BotGrn   string
-	Key      pgtype.UUID
-	ThreadID pgtype.UUID
-	Why      []string
+	OrgGrn     string
+	BotGrn     string
+	Key        pgtype.UUID
+	ThreadID   pgtype.UUID
+	Why        []string
+	WasDelayed bool
 }
 
 // CloseSendsOfDomain refuses what has not gone from the addresses of a
@@ -241,6 +242,7 @@ func (q *Queries) CloseSendsOfDomain(ctx context.Context, arg CloseSendsOfDomain
 			&i.Key,
 			&i.ThreadID,
 			&i.Why,
+			&i.WasDelayed,
 		); err != nil {
 			return nil, err
 		}
@@ -1343,7 +1345,7 @@ func (q *Queries) ExportSendingState(ctx context.Context, arg ExportSendingState
 }
 
 const exportSends = `-- name: ExportSends :many
-SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version FROM email_sends
+SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, asked_by, was_delayed, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version FROM email_sends
 WHERE org_grn = $1 AND key::text > $2::text
     AND (created_at, key) >= ($3::timestamptz, $4::uuid)
 ORDER BY key::text LIMIT $5
@@ -1382,6 +1384,8 @@ func (q *Queries) ExportSends(ctx context.Context, arg ExportSendsParams) ([]Ema
 			&i.State,
 			&i.Revision,
 			&i.Why,
+			&i.AskedBy,
+			&i.WasDelayed,
 			&i.Automatic,
 			&i.AnswersEmail,
 			&i.RequestDigest,
@@ -2014,8 +2018,9 @@ func (q *Queries) InsertEmailRow(ctx context.Context, arg InsertEmailRowParams) 
 
 const insertSend = `-- name: InsertSend :exec
 INSERT INTO email_sends (key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, automatic,
-    answers_email, request_digest, size, attachments, created_at, state_at, content_sealed, key_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16)
+    answers_email, request_digest, size, attachments, created_at, state_at, content_sealed, key_version,
+    asked_by, was_delayed)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18)
 `
 
 type InsertSendParams struct {
@@ -2035,6 +2040,8 @@ type InsertSendParams struct {
 	CreatedAt     pgtype.Timestamptz
 	ContentSealed []byte
 	KeyVersion    int32
+	AskedBy       []string
+	WasDelayed    bool
 }
 
 func (q *Queries) InsertSend(ctx context.Context, arg InsertSendParams) error {
@@ -2055,6 +2062,8 @@ func (q *Queries) InsertSend(ctx context.Context, arg InsertSendParams) error {
 		arg.CreatedAt,
 		arg.ContentSealed,
 		arg.KeyVersion,
+		arg.AskedBy,
+		arg.WasDelayed,
 	)
 	return err
 }
@@ -2902,7 +2911,8 @@ func (q *Queries) PressDomain(ctx context.Context, arg PressDomainParams) (int64
 }
 
 const pressSend = `-- name: PressSend :exec
-UPDATE email_sends SET state = $1, state_at = $2, automatic = $3, again = $4
+UPDATE email_sends SET state = $1, state_at = $2, automatic = $3, again = $4,
+    was_delayed = was_delayed OR $1::text = 'delayed'
 WHERE org_grn = $5 AND key = $6
 `
 
@@ -3254,7 +3264,7 @@ func (q *Queries) SendAttachments(ctx context.Context, arg SendAttachmentsParams
 }
 
 const sendByID = `-- name: SendByID :one
-SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version FROM email_sends WHERE org_grn = $1 AND bot_grn = $2 AND id = $3
+SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, asked_by, was_delayed, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version FROM email_sends WHERE org_grn = $1 AND bot_grn = $2 AND id = $3
 `
 
 type SendByIDParams struct {
@@ -3276,6 +3286,8 @@ func (q *Queries) SendByID(ctx context.Context, arg SendByIDParams) (EmailSend, 
 		&i.State,
 		&i.Revision,
 		&i.Why,
+		&i.AskedBy,
+		&i.WasDelayed,
 		&i.Automatic,
 		&i.AnswersEmail,
 		&i.RequestDigest,
@@ -3292,7 +3304,7 @@ func (q *Queries) SendByID(ctx context.Context, arg SendByIDParams) (EmailSend, 
 }
 
 const sendByKey = `-- name: SendByKey :one
-SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version FROM email_sends WHERE org_grn = $1 AND key = $2
+SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, asked_by, was_delayed, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version FROM email_sends WHERE org_grn = $1 AND key = $2
 `
 
 type SendByKeyParams struct {
@@ -3313,6 +3325,8 @@ func (q *Queries) SendByKey(ctx context.Context, arg SendByKeyParams) (EmailSend
 		&i.State,
 		&i.Revision,
 		&i.Why,
+		&i.AskedBy,
+		&i.WasDelayed,
 		&i.Automatic,
 		&i.AnswersEmail,
 		&i.RequestDigest,
@@ -3405,7 +3419,7 @@ func (q *Queries) SendingStopped(ctx context.Context, orgGrn string) (bool, erro
 }
 
 const sendsOfBot = `-- name: SendsOfBot :many
-SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version FROM email_sends
+SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, asked_by, was_delayed, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version FROM email_sends
 WHERE org_grn = $1 AND bot_grn = $2
     AND ($3::text = '' OR state = $3)
     AND ($4::uuid IS NULL OR thread_id = $4)
@@ -3452,6 +3466,8 @@ func (q *Queries) SendsOfBot(ctx context.Context, arg SendsOfBotParams) ([]Email
 			&i.State,
 			&i.Revision,
 			&i.Why,
+			&i.AskedBy,
+			&i.WasDelayed,
 			&i.Automatic,
 			&i.AnswersEmail,
 			&i.RequestDigest,
@@ -3525,7 +3541,7 @@ func (q *Queries) SettleName(ctx context.Context, arg SettleNameParams) error {
 const settleSend = `-- name: SettleSend :one
 UPDATE email_sends SET state = $1, state_at = now(), service_id = $2
 WHERE org_grn = $3 AND key = $4 AND state = 'sending'
-RETURNING bot_grn, thread_id, why
+RETURNING bot_grn, thread_id, why, was_delayed
 `
 
 type SettleSendParams struct {
@@ -3536,9 +3552,10 @@ type SettleSendParams struct {
 }
 
 type SettleSendRow struct {
-	BotGrn   string
-	ThreadID pgtype.UUID
-	Why      []string
+	BotGrn     string
+	ThreadID   pgtype.UUID
+	Why        []string
+	WasDelayed bool
 }
 
 func (q *Queries) SettleSend(ctx context.Context, arg SettleSendParams) (SettleSendRow, error) {
@@ -3549,7 +3566,12 @@ func (q *Queries) SettleSend(ctx context.Context, arg SettleSendParams) (SettleS
 		arg.Key,
 	)
 	var i SettleSendRow
-	err := row.Scan(&i.BotGrn, &i.ThreadID, &i.Why)
+	err := row.Scan(
+		&i.BotGrn,
+		&i.ThreadID,
+		&i.Why,
+		&i.WasDelayed,
+	)
 	return i, err
 }
 
@@ -3668,6 +3690,21 @@ type TouchThreadParams struct {
 
 func (q *Queries) TouchThread(ctx context.Context, arg TouchThreadParams) error {
 	_, err := q.db.Exec(ctx, touchThread, arg.At, arg.ID)
+	return err
+}
+
+const uncountSendAddresses = `-- name: UncountSendAddresses :exec
+UPDATE email_send_addresses SET counted_at = NULL WHERE org_grn = $1 AND send_key = $2
+`
+
+type UncountSendAddressesParams struct {
+	OrgGrn  string
+	SendKey pgtype.UUID
+}
+
+// UncountSendAddresses takes a send out of the limits until it is pressed.
+func (q *Queries) UncountSendAddresses(ctx context.Context, arg UncountSendAddressesParams) error {
+	_, err := q.db.Exec(ctx, uncountSendAddresses, arg.OrgGrn, arg.SendKey)
 	return err
 }
 
