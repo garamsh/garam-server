@@ -30,6 +30,10 @@ macro_rules! kind_sql {
     };
 }
 
+/// The names a rename moved between, and whether the rule was active
+/// before and after a write that can be undone.
+type Moved<'a> = (Option<(&'a str, &'a str)>, Option<(bool, bool)>);
+
 /// One write of an organization's policies: the transaction that holds
 /// the organization's lock from before the write is decided until it is
 /// stored, so nothing it was decided from changes in between (ADR-0473
@@ -88,18 +92,25 @@ impl OrgWrite {
         (kind, step): (BodyKind, Step),
         change: (Outcome, Option<i32>, Option<i32>),
     ) -> Result<(), Error> {
-        self.record_named(policy, (kind, step), change, None).await
+        self.record_named(policy, (kind, step), change, (None, None))
+            .await
     }
 
-    /// [`Self::record`], with the names a rename moved between.
+    /// Makes what this write records the undoing of the record `id`.
+    pub fn undoing(&mut self, id: i64) {
+        self.store.origin.undoes = Some(id);
+    }
+
+    /// [`Self::record`], with what else the write moved.
     async fn record_named(
         &mut self,
         policy: &str,
         (kind, step): (BodyKind, Step),
         change: (Outcome, Option<i32>, Option<i32>),
-        renamed: Option<(&str, &str)>,
+        moved: Moved<'_>,
     ) -> Result<(), Error> {
         let (outcome, from, to) = change;
+        let (renamed, active) = moved;
         let written = record_write(
             &mut self.transaction,
             &self.store.origin,
@@ -111,6 +122,7 @@ impl OrgWrite {
                 from,
                 to,
                 renamed,
+                active,
             },
         )
         .await
@@ -249,12 +261,19 @@ impl OrgWrite {
 
     async fn move_default(mut self, grn: &str, version: i32, permits: bool) -> Result<(), Error> {
         owned(&self.org, grn)?;
-        let from: Option<i32> =
-            sqlx::query_scalar("SELECT default_version FROM policies WHERE grn = $1 FOR UPDATE")
+        let held =
+            sqlx::query("SELECT default_version, status FROM policies WHERE grn = $1 FOR UPDATE")
                 .bind(grn)
                 .fetch_optional(&mut *self.transaction)
                 .await
                 .map_err(Error::Store)?;
+        let (from, active) = match held {
+            None => (None, false),
+            Some(row) => (
+                Some(row.try_get("default_version").map_err(Error::Store)?),
+                row.try_get::<String, _>("status").map_err(Error::Store)? == "active",
+            ),
+        };
         let moved = sqlx::query(concat!(
             "UPDATE policies SET default_version = $2, updated_at = now()
              WHERE grn = $1
@@ -274,10 +293,11 @@ impl OrgWrite {
         .await
         .map_err(Error::Store)?;
         if let Some(row) = moved {
-            self.record(
+            self.record_named(
                 grn,
                 (kind_of(grn, &row)?, Step::RollBack),
                 (Outcome::RolledBack, from, Some(version)),
+                (None, Some((active, active))),
             )
             .await?;
             return self.commit().await;
@@ -314,6 +334,12 @@ impl OrgWrite {
 
     async fn set_active(mut self, grn: &str, permits: bool) -> Result<(), Error> {
         owned(&self.org, grn)?;
+        let was: Option<String> =
+            sqlx::query_scalar("SELECT status FROM policies WHERE grn = $1 FOR UPDATE")
+                .bind(grn)
+                .fetch_optional(&mut *self.transaction)
+                .await
+                .map_err(Error::Store)?;
         let updated = sqlx::query(concat!(
             "UPDATE policies SET status = 'active', updated_at = now()
              WHERE grn = $1
@@ -332,10 +358,11 @@ impl OrgWrite {
         .map_err(Error::Store)?;
         if let Some(row) = updated {
             let default: i32 = row.try_get("default_version").map_err(Error::Store)?;
-            self.record(
+            self.record_named(
                 grn,
                 (kind_of(grn, &row)?, Step::Activate),
                 (Outcome::Activated, None, Some(default)),
+                (None, Some((was.as_deref() == Some("active"), true))),
             )
             .await?;
             return self.commit().await;
@@ -388,7 +415,7 @@ impl OrgWrite {
             grn,
             (kind_of(grn, &held)?, Step::Rename),
             (Outcome::Renamed, None, None),
-            Some((&kept, name)),
+            (Some((&kept, name)), None),
         )
         .await?;
         self.commit().await
@@ -418,10 +445,11 @@ impl OrgWrite {
             .execute(&mut *self.transaction)
             .await
             .map_err(Error::Store)?;
-        self.record(
+        self.record_named(
             grn,
             (kind_of(grn, &held)?, Step::Deactivate),
             (Outcome::Deactivated, Some(default), None),
+            (None, Some((true, false))),
         )
         .await?;
         self.commit().await

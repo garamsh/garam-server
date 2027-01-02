@@ -83,6 +83,32 @@ pub struct Record {
     pub day: Option<i64>,
     /// Who tried and what was decided, on a trial alone.
     pub trial: Option<Trialled>,
+    /// Whether the rule is as this write left it and the write is one
+    /// that is undone. The access log alone asks.
+    pub undoable: bool,
+    /// The write that undid this one.
+    pub undone_by: Option<Tied>,
+    /// The write this one undid.
+    pub undoes: Option<Tied>,
+}
+
+/// The other of the two records an undoing ties together.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tied {
+    /// Its ID.
+    pub id: i64,
+    /// The GRN of who made it.
+    pub subject: Option<String>,
+    /// The bot that made it for them.
+    pub actor: Option<String>,
+    /// When, in microseconds since the epoch.
+    pub at: i64,
+    /// What it did.
+    pub outcome: String,
+    /// The default it moved from.
+    pub version_from: Option<i32>,
+    /// The version it moved to.
+    pub version_to: Option<i32>,
 }
 
 /// What a trial's record holds past a denial's.
@@ -263,6 +289,9 @@ pub(crate) fn record(row: &sqlx::postgres::PgRow) -> Result<Record, Error> {
             }),
             _ => None,
         },
+        undoable: false,
+        undone_by: None,
+        undoes: None,
     })
 }
 

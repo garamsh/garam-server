@@ -5,7 +5,8 @@
 use sqlx::{PgPool, Row};
 
 use crate::error::Error;
-use crate::read::{RETENTION_DAYS, Record, record};
+use crate::read::{RETENTION_DAYS, Record, Tied, record};
+use crate::undo::undoable_among;
 
 /// The most lines nobody of the organization caused that one count
 /// reaches.
@@ -155,7 +156,7 @@ pub(crate) async fn access(pool: &PgPool, asked: &Access<'_>) -> Result<Accessed
                 policy_ids, version_from, version_to, NULL::bigint AS day,
                 NULL::text AS asker, NULL::text AS decided_now,
                 NULL::text AS decided_applied, name_from, name_to, askers,
-                part_of_change
+                part_of_change, undoes, undone_by
          FROM audit_records
          WHERE {CONDITIONS}
            AND ($13 OR NOT {AUTOMATIC})
@@ -173,7 +174,8 @@ pub(crate) async fn access(pool: &PgPool, asked: &Access<'_>) -> Result<Accessed
         .fetch_all(pool)
         .await
         .map_err(Error::Store)?;
-    let records = rows.iter().map(record).collect::<Result<Vec<_>, _>>()?;
+    let mut records = rows.iter().map(record).collect::<Result<Vec<_>, _>>()?;
+    tie(pool, asked.org, &rows, &mut records).await?;
 
     let automatic = if asked.count_automatic {
         let count = format!(
@@ -215,4 +217,60 @@ pub(crate) async fn access(pool: &PgPool, asked: &Access<'_>) -> Result<Accessed
         denials_incomplete,
         automatic,
     })
+}
+
+/// Fills what undoing says of each record: whether it may be asked, and
+/// the record it is tied to.
+async fn tie(
+    pool: &PgPool,
+    org: &str,
+    rows: &[sqlx::postgres::PgRow],
+    records: &mut [Record],
+) -> Result<(), Error> {
+    let mut ties = Vec::with_capacity(rows.len());
+    for row in rows {
+        let undoes: Option<i64> = row.try_get("undoes").map_err(Error::Store)?;
+        let undone_by: Option<i64> = row.try_get("undone_by").map_err(Error::Store)?;
+        ties.push((undoes, undone_by));
+    }
+    let wanted: Vec<i64> = ties
+        .iter()
+        .flat_map(|&(undoes, undone_by)| [undoes, undone_by])
+        .flatten()
+        .collect();
+    let others = sqlx::query(
+        "SELECT id, subject, actor, (extract(epoch FROM first_at) * 1000000)::bigint AS at,
+                outcome, version_from, version_to
+         FROM audit_records
+         WHERE org_grn = $1 AND id = ANY($2) AND kind = 'write'",
+    )
+    .bind(org)
+    .bind(&wanted)
+    .fetch_all(pool)
+    .await
+    .map_err(Error::Store)?
+    .iter()
+    .map(|row| {
+        Ok(Tied {
+            id: row.try_get("id")?,
+            subject: row.try_get("subject")?,
+            actor: row.try_get("actor")?,
+            at: row.try_get("at")?,
+            outcome: row.try_get("outcome")?,
+            version_from: row.try_get("version_from")?,
+            version_to: row.try_get("version_to")?,
+        })
+    })
+    .collect::<Result<Vec<_>, sqlx::Error>>()
+    .map_err(Error::Store)?;
+    let ids: Vec<i64> = records.iter().map(|record| record.id).collect();
+    let mut connection = pool.acquire().await.map_err(Error::Store)?;
+    let undoable = undoable_among(&mut connection, org, &ids).await?;
+    let other = |id: Option<i64>| id.and_then(|id| others.iter().find(|one| one.id == id).cloned());
+    for (record, (undoes, undone_by)) in records.iter_mut().zip(ties) {
+        record.undoable = undoable.contains(&record.id);
+        record.undoes = other(undoes);
+        record.undone_by = other(undone_by);
+    }
+    Ok(())
 }

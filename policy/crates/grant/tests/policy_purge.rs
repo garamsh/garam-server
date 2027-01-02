@@ -43,6 +43,7 @@ fn store(pool: PgPool) -> PolicyStore {
         actor: None,
         askers: Vec::new(),
         part_of_change: None,
+        undoes: None,
     })
 }
 
