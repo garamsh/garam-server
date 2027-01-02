@@ -158,7 +158,7 @@ func answerTo(t *testing.T, api *platformsdk.ClientWithResponses, call desktopCa
 // does, and answers what garam said, which is that it was done.
 func (w *desktopWorld) accepts(t *testing.T, call desktopCall, scope ...string) map[string]any {
 	t.Helper()
-	api, err := w.desktop.BotAPI(t.Context(), w.bot.GRN.String(), scope)
+	api, err := w.desktop.BotAPI(t.Context(), w.bot.GRN.String(), "", scope)
 	require.NoError(t, err, "a token for %v", scope)
 	status, out := answerTo(t, api, call)
 	require.Equal(t, 2, status/100, "%d for %v: %v", status, scope, out)
@@ -234,7 +234,7 @@ func TestDesktopBot_GaramAcceptsEachCallTheAppMakesInARegisteredBotsName(t *test
 	t.Run("chat", func(t *testing.T) {
 		// A member's bot writes mail and does not chat: garam takes the
 		// token and answers the rule.
-		api, err := w.desktop.BotAPI(t.Context(), w.bot.GRN.String(), []string{mailScope})
+		api, err := w.desktop.BotAPI(t.Context(), w.bot.GRN.String(), "", []string{mailScope})
 		require.NoError(t, err)
 		status, out := answerTo(t, api, func(ctx context.Context, api *sdk) (*http.Response, error) {
 			return api.PostBotChatMessage(ctx, "acme", slug, platformsdk.ChatDraft{To: w.user("bob").String(), Body: "It is out."})
@@ -518,7 +518,7 @@ func TestDesktopBot_CodehubIsAnsweredTheBotOfATokenTheAppExchanged(t *testing.T)
 	jwk, err := json.Marshal(process.PublicJWK(t))
 	require.NoError(t, err)
 
-	token, err := w.desktop.ExchangeForBot(t.Context(), w.bot.GRN.String(), jwk, identity.AudienceCodehub, []string{"codehub:repo.read"})
+	token, err := w.desktop.ExchangeForBot(t.Context(), w.bot.GRN.String(), "", jwk, identity.AudienceCodehub, []string{"codehub:repo.read"})
 	require.NoError(t, err)
 	assert.Equal(t, "DPoP", token.TokenType, "the app gives a bot's process no other")
 
