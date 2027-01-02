@@ -132,6 +132,44 @@ func (q *Queries) AskersOfBotRun(ctx context.Context, arg AskersOfBotRunParams) 
 	return items, nil
 }
 
+const askingRun = `-- name: AskingRun :many
+SELECT a.id, (a.conversation IS NOT DISTINCT FROM r.conversation)::boolean AS continued
+FROM bot_runs r
+JOIN bot_run_rows w ON w.run_id = r.id
+JOIN inbox_rows i ON i.id = w.row_id AND i.of_type = 'call'
+JOIN connection_calls c ON c.id = i.of_id
+JOIN bot_runs a ON a.id = c.run_id
+WHERE r.id = $1
+LIMIT 1
+`
+
+type AskingRunRow struct {
+	ID        pgtype.UUID
+	Continued bool
+}
+
+// The run whose calls the run was begun for, and whether it goes on in
+// that one's conversation.
+func (q *Queries) AskingRun(ctx context.Context, runID pgtype.UUID) ([]AskingRunRow, error) {
+	rows, err := q.db.Query(ctx, askingRun, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AskingRunRow
+	for rows.Next() {
+		var i AskingRunRow
+		if err := rows.Scan(&i.ID, &i.Continued); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const beginGivenTurn = `-- name: BeginGivenTurn :exec
 UPDATE bot_chat_turns SET begun_at = coalesce(begun_at, now()) WHERE id = $1
 `
@@ -335,6 +373,16 @@ func (q *Queries) ClaimGivenTurn(ctx context.Context, arg ClaimGivenTurnParams) 
 	return i, err
 }
 
+const closeCallRows = `-- name: CloseCallRows :exec
+UPDATE inbox_rows SET started = true WHERE id = ANY($1::uuid[]) AND of_type = 'call'
+`
+
+// Rows of calls that can start nothing wait no more.
+func (q *Queries) CloseCallRows(ctx context.Context, ids []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, closeCallRows, ids)
+	return err
+}
+
 const closeToRestart = `-- name: CloseToRestart :exec
 UPDATE bot_runs SET restarted_at = ended_at WHERE id = $1
 `
@@ -395,6 +443,46 @@ func (q *Queries) ConversationRuns(ctx context.Context, arg ConversationRunsPara
 	for rows.Next() {
 		var i ConversationRunsRow
 		if err := rows.Scan(&i.Conversation, &i.Outside, &i.Askers); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const conversationSoFar = `-- name: ConversationSoFar :many
+SELECT r.outside,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id AND NOT a.added_midway)::text[] AS askers
+FROM bot_runs r
+WHERE r.bot_grn = $1 AND r.conversation = $2::text
+  AND (coalesce(r.ended, '') NOT IN ('not_begun', 'not_chosen') OR r.outside)
+`
+
+type ConversationSoFarParams struct {
+	BotGrn       string
+	Conversation string
+}
+
+type ConversationSoFarRow struct {
+	Outside bool
+	Askers  []string
+}
+
+// The runs of one conversation of the bot, as ConversationRuns answers
+// them.
+func (q *Queries) ConversationSoFar(ctx context.Context, arg ConversationSoFarParams) ([]ConversationSoFarRow, error) {
+	rows, err := q.db.Query(ctx, conversationSoFar, arg.BotGrn, arg.Conversation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConversationSoFarRow
+	for rows.Next() {
+		var i ConversationSoFarRow
+		if err := rows.Scan(&i.Outside, &i.Askers); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -488,6 +576,20 @@ type CountRunsByThemselvesParams struct {
 
 func (q *Queries) CountRunsByThemselves(ctx context.Context, arg CountRunsByThemselvesParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countRunsByThemselves, arg.OrgGrn, arg.BotGrn)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countWaitingCallRows = `-- name: CountWaitingCallRows :one
+SELECT count(*) FROM connection_calls c
+JOIN inbox_rows i ON i.owner_grn = c.bot_grn AND i.of_type = 'call' AND i.of_id = c.id
+WHERE c.run_id = $1 AND NOT i.started AND i.done_at IS NULL
+`
+
+// The rows of the run's calls that have started nothing.
+func (q *Queries) CountWaitingCallRows(ctx context.Context, runID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countWaitingCallRows, runID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -716,6 +818,32 @@ func (q *Queries) HasUnbegunTurn(ctx context.Context, botGrn string) (bool, erro
 	return column_1, err
 }
 
+const heldRun = `-- name: HeldRun :one
+SELECT kind, outside, by_person FROM bot_runs
+WHERE id = $1 AND bot_grn = $2 AND ended_at IS NULL
+FOR SHARE
+`
+
+type HeldRunParams struct {
+	ID     pgtype.UUID
+	BotGrn string
+}
+
+type HeldRunRow struct {
+	Kind     string
+	Outside  bool
+	ByPerson bool
+}
+
+// The run a write is made in, held so that its mark does not change
+// before that write is committed.
+func (q *Queries) HeldRun(ctx context.Context, arg HeldRunParams) (HeldRunRow, error) {
+	row := q.db.QueryRow(ctx, heldRun, arg.ID, arg.BotGrn)
+	var i HeldRunRow
+	err := row.Scan(&i.Kind, &i.Outside, &i.ByPerson)
+	return i, err
+}
+
 const holdRun = `-- name: HoldRun :one
 SELECT id FROM bot_runs WHERE id = $1 FOR NO KEY UPDATE
 `
@@ -837,7 +965,9 @@ func (q *Queries) LockGivenTurn(ctx context.Context, arg LockGivenTurnParams) (L
 
 const lockRunToEnd = `-- name: LockRunToEnd :one
 SELECT kind, coalesce(ended, '')::text AS ended, (stop_at IS NOT NULL)::boolean AS told,
-    (restarted_at IS NOT NULL OR EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS gone_on
+    (restarted_at IS NOT NULL OR EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS gone_on,
+    EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
+        WHERE w.run_id = r.id AND i.of_type = 'call')::boolean AS of_call
 FROM bot_runs r
 WHERE r.id = $1 AND r.bot_grn = $2 AND r.session_id = $3::uuid
 FOR UPDATE
@@ -854,6 +984,7 @@ type LockRunToEndRow struct {
 	Ended  string
 	Told   bool
 	GoneOn bool
+	OfCall bool
 }
 
 func (q *Queries) LockRunToEnd(ctx context.Context, arg LockRunToEndParams) (LockRunToEndRow, error) {
@@ -864,6 +995,7 @@ func (q *Queries) LockRunToEnd(ctx context.Context, arg LockRunToEndParams) (Loc
 		&i.Ended,
 		&i.Told,
 		&i.GoneOn,
+		&i.OfCall,
 	)
 	return i, err
 }
@@ -1028,6 +1160,70 @@ func (q *Queries) NameSince(ctx context.Context, of []string) ([]NameSinceRow, e
 	return items, nil
 }
 
+const namedRows = `-- name: NamedRows :many
+SELECT i.of_type, i.started, (i.done_at IS NOT NULL)::boolean AS put_away, c.run_id,
+    (r.id IS NULL OR r.stop_at IS NOT NULL)::boolean AS over,
+    (r.id IS NOT NULL AND r.ended_at IS NULL)::boolean AS open,
+    coalesce(r.conversation, '')::text AS conversation, r.task_id
+FROM inbox_rows i
+LEFT JOIN connection_calls c ON i.of_type = 'call' AND c.org_grn = i.org_grn AND c.id = i.of_id
+LEFT JOIN bot_runs r ON r.id = c.run_id
+WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.id = ANY($3::uuid[])
+ORDER BY i.id
+FOR UPDATE OF i
+`
+
+type NamedRowsParams struct {
+	Who    string
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type NamedRowsRow struct {
+	OfType       string
+	Started      bool
+	PutAway      bool
+	RunID        pgtype.UUID
+	Over         bool
+	Open         bool
+	Conversation string
+	TaskID       pgtype.UUID
+}
+
+// The rows a computer names, held, with the run that asked where one is
+// of a call.
+// Of a row of a call, open is that the run that asked has not ended,
+// and over that no run can follow it: it was told to stop or is kept no
+// longer.
+func (q *Queries) NamedRows(ctx context.Context, arg NamedRowsParams) ([]NamedRowsRow, error) {
+	rows, err := q.db.Query(ctx, namedRows, arg.Who, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NamedRowsRow
+	for rows.Next() {
+		var i NamedRowsRow
+		if err := rows.Scan(
+			&i.OfType,
+			&i.Started,
+			&i.PutAway,
+			&i.RunID,
+			&i.Over,
+			&i.Open,
+			&i.Conversation,
+			&i.TaskID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newDeskRun = `-- name: NewDeskRun :one
 INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, task_id, conversation, depth,
     task_version, renewed_at)
@@ -1061,6 +1257,42 @@ func (q *Queries) NewDeskRun(ctx context.Context, arg NewDeskRunParams) (pgtype.
 		arg.TaskID,
 		arg.Conversation,
 		arg.Depth,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const newFollowRun = `-- name: NewFollowRun :one
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, task_id,
+    conversation, depth, task_version, renewed_at)
+SELECT r.org_grn, r.bot_grn, r.kind, $1::uuid, $2::uuid, $3, $4, r.by_person,
+    r.task_id, NULLIF($5::text, ''), $6::integer,
+    (SELECT t.version FROM tasks t WHERE t.org_grn = r.org_grn AND t.id = r.task_id), now()
+FROM bot_runs r WHERE r.id = $7
+RETURNING id
+`
+
+type NewFollowRunParams struct {
+	SessionID    pgtype.UUID
+	RequestID    pgtype.UUID
+	AfterID      pgtype.UUID
+	Outside      bool
+	Conversation string
+	Depth        int32
+	FromRun      pgtype.UUID
+}
+
+// A run of the session that takes after from_run, and no turn.
+func (q *Queries) NewFollowRun(ctx context.Context, arg NewFollowRunParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, newFollowRun,
+		arg.SessionID,
+		arg.RequestID,
+		arg.AfterID,
+		arg.Outside,
+		arg.Conversation,
+		arg.Depth,
+		arg.FromRun,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -1238,6 +1470,20 @@ WHERE id IN (SELECT row_id FROM bot_run_rows WHERE run_id = $1)
 func (q *Queries) RestartRun(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, restartRun, id)
 	return err
+}
+
+const rowsInOpenRun = `-- name: RowsInOpenRun :one
+SELECT EXISTS (
+    SELECT 1 FROM bot_run_rows w JOIN bot_runs r ON r.id = w.run_id
+    WHERE w.row_id = ANY($1::uuid[]) AND r.ended_at IS NULL
+)::boolean
+`
+
+func (q *Queries) RowsInOpenRun(ctx context.Context, ids []pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, rowsInOpenRun, ids)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const runAskers = `-- name: RunAskers :many
@@ -1580,27 +1826,52 @@ func (q *Queries) RunsAskedBy(ctx context.Context, arg RunsAskedByParams) ([]pgt
 }
 
 const runsOfConversation = `-- name: RunsOfConversation :many
-SELECT r.outside,
+WITH RECURSIVE family AS (
+    SELECT s.id FROM bot_runs s
+    WHERE s.id = $1 OR s.bot_grn = $2 AND s.conversation = $3::text
+    UNION
+    SELECT l.id FROM family f
+    CROSS JOIN LATERAL (
+        SELECT a.after_id AS id FROM bot_runs a WHERE a.id = f.id
+        UNION ALL
+        SELECT n.id FROM bot_runs n WHERE n.after_id = f.id
+        UNION ALL
+        SELECT c.run_id FROM bot_run_rows w
+        JOIN inbox_rows i ON i.id = w.row_id AND i.of_type = 'call'
+        JOIN connection_calls c ON c.id = i.of_id
+        WHERE w.run_id = f.id
+        UNION ALL
+        SELECT w.run_id FROM connection_calls c
+        JOIN inbox_rows i ON i.owner_grn = c.bot_grn AND i.of_type = 'call' AND i.of_id = c.id
+        JOIN bot_run_rows w ON w.row_id = i.id
+        WHERE c.run_id = f.id
+    ) l
+    WHERE l.id IS NOT NULL
+)
+SELECT r.outside, r.depth,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id AND NOT a.added_midway)::text[] AS askers
-FROM bot_runs r
-WHERE r.bot_grn = $1 AND r.conversation = $2::text
-  AND (coalesce(r.ended, '') NOT IN ('not_begun', 'not_chosen') OR r.outside)
+FROM family f JOIN bot_runs r ON r.id = f.id AND r.bot_grn = $2
+WHERE r.id = $1 OR coalesce(r.ended, '') NOT IN ('not_begun', 'not_chosen') OR r.outside
 `
 
 type RunsOfConversationParams struct {
+	ID           pgtype.UUID
 	BotGrn       string
 	Conversation string
 }
 
 type RunsOfConversationRow struct {
 	Outside bool
+	Depth   int32
 	Askers  []string
 }
 
-// The runs of one conversation of the bot, as ConversationRuns answers
-// them.
+// The run, every run of its conversation, and every run garam knows to
+// go with one of those: the one it went on in place of or that went on in
+// place of it, and the one whose calls it was begun for or that was begun
+// for its calls; with who asked in each from its start.
 func (q *Queries) RunsOfConversation(ctx context.Context, arg RunsOfConversationParams) ([]RunsOfConversationRow, error) {
-	rows, err := q.db.Query(ctx, runsOfConversation, arg.BotGrn, arg.Conversation)
+	rows, err := q.db.Query(ctx, runsOfConversation, arg.ID, arg.BotGrn, arg.Conversation)
 	if err != nil {
 		return nil, err
 	}
@@ -1608,7 +1879,7 @@ func (q *Queries) RunsOfConversation(ctx context.Context, arg RunsOfConversation
 	var items []RunsOfConversationRow
 	for rows.Next() {
 		var i RunsOfConversationRow
-		if err := rows.Scan(&i.Outside, &i.Askers); err != nil {
+		if err := rows.Scan(&i.Outside, &i.Depth, &i.Askers); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2061,6 +2332,8 @@ FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
 WHERE r.bot_grn = $1 AND a.who_grn = $2
   AND r.kind IN ('given', 'automation', 'wait') AND r.begun_at > now() - interval '1 hour'
   AND r.split_from IS NULL
+  AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
+      WHERE w.run_id = r.id AND i.of_type = 'call')
 `
 
 type StartsOfAskerParams struct {
@@ -2085,6 +2358,8 @@ SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest F
 WHERE bot_grn = $1 AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
   AND split_from IS NULL
   AND (ended IS DISTINCT FROM 'not_chosen' OR outside)
+  AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
+      WHERE w.run_id = bot_runs.id AND i.of_type = 'call')
 `
 
 type StartsOfBotRow struct {
@@ -2101,9 +2376,11 @@ func (q *Queries) StartsOfBot(ctx context.Context, botGrn string) (StartsOfBotRo
 
 const startsOfOrg = `-- name: StartsOfOrg :one
 SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
-WHERE org_grn = $1 AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
+WHERE bot_runs.org_grn = $1 AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
   AND split_from IS NULL
   AND (ended IS DISTINCT FROM 'not_chosen' OR outside)
+  AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
+      WHERE w.run_id = bot_runs.id AND i.of_type = 'call')
 `
 
 type StartsOfOrgRow struct {

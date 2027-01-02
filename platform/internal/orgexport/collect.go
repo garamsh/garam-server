@@ -48,6 +48,10 @@ func (w *collecting) Write(p []byte) (int, error) { return w.to.Files[w.at].Writ
 // Pass implements [Writer].
 func (c *Collected) Pass(item Item) { c.Passed = append(c.Passed, item) }
 
+// LeaveOutOlder implements [Writer]. One thing has no older ones to
+// leave out.
+func (c *Collected) LeaveOutOlder(int) {}
+
 // Only answers the one file that was written, and false where the thing
 // did not open and none was.
 func (c *Collected) Only() ([]byte, bool, error) {

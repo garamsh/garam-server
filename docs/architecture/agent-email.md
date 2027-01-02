@@ -39,16 +39,33 @@ of an email into its thread, sealed, with an Inbox row of the bot and of
 its responsible person, its attachments counted in the organization's
 storage. `serve api` takes where `GARAM_EMAIL_IN_*` says where from, and
 `garam email retry` takes again what was set aside.
-**Decided, not built:** asking an administrator for a domain; the
-permission check after the rows, and the actions `iam:email.send` and
-`iam:email.read`; the Inbox rows and `org_changes` rows of a stop and an
-end; reading what was kept, and leaving a bot's list without the rows its
-askers may not read, since no operation lists an Inbox or a thread;
+**Built, and run by nothing yet:** what looks at domains, since `serve
+api` does not sweep and a deployment has no adapter of a mail service's
+domains; it connects no domain, and answers `email_unconfigured` to what
+needs one. So no email is taken for a domain yet.
+**Built: what goes.** A bot asks for a send with its credential or a
+run's token, the one function judges it, and one that waits is pressed by
+the responsible person. It goes by the port `Outbox`, whose adapter is
+SMTP, with copies of the pages and files the bot may read, and `serve
+api` sweeps what is due. What bounces or is reported is taken from the
+service's events, takes the address off, tells the administrators and
+stops an organization that reaches a threshold; `garam email
+status|stop|resume` is an operator's hand on that. A company's data file
+holds the domains, addresses, settings, readers and kept emails, and no
+email garam itself sends has a From on a domain that is a company's. No
+run is given an email yet, so a send that answers one is answered as not
+found.
+
+**Decided, not built:** giving a run an email; asking an administrator
+for a domain; the permission check after the rows, and the action
+`iam:email.read`; the Inbox rows and `org_changes` rows of an address's
+end; reading what was received, and what a bot's token reads of what was
+sent; leaving a bot's list without the rows its askers may not read;
 deleting a bot's email, with the bot or without it, so a deletion that
-asks for it is refused; forwarded addresses; sending, and what is kept of
-a sent email; how many emails wait at the source and how old the oldest
-is, which the queue's own measures say; telling the responsible person
-that a reader was added or that another now answers.
+asks for it is refused; forwarded addresses; how many emails wait at the
+source and how old the oldest is, which the queue's own measures say;
+telling the responsible person that a reader was added or that another
+now answers.
 
 ## Current decisions
 
@@ -130,8 +147,8 @@ that a reader was added or that another now answers.
 - Spam keeps no attachment and has no Inbox row. Where the service's
   virus check did not answer, that is kept apart, and what such an email
   holds beside its text goes to no bot.
-- Not built: releasing or deleting what is held, and deleting spam after
-  30 days.
+- Spam is deleted 30 days after it came, with its attachments.
+- Not built: releasing or deleting what is held.
 
 ### Keeping
 
@@ -152,6 +169,11 @@ that a reader was added or that another now answers.
 - Email is the organization's. It stays, read by nobody, where a
   registration, a member or an account ends, until an administrator names
   who is responsible or deletes it. No log holds an address or a word.
+- Spam and what a send that reached nobody said have a term of 30 days,
+  from when it came or ended. The send stays as a record. What was sent,
+  came back, has no known outcome or was ended without one is not deleted
+  for its age
+  ([ADR-0493](./adr/0493-what-a-send-that-did-not-go-said-is-deleted-thirty-days-after-it-ended.md)).
 
 ### Sending
 
@@ -160,6 +182,9 @@ that a reader was added or that another now answers.
   words, one to an address nobody in the conversation wrote waits. What
   waits is pressed as it was shown. An email is handed to the service
   once at the most.
+- A send from a domain that was not looked at in the last 3 hours is
+  delayed, as one from a doubted domain is, and goes after the next
+  look.
 - Addresses are counted in the last 24 hours for a bot, an organization
   and the deployment. An organization is a division of its own at the
   mail service. One whose email comes back or is reported too often is
@@ -177,6 +202,9 @@ that a reader was added or that another now answers.
 - Why the mail service's verification is not the proof, why a send is
   judged by a row and not by an address in words, and why the bucket
   alone would not do: ADR-0476 §Rejected alternatives.
+- The From of garam's own email is refused on a domain a company has
+  proved, not on one only asked for: anyone can ask for a name, and
+  asking for garam's own would stop every invitation.
 
 ## Open questions
 

@@ -208,7 +208,7 @@ INSERT INTO email_org_states (org_grn, digest_key_sealed, key_version) VALUES ($
 -- HeldAddresses are those the bot holds, with what became of each one's
 -- domain.
 -- name: HeldAddresses :many
-SELECT a.id, a.kind, a.name_sealed, a.key_version, d.state AS domain_state
+SELECT a.id, a.kind, a.name_sealed, a.key_version, d.state AS domain_state, d.looked_at
 FROM email_address_holders h
 JOIN email_addresses a ON a.id = h.address_id
 JOIN email_domains d ON d.id = a.domain_id
@@ -354,7 +354,10 @@ DELETE FROM email_take_failures WHERE tried_at < @before;
 -- its sealed text.
 -- name: EmailBytes :one
 SELECT ((SELECT coalesce(sum(size), 0) FROM email_attachments a WHERE a.org_grn = @org_grn)
-    + (SELECT coalesce(sum(octet_length(content_sealed)), 0) FROM emails e WHERE e.org_grn = @org_grn))::bigint;
+    + (SELECT coalesce(sum(size), 0) FROM (
+        SELECT DISTINCT copy, number, size FROM email_send_attachments c WHERE c.org_grn = @org_grn) copies)
+    + (SELECT coalesce(sum(octet_length(content_sealed)), 0) FROM emails e WHERE e.org_grn = @org_grn)
+    + (SELECT coalesce(sum(octet_length(content_sealed)), 0) FROM email_sends s WHERE s.org_grn = @org_grn))::bigint;
 
 -- name: KeepThreadID :exec
 INSERT INTO email_thread_ids (org_grn, bot_grn, id_digest, thread_id) VALUES ($1, $2, $3, $4)
@@ -414,4 +417,404 @@ ON CONFLICT (object) DO UPDATE SET due_from = excluded.due_from;
 DELETE FROM email_object_deletions WHERE object = ANY(@objects::text[]);
 
 -- name: DueDeletions :many
-SELECT object FROM email_object_deletions WHERE due_from <= now() ORDER BY due_from, object LIMIT $1;
+SELECT object, due_from FROM email_object_deletions
+WHERE due_from <= now() AND (due_from, object) > (@after_due::timestamptz, @after_object::text)
+ORDER BY due_from, object LIMIT @most;
+
+-- One send at a time counts what the deployment has sent.
+-- name: HoldSending :exec
+SELECT pg_advisory_xact_lock(hashtextextended('email sends', 0));
+
+-- name: SendByID :one
+SELECT * FROM email_sends WHERE org_grn = $1 AND bot_grn = $2 AND id = $3;
+
+-- name: SendingStopped :one
+SELECT EXISTS (SELECT 1 FROM email_sending_states WHERE org_grn = $1 AND stopped_at IS NOT NULL);
+
+-- EmailToAnswer is one a list or a thread has, which a held one is not.
+-- name: EmailToAnswer :one
+SELECT thread_id, sender_known, content_sealed, key_version FROM emails
+WHERE org_grn = $1 AND bot_grn = $2 AND id = $3 AND NOT held;
+
+-- name: SenderNames :one
+SELECT o.name AS org_name, coalesce(r.name, '')::text AS bot_name
+FROM orgs o
+LEFT JOIN registered_bots r ON r.org_grn = o.grn AND r.grn = @bot_grn
+WHERE o.grn = @org_grn;
+
+-- name: ReturnsOf :many
+SELECT kind FROM email_returns WHERE org_grn = @org_grn AND address_digest = ANY(@digests::bytea[]);
+
+-- name: CountSentTo :one
+SELECT
+    (SELECT count(*) FROM email_send_addresses b WHERE b.org_grn = @org_grn AND b.bot_grn = @bot_grn
+        AND b.counted_at > @since)::integer AS bot,
+    (SELECT count(*) FROM email_send_addresses o WHERE o.org_grn = @org_grn AND o.counted_at > @since)::integer AS org,
+    (SELECT count(*) FROM email_send_addresses d WHERE d.counted_at > @since)::integer AS deployment;
+
+-- The three below answer when the nth oldest that counts was counted,
+-- by which a limit has room again.
+-- name: NthOfBot :one
+SELECT counted_at FROM email_send_addresses
+WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND counted_at > @since
+ORDER BY counted_at OFFSET @skip::integer LIMIT 1;
+
+-- name: NthOfOrg :one
+SELECT counted_at FROM email_send_addresses
+WHERE org_grn = @org_grn AND counted_at > @since
+ORDER BY counted_at OFFSET @skip::integer LIMIT 1;
+
+-- name: NthOfDeployment :one
+SELECT counted_at FROM email_send_addresses
+WHERE counted_at > @since
+ORDER BY counted_at OFFSET @skip::integer LIMIT 1;
+
+-- name: InsertSend :exec
+INSERT INTO email_sends (key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, automatic,
+    answers_email, request_digest, size, attachments, created_at, state_at, content_sealed, key_version,
+    asked_by, was_delayed)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18);
+
+-- name: InsertSendAddress :exec
+INSERT INTO email_send_addresses (send_key, number, org_grn, bot_grn, address_digest, counted_at)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: InsertSendRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
+VALUES (@owner_grn, @org_grn::text, @kind::text, @link, @thread_id, 'email_send', @of_id::uuid) ON CONFLICT DO NOTHING;
+
+-- name: SettleSend :one
+UPDATE email_sends SET state = @state, state_at = now(), service_id = sqlc.narg('service_id')
+WHERE org_grn = @org_grn AND key = @key AND state = 'sending'
+RETURNING bot_grn, thread_id, why, was_delayed;
+
+-- The sends that are not at their end, by the index of them: the ended
+-- ones grow without bound.
+-- name: CountSendsByState :many
+SELECT state, count(*) AS sends FROM email_sends
+WHERE state IN ('waiting', 'delayed', 'sending', 'unclear') GROUP BY state;
+
+-- CountWaiting is what waits of a bot and of its organization, and since
+-- when the oldest of each.
+-- name: CountWaiting :one
+SELECT count(*) FILTER (WHERE bot_grn = @bot_grn) AS bot,
+    count(*) AS org,
+    coalesce(min(created_at) FILTER (WHERE bot_grn = @bot_grn), now())::timestamptz AS bot_since,
+    coalesce(min(created_at), now())::timestamptz AS org_since
+FROM email_sends WHERE org_grn = @org_grn AND state = 'waiting';
+
+-- DueSends are those time or their domain has something to do to. Each
+-- organization's first comes before any's second, so that what fails of
+-- one keeps no other waiting.
+-- name: DueSends :many
+SELECT org_grn, bot_grn, id, (state = 'delayed')::boolean AS delayed FROM (
+    SELECT s.org_grn, s.bot_grn, s.id, s.state, s.state_at, s.key,
+        row_number() OVER (PARTITION BY s.org_grn ORDER BY s.state_at, s.key) AS turn
+    FROM email_sends s
+    LEFT JOIN (
+        SELECT h.org_grn, h.bot_grn, h.address_id, d.state, d.looked_at FROM email_address_holders h
+        JOIN email_addresses a ON a.id = h.address_id
+        JOIN email_domains d ON d.id = a.domain_id
+        WHERE h.held_until IS NULL
+    ) f ON f.org_grn = s.org_grn AND f.bot_grn = s.bot_grn AND f.address_id = s.address_id
+    WHERE s.state IN ('waiting', 'delayed', 'sending') AND (
+        (s.state = 'waiting' AND s.created_at <= @lapsed_before)
+        OR (s.state = 'sending' AND s.state_at <= @lost_before)
+        OR (s.state <> 'sending' AND coalesce(f.state, 'ended') NOT IN ('connected', 'doubted'))
+        OR (s.state = 'delayed' AND f.state = 'connected' AND f.looked_at > @looked_after::timestamptz))
+) due
+ORDER BY turn, state_at, key
+LIMIT @most::integer;
+
+-- name: SendsOfBot :many
+SELECT * FROM email_sends
+WHERE org_grn = @org_grn AND bot_grn = @bot_grn
+    AND (@state::text = '' OR state = @state)
+    AND (sqlc.narg(thread_id)::uuid IS NULL OR thread_id = sqlc.narg(thread_id))
+    AND (sqlc.narg(after_at)::timestamptz IS NULL
+        OR (created_at, key) < (sqlc.narg(after_at), sqlc.narg(after_key)::uuid))
+ORDER BY created_at DESC, key DESC
+LIMIT @most::integer;
+
+-- name: PressSend :exec
+UPDATE email_sends SET state = @state, state_at = @state_at, automatic = @automatic, again = sqlc.narg(again),
+    was_delayed = was_delayed OR @state::text = 'delayed'
+WHERE org_grn = @org_grn AND key = @key;
+
+-- UncountSendAddresses takes a send out of the limits until it is pressed.
+-- name: UncountSendAddresses :exec
+UPDATE email_send_addresses SET counted_at = NULL WHERE org_grn = @org_grn AND send_key = @send_key;
+
+-- name: RewriteSend :exec
+UPDATE email_sends SET content_sealed = @content_sealed, key_version = @key_version, size = @size
+WHERE org_grn = @org_grn AND key = @key;
+
+-- name: DeleteSendAddresses :exec
+DELETE FROM email_send_addresses WHERE org_grn = @org_grn AND send_key = @send_key;
+
+-- name: DeleteSendRows :exec
+DELETE FROM inbox_rows WHERE org_grn = @org_grn::text AND of_type = 'email_send' AND of_id = @of_id::uuid AND kind = 'request';
+
+-- A return names its send by a tag or by the service's ID.
+-- name: SendOfReturn :one
+SELECT org_grn, bot_grn, key FROM email_sends
+WHERE key = ANY(@keys::uuid[]) OR (@service_id::text <> '' AND service_id = @service_id)
+LIMIT 1;
+
+-- name: SendByKey :one
+SELECT * FROM email_sends WHERE org_grn = $1 AND key = $2;
+
+-- name: MarkReturned :execrows
+UPDATE email_send_addresses SET returned = @kind::text, report = sqlc.narg(report)
+WHERE org_grn = @org_grn AND send_key = @send_key AND address_digest = @address_digest
+    AND returned IS DISTINCT FROM 'complaint'
+    AND NOT (returned IS NOT DISTINCT FROM 'bounce' AND @kind::text = 'suppressed');
+
+-- A report is never made less of by a bounce that follows it, and one
+-- that is certain takes the place of an estimated one.
+-- name: KeepReturn :exec
+INSERT INTO email_returns (org_grn, address_digest, kind, at, estimated)
+VALUES (@org_grn, @address_digest, @kind, @at, @estimated)
+ON CONFLICT (org_grn, address_digest) DO UPDATE SET kind = excluded.kind, at = excluded.at, estimated = excluded.estimated
+WHERE email_returns.kind <> 'complaint'
+    OR (email_returns.estimated AND excluded.kind = 'complaint' AND NOT excluded.estimated);
+
+-- name: ReturnSend :exec
+UPDATE email_sends SET state = 'returned', state_at = @state_at
+WHERE org_grn = @org_grn AND key = @key AND state IN ('sent', 'unclear');
+
+-- What came back counts towards a stop from when sending was last
+-- resumed. A report of several addresses is one. Only the latest rows
+-- the counts are over are read.
+-- name: CountReturned :one
+SELECT count(*) FILTER (WHERE returned IN ('bounce', 'complaint') AND n <= @returns_over::integer) AS returns,
+    count(DISTINCT coalesce(report, send_key::text))
+        FILTER (WHERE returned = 'complaint' AND n <= @reports_over::integer) AS reports
+FROM (
+    SELECT latest.returned, latest.report, latest.send_key,
+        row_number() OVER (ORDER BY latest.counted_at DESC, latest.send_key, latest.number) AS n
+    FROM (
+        SELECT a.returned, a.report, a.send_key, a.number, a.counted_at
+        FROM email_send_addresses a
+        WHERE a.org_grn = @org_grn AND a.counted_at IS NOT NULL
+            AND a.counted_at > coalesce((SELECT s.resumed_at FROM email_sending_states s WHERE s.org_grn = @org_grn),
+                '-infinity'::timestamptz)
+        ORDER BY a.counted_at DESC, a.send_key, a.number
+        LIMIT greatest(@returns_over::integer, @reports_over::integer)
+    ) latest
+) last;
+
+-- name: StopSending :execrows
+INSERT INTO email_sending_states (org_grn, stopped_at) VALUES (@org_grn, @at)
+ON CONFLICT (org_grn) DO UPDATE SET stopped_at = excluded.stopped_at
+WHERE email_sending_states.stopped_at IS NULL;
+
+-- name: ResumeSending :execrows
+UPDATE email_sending_states SET stopped_at = NULL, resumed_at = @at
+WHERE org_grn = @org_grn AND stopped_at IS NOT NULL;
+
+-- name: SendingState :one
+SELECT stopped_at, resumed_at FROM email_sending_states WHERE org_grn = $1;
+
+-- name: RecordSendingChange :exec
+INSERT INTO org_changes (org_grn, event, kind, actor_kind)
+VALUES (@org_grn::text, @event::text, 'organization', 'garam');
+
+-- name: Administrators :many
+SELECT user_grn FROM org_members
+WHERE org_grn = $1 AND role IN ('owner', 'admin') AND suspended_at IS NULL
+ORDER BY user_grn;
+
+-- name: ReturnKindOf :one
+SELECT kind, estimated FROM email_returns WHERE org_grn = $1 AND address_digest = $2;
+
+-- name: DeleteBounce :exec
+DELETE FROM email_returns WHERE org_grn = $1 AND address_digest = $2 AND (kind = 'bounce' OR estimated);
+
+-- name: OrgExists :one
+SELECT EXISTS (SELECT 1 FROM orgs WHERE grn = $1);
+
+-- name: InsertSendAttachment :exec
+INSERT INTO email_send_attachments (send_key, number, org_grn, size, copy, what_sealed, file_key_sealed, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- name: SendAttachments :many
+SELECT * FROM email_send_attachments WHERE org_grn = $1 AND send_key = $2 ORDER BY number;
+
+-- name: ExportDomains :many
+SELECT d.id::text AS key, json_strip_nulls(json_build_object('id', d.id, 'organization', d.org_grn, 'name', d.name,
+    'state', d.state, 'receives', d.receives, 'records', d.records, 'changes', d.changes, 'connectedAt', d.created_at, 'connectedBy', nullif(d.connected_by, ''))) AS value
+FROM email_domains d
+WHERE d.org_grn = @org_grn AND NOT d.org_gone AND d.id::text > @after::text
+ORDER BY d.id::text LIMIT @most;
+
+-- name: ExportAddresses :many
+SELECT a.id, d.name AS domain, a.domain_id, a.kind, a.name_sealed, a.key_version, a.created_at
+FROM email_addresses a JOIN email_domains d ON d.id = a.domain_id
+WHERE a.org_grn = @org_grn AND a.id::text > @after::text
+ORDER BY a.id::text LIMIT @most;
+
+-- name: ExportHolders :many
+SELECT (h.address_id::text || ' ' || extract(epoch from h.held_from))::text AS key,
+    json_strip_nulls(json_build_object('addressId', h.address_id, 'bot', h.bot_grn, 'from', h.held_from, 'until', h.held_until)) AS value
+FROM email_address_holders h
+WHERE h.org_grn = @org_grn AND (h.address_id::text || ' ' || extract(epoch from h.held_from)) > @after::text
+ORDER BY (h.address_id::text || ' ' || extract(epoch from h.held_from)) LIMIT @most;
+
+-- name: ExportSettings :many
+SELECT s.bot_grn AS key, json_build_object('bot', s.bot_grn, 'enabled', s.enabled, 'value', s.value, 'version', s.version) AS value
+FROM email_settings s
+WHERE s.org_grn = @org_grn AND s.bot_grn > @after::text
+ORDER BY s.bot_grn LIMIT @most;
+
+-- name: ExportReaders :many
+SELECT (r.bot_grn || ' ' || r.reader_grn)::text AS key, json_build_object('bot', r.bot_grn, 'reader', r.reader_grn) AS value
+FROM email_readers r
+WHERE r.org_grn = @org_grn AND (r.bot_grn || ' ' || r.reader_grn) > @after::text
+ORDER BY (r.bot_grn || ' ' || r.reader_grn) LIMIT @most;
+
+-- name: ExportSendingState :many
+SELECT e.org_grn AS key, json_strip_nulls(json_build_object('stoppedAt', e.stopped_at, 'resumedAt', e.resumed_at)) AS value
+FROM email_sending_states e
+WHERE e.org_grn = @org_grn AND e.org_grn > @after::text
+ORDER BY e.org_grn LIMIT @most;
+
+-- name: ExportThreads :many
+SELECT t.id::text AS key, json_build_object('id', t.id, 'bot', t.bot_grn, 'createdAt', t.created_at, 'lastAt', t.last_at) AS value
+FROM email_threads t
+WHERE t.org_grn = @org_grn AND t.id::text > @after::text
+ORDER BY t.id::text LIMIT @most;
+
+-- name: ExportEmails :many
+SELECT id, org_grn, bot_grn, thread_id, address_id, received_at, spam, virus, sender_known, automatic, cut,
+    attachments_dropped, repeated, content_sealed, key_version
+FROM emails
+WHERE org_grn = @org_grn AND NOT spam AND NOT held AND id::text > @after::text
+    AND (received_at, id) >= (@since_at::timestamptz, @since_id::uuid)
+ORDER BY id::text LIMIT @most;
+
+-- name: ExportEmailAttachments :many
+SELECT number, size, file_key_sealed, key_version FROM email_attachments
+WHERE org_grn = @org_grn AND email_id = @email_id
+ORDER BY number;
+
+-- name: ExportSends :many
+SELECT * FROM email_sends
+WHERE org_grn = @org_grn AND cleared_at IS NULL AND key::text > @after::text
+    AND (created_at, key) >= (@since_at::timestamptz, @since_id::uuid)
+ORDER BY key::text LIMIT @most;
+
+-- name: ExportEmailRecords :many
+SELECT id::text AS key, json_build_object('id', id, 'organization', org_grn, 'bot', bot_grn, 'thread', thread_id,
+    'addressId', address_id, 'receivedAt', received_at, 'virus', virus, 'senderKnown', sender_known,
+    'automatic', automatic, 'cut', cut, 'attachmentsDropped', attachments_dropped, 'repeated', repeated) AS value
+FROM emails
+WHERE org_grn = @org_grn AND NOT spam AND NOT held AND id::text > @after::text
+ORDER BY id::text LIMIT @most;
+
+-- name: ExportSendRecords :many
+SELECT key::text AS key, json_strip_nulls(json_build_object('messageId', key, 'id', id, 'organization', org_grn,
+    'bot', bot_grn, 'thread', thread_id, 'addressId', address_id, 'state', state, 'why', why, 'automatic', automatic,
+    'answersEmail', answers_email, 'createdAt', created_at, 'stateAt', state_at, 'again', again, 'contentDeletedAt', cleared_at)) AS value
+FROM email_sends
+WHERE org_grn = @org_grn AND key::text > @after::text
+ORDER BY key::text LIMIT @most;
+
+-- The times the lists of a file write are in UTC, whatever zone the
+-- server keeps.
+-- name: SayUTC :exec
+SET LOCAL TIME ZONE 'UTC';
+
+-- ExportOldestKept answers the oldest email of the newest @skip + 1, which
+-- is where a file that holds no more begins.
+-- name: ExportOldestKept :one
+SELECT at::timestamptz AS at, id::uuid AS id FROM (
+    SELECT e.received_at AS at, e.id FROM emails e WHERE e.org_grn = @org_grn AND NOT e.spam AND NOT e.held
+    UNION ALL
+    SELECT s.created_at AS at, s.key AS id FROM email_sends s WHERE s.org_grn = @org_grn AND s.cleared_at IS NULL
+) m
+ORDER BY at DESC, id DESC OFFSET @skip LIMIT 1;
+
+-- name: ExportEmailCount :one
+SELECT ((SELECT count(*) FROM emails e WHERE e.org_grn = @org_grn AND NOT e.spam AND NOT e.held)
+    + (SELECT count(*) FROM email_sends s WHERE s.org_grn = @org_grn AND s.cleared_at IS NULL))::bigint AS emails;
+
+-- name: ExportAddress :one
+SELECT a.id, d.name AS domain, a.name_sealed, a.key_version
+FROM email_addresses a JOIN email_domains d ON d.id = a.domain_id
+WHERE a.org_grn = @org_grn AND a.id = @id;
+
+-- name: CompanysDomain :one
+SELECT EXISTS (SELECT 1 FROM email_domains
+WHERE name = @name AND NOT org_gone AND state IN ('connected', 'doubted', 'stopped'));
+
+-- A stop has a row of its own, which names the organization.
+-- name: InsertStopRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+VALUES (@owner_grn, @org_grn::text, 'event', @link, 'email_stop', @of_id::uuid);
+
+-- CloseSendsOfDomain refuses what has not gone from the addresses of a
+-- domain that ends.
+-- name: CloseSendsOfDomain :many
+UPDATE email_sends s SET state = 'refused', state_at = @state_at
+FROM email_addresses a
+WHERE a.id = s.address_id AND a.domain_id = @domain_id AND s.state IN ('waiting', 'delayed')
+RETURNING s.org_grn, s.bot_grn, s.key, s.thread_id, s.why, s.was_delayed;
+
+-- ExpiredEmail is what is due to be deleted for its age: spam by when it
+-- came, and a send that reached nobody by when it ended. Spam that a
+-- send not yet settled answers stays, as a press may read it. Each
+-- organization's first comes before any's second. What this pass could
+-- not delete is left out.
+-- name: ExpiredEmail :many
+SELECT org_grn, of, spam FROM (
+    SELECT org_grn, of, spam, at, row_number() OVER (PARTITION BY org_grn ORDER BY at, of) AS turn
+    FROM (
+        SELECT e.org_grn, e.id AS of, true AS spam, e.received_at AS at
+        FROM emails e WHERE e.spam AND e.received_at <= @spam_before
+            AND NOT EXISTS (SELECT 1 FROM email_sends a WHERE a.org_grn = e.org_grn AND a.answers_email = e.id
+                AND a.state IN ('waiting', 'delayed', 'sending', 'unclear'))
+        UNION ALL
+        SELECT s.org_grn, s.key AS of, false AS spam, s.state_at AS at
+        FROM email_sends s
+        WHERE s.state IN ('refused', 'lapsed', 'failed') AND s.cleared_at IS NULL
+            AND s.state_at <= @unsent_before
+    ) due
+    WHERE org_grn <> ALL(@skip_orgs::text[]) AND of <> ALL(@skip::uuid[])
+) turns
+ORDER BY turn, at, of LIMIT @most;
+
+-- HoldThreadOfEmail locks the thread before what is in it is deleted, in
+-- the order that deleting an organization takes them.
+-- name: HoldThreadOfEmail :exec
+SELECT t.id FROM email_threads t JOIN emails e ON e.org_grn = t.org_grn AND e.thread_id = t.id
+WHERE e.org_grn = @org_grn AND e.id = @id FOR UPDATE OF t;
+
+-- name: HoldThreadOfSend :exec
+SELECT t.id FROM email_threads t JOIN email_sends s ON s.org_grn = t.org_grn AND s.thread_id = t.id
+WHERE s.org_grn = @org_grn AND s.key = @key FOR UPDATE OF t;
+
+-- name: DeleteSpam :many
+DELETE FROM emails e WHERE e.org_grn = @org_grn AND e.id = @id AND e.spam AND e.received_at <= @before
+    AND NOT EXISTS (SELECT 1 FROM email_sends a WHERE a.org_grn = e.org_grn AND a.answers_email = e.id
+        AND a.state IN ('waiting', 'delayed', 'sending', 'unclear'))
+RETURNING e.thread_id;
+-- DeleteEmptyThread deletes a thread with neither an email nor a send, and
+-- so takes no send with it.
+-- name: DeleteEmptyThread :exec
+DELETE FROM email_threads t WHERE t.org_grn = @org_grn AND t.id = @id
+    AND NOT EXISTS (SELECT 1 FROM emails e WHERE e.org_grn = t.org_grn AND e.thread_id = t.id)
+    AND NOT EXISTS (SELECT 1 FROM email_sends s WHERE s.org_grn = t.org_grn AND s.thread_id = t.id);
+
+-- name: ClearSend :execrows
+UPDATE email_sends SET content_sealed = NULL, key_version = NULL, cleared_at = now()
+WHERE org_grn = @org_grn AND key = @key AND cleared_at IS NULL
+    AND state IN ('refused', 'lapsed', 'failed') AND state_at <= @before;
+
+-- name: DeleteClearedCopies :exec
+DELETE FROM email_send_attachments WHERE org_grn = @org_grn AND send_key = @send_key;
+
+-- An address that was counted stays, as a keyed digest: the limits and
+-- the counts towards a stop read it.
+-- name: DeleteUncountedAddresses :exec
+DELETE FROM email_send_addresses WHERE org_grn = @org_grn AND send_key = @send_key AND counted_at IS NULL;

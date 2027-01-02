@@ -398,7 +398,7 @@ WHERE owner_grn = @who AND org_grn = @org_grn::text AND task_id IS NOT NULL AND 
 
 -- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
-WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND gone_at IS NULL AND kind <> 'mail' AND read_at IS NULL AND done_at IS NULL
+WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND gone_at IS NULL AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND read_at IS NULL AND done_at IS NULL
     AND (@company::boolean OR kind <> 'company') AND (later IS NULL OR later <= now())
     AND (NOT @held::boolean OR task_id = ANY(@among::uuid[]) OR task_id IS NULL AND @links::boolean);
 
@@ -409,7 +409,7 @@ SELECT grn FROM cowork_parties WHERE org_grn = @org_grn AND grn = ANY(@whom::tex
 -- The rows of one's own among ids, of the organization where one is
 -- named.
 SELECT id, coalesce(org_grn, '')::text AS org_grn, task_id, of_type, of_id FROM inbox_rows
-WHERE owner_grn = @who AND kind <> 'mail' AND id = ANY(@ids::uuid[]) AND gone_at IS NULL
+WHERE owner_grn = @who AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY(@ids::uuid[]) AND gone_at IS NULL
     AND (@org_grn::text = '' OR org_grn = @org_grn::text OR org_grn IS NULL)
 ORDER BY id
 FOR UPDATE;
@@ -475,7 +475,7 @@ WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uu
 -- name: InboxOrgs :many
 -- The organizations of one's own rows among ids.
 SELECT DISTINCT org_grn::text AS org_grn FROM inbox_rows
-WHERE owner_grn = @who AND kind <> 'mail' AND id = ANY(@ids::uuid[]) AND org_grn IS NOT NULL;
+WHERE owner_grn = @who AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND id = ANY(@ids::uuid[]) AND org_grn IS NOT NULL;
 
 -- The rows that are of a link and of no task: what a service told
 -- (garam-server ADR-0467 decision 13), and what was done with the
@@ -913,3 +913,26 @@ WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
 SELECT count(DISTINCT p.grn) FROM cowork_parties p
 WHERE p.org_grn = @org_grn AND p.grn = ANY(@who::text[]) AND p.active
   AND NOT EXISTS (SELECT 1 FROM bot_switch_offs o WHERE o.bot_grn = p.grn);
+
+-- name: RunAskedRows :many
+-- The rows of the task that started the run, or a run it follows: the one
+-- it went on in place of, or whose calls it was begun for.
+WITH RECURSIVE asked AS (
+    SELECT @run_id::uuid AS id
+    UNION
+    SELECT p.id FROM asked a
+    CROSS JOIN LATERAL (
+        SELECT r.after_id AS id FROM bot_runs r WHERE r.id = a.id
+        UNION ALL
+        SELECT c.run_id FROM bot_run_rows w
+        JOIN inbox_rows i ON i.id = w.row_id AND i.of_type = 'call'
+        JOIN connection_calls c ON c.id = i.of_id
+        WHERE w.run_id = a.id
+    ) p
+    WHERE p.id IS NOT NULL
+)
+SELECT DISTINCT i.id, i.task_id, i.of_type, i.of_id
+FROM asked a
+JOIN bot_run_rows w ON w.run_id = a.id
+JOIN inbox_rows i ON i.id = w.row_id
+WHERE i.kind = 'task' AND i.task_id = @task_id::uuid;

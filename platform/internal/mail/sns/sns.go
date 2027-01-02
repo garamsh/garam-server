@@ -39,6 +39,10 @@ type Config struct {
 	// SNS signed it: any AWS account's topic is signed by SNS.
 	Topics       []string
 	Suppressions mail.SuppressionStore
+	// EmailTopics are those of the events of bots' email, apart from
+	// those above, and EmailEvent takes one of their messages.
+	EmailTopics []string
+	EmailEvent  func(ctx context.Context, message string) error
 	// Client fetches signing certificates and confirms subscriptions;
 	// nil is a client with a short timeout.
 	Client *http.Client
@@ -71,10 +75,19 @@ const maxMessage = 300 << 10
 
 // New answers a Handler for cfg.
 func New(cfg Config) (*Handler, error) {
-	if cfg.Suppressions == nil {
+	if len(cfg.Topics) > 0 && cfg.Suppressions == nil {
 		return nil, errorx.New(errorx.KindInvalidArgument, "a suppression store is required")
 	}
-	verifier, err := NewVerifier(cfg.Topics, cfg.Client)
+	if len(cfg.EmailTopics) > 0 && cfg.EmailEvent == nil {
+		return nil, errorx.New(errorx.KindInvalidArgument, "the events of bots' email need a taker")
+	}
+	// One topic's events are read one way.
+	for _, topic := range cfg.EmailTopics {
+		if slices.Contains(cfg.Topics, topic) {
+			return nil, errorx.New(errorx.KindInvalidArgument, "an SNS topic is named for both kinds of mail")
+		}
+	}
+	verifier, err := NewVerifier(slices.Concat(cfg.Topics, cfg.EmailTopics), cfg.Client)
 	if err != nil {
 		return nil, err
 	}
@@ -174,6 +187,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		h.cfg.Logger.InfoContext(ctx, "sns subscription confirmed", slog.String("topic", env.TopicArn))
 	case "Notification":
+		if slices.Contains(h.cfg.EmailTopics, env.TopicArn) {
+			if err := h.cfg.EmailEvent(ctx, env.Message); err != nil {
+				h.cfg.Logger.ErrorContext(ctx, "email event not taken", slog.String("error", err.Error()))
+				http.Error(w, "not taken", http.StatusServiceUnavailable)
+				return
+			}
+			break
+		}
 		n, err := h.take(ctx, env.Message)
 		if err != nil {
 			h.cfg.Logger.ErrorContext(ctx, "mail event not taken", slog.String("error", err.Error()))

@@ -187,6 +187,13 @@ SELECT p.org_grn, p.grn, @kind, p.instance_grn, @turn_id::uuid, @outside::boolea
 FROM placed_bots p WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND p.id = grn_id(@bot_grn)
 RETURNING id;
 
+-- The run a write is made in, held so that its mark does not change
+-- before that write is committed.
+-- name: HeldRun :one
+SELECT kind, outside, by_person FROM bot_runs
+WHERE id = @id AND bot_grn = @bot_grn AND ended_at IS NULL
+FOR SHARE;
+
 -- name: StopTurnsByThemselves :exec
 -- Writes the stop on the turn of each run StopRunsByThemselves would
 -- tell, which is where the process hears of it. It goes first, so that
@@ -405,7 +412,7 @@ INSERT INTO bot_run_rows (run_id, row_id)
 SELECT @to_run::uuid, w.row_id FROM bot_run_rows w WHERE w.run_id = @from_run::uuid
 ON CONFLICT DO NOTHING;
 
--- name: RunsOfConversation :many
+-- name: ConversationSoFar :many
 -- The runs of one conversation of the bot, as ConversationRuns answers
 -- them.
 SELECT r.outside,
@@ -439,22 +446,28 @@ SELECT pg_advisory_xact_lock(hashtextextended('bot_starts ' || @org_grn::text, 0
 -- so that nobody its owner passes over uses up the bot's starts. A marked
 -- one was read from, and counts.
 SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
-WHERE org_grn = @org_grn AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
+WHERE bot_runs.org_grn = @org_grn AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
   AND split_from IS NULL
-  AND (ended IS DISTINCT FROM 'not_chosen' OR outside);
+  AND (ended IS DISTINCT FROM 'not_chosen' OR outside)
+  AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
+      WHERE w.run_id = bot_runs.id AND i.of_type = 'call');
 
 -- name: StartsOfBot :one
 SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
 WHERE bot_grn = @bot_grn AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
   AND split_from IS NULL
-  AND (ended IS DISTINCT FROM 'not_chosen' OR outside);
+  AND (ended IS DISTINCT FROM 'not_chosen' OR outside)
+  AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
+      WHERE w.run_id = bot_runs.id AND i.of_type = 'call');
 
 -- name: StartsOfAsker :one
 SELECT count(*) AS many, coalesce(min(r.begun_at), now())::timestamptz AS oldest
 FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
 WHERE r.bot_grn = @bot_grn AND a.who_grn = @who_grn
   AND r.kind IN ('given', 'automation', 'wait') AND r.begun_at > now() - interval '1 hour'
-  AND r.split_from IS NULL;
+  AND r.split_from IS NULL
+  AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
+      WHERE w.run_id = r.id AND i.of_type = 'call');
 
 -- name: ClaimGivenTurn :one
 -- Hands the oldest turn of given work that waited since before and did
@@ -684,7 +697,9 @@ WHERE id IN (
 
 -- name: LockRunToEnd :one
 SELECT kind, coalesce(ended, '')::text AS ended, (stop_at IS NOT NULL)::boolean AS told,
-    (restarted_at IS NOT NULL OR EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS gone_on
+    (restarted_at IS NOT NULL OR EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS gone_on,
+    EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
+        WHERE w.run_id = r.id AND i.of_type = 'call')::boolean AS of_call
 FROM bot_runs r
 WHERE r.id = @id AND r.bot_grn = @bot_grn AND r.session_id = @session_id::uuid
 FOR UPDATE;
@@ -702,6 +717,93 @@ WHERE mine.run_id = @run_id AND NOT EXISTS (
 
 -- name: UnstartRunRows :exec
 UPDATE inbox_rows SET started = false WHERE id IN (SELECT row_id FROM bot_run_rows WHERE run_id = @run_id);
+
+-- The rows a computer names, held, with the run that asked where one is
+-- of a call.
+-- name: NamedRows :many
+-- Of a row of a call, open is that the run that asked has not ended,
+-- and over that no run can follow it: it was told to stop or is kept no
+-- longer.
+SELECT i.of_type, i.started, (i.done_at IS NOT NULL)::boolean AS put_away, c.run_id,
+    (r.id IS NULL OR r.stop_at IS NOT NULL)::boolean AS over,
+    (r.id IS NOT NULL AND r.ended_at IS NULL)::boolean AS open,
+    coalesce(r.conversation, '')::text AS conversation, r.task_id
+FROM inbox_rows i
+LEFT JOIN connection_calls c ON i.of_type = 'call' AND c.org_grn = i.org_grn AND c.id = i.of_id
+LEFT JOIN bot_runs r ON r.id = c.run_id
+WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.id = ANY(@ids::uuid[])
+ORDER BY i.id
+FOR UPDATE OF i;
+
+-- name: CloseCallRows :exec
+-- Rows of calls that can start nothing wait no more.
+UPDATE inbox_rows SET started = true WHERE id = ANY(@ids::uuid[]) AND of_type = 'call';
+
+-- name: CountWaitingCallRows :one
+-- The rows of the run's calls that have started nothing.
+SELECT count(*) FROM connection_calls c
+JOIN inbox_rows i ON i.owner_grn = c.bot_grn AND i.of_type = 'call' AND i.of_id = c.id
+WHERE c.run_id = @run_id AND NOT i.started AND i.done_at IS NULL;
+
+-- name: RowsInOpenRun :one
+SELECT EXISTS (
+    SELECT 1 FROM bot_run_rows w JOIN bot_runs r ON r.id = w.run_id
+    WHERE w.row_id = ANY(@ids::uuid[]) AND r.ended_at IS NULL
+)::boolean;
+
+-- name: RunsOfConversation :many
+-- The run, every run of its conversation, and every run garam knows to
+-- go with one of those: the one it went on in place of or that went on in
+-- place of it, and the one whose calls it was begun for or that was begun
+-- for its calls; with who asked in each from its start.
+WITH RECURSIVE family AS (
+    SELECT s.id FROM bot_runs s
+    WHERE s.id = @id OR s.bot_grn = @bot_grn AND s.conversation = @conversation::text
+    UNION
+    SELECT l.id FROM family f
+    CROSS JOIN LATERAL (
+        SELECT a.after_id AS id FROM bot_runs a WHERE a.id = f.id
+        UNION ALL
+        SELECT n.id FROM bot_runs n WHERE n.after_id = f.id
+        UNION ALL
+        SELECT c.run_id FROM bot_run_rows w
+        JOIN inbox_rows i ON i.id = w.row_id AND i.of_type = 'call'
+        JOIN connection_calls c ON c.id = i.of_id
+        WHERE w.run_id = f.id
+        UNION ALL
+        SELECT w.run_id FROM connection_calls c
+        JOIN inbox_rows i ON i.owner_grn = c.bot_grn AND i.of_type = 'call' AND i.of_id = c.id
+        JOIN bot_run_rows w ON w.row_id = i.id
+        WHERE c.run_id = f.id
+    ) l
+    WHERE l.id IS NOT NULL
+)
+SELECT r.outside, r.depth,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id AND NOT a.added_midway)::text[] AS askers
+FROM family f JOIN bot_runs r ON r.id = f.id AND r.bot_grn = @bot_grn
+WHERE r.id = @id OR coalesce(r.ended, '') NOT IN ('not_begun', 'not_chosen') OR r.outside;
+
+-- name: NewFollowRun :one
+-- A run of the session that takes after from_run, and no turn.
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, task_id,
+    conversation, depth, task_version, renewed_at)
+SELECT r.org_grn, r.bot_grn, r.kind, @session_id::uuid, @request_id::uuid, sqlc.narg('after_id'), @outside, r.by_person,
+    r.task_id, NULLIF(@conversation::text, ''), @depth::integer,
+    (SELECT t.version FROM tasks t WHERE t.org_grn = r.org_grn AND t.id = r.task_id), now()
+FROM bot_runs r WHERE r.id = @from_run
+RETURNING id;
+
+-- name: AskingRun :many
+-- The run whose calls the run was begun for, and whether it goes on in
+-- that one's conversation.
+SELECT a.id, (a.conversation IS NOT DISTINCT FROM r.conversation)::boolean AS continued
+FROM bot_runs r
+JOIN bot_run_rows w ON w.run_id = r.id
+JOIN inbox_rows i ON i.id = w.row_id AND i.of_type = 'call'
+JOIN connection_calls c ON c.id = i.of_id
+JOIN bot_runs a ON a.id = c.run_id
+WHERE r.id = @run_id
+LIMIT 1;
 
 -- name: SplitSource :one
 -- A run of the session, for another to be split from, and whether it

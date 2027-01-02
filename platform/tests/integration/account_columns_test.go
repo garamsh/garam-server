@@ -99,6 +99,8 @@ bot_answerers: person_grn
 // record they are in, and nothing beside the GRN says whose it is.
 const columnsKept = `
 emails: content_sealed
+email_sends: content_sealed asked_by
+email_send_attachments: what_sealed
 audit_account_events: subject_grn
 audit_bot_reach_changes: actor_grn
 audit_change_events: subject_grn
@@ -432,6 +434,11 @@ emails: org_grn bot_grn source_id message_digest
 email_attachments: org_grn file_key_sealed
 email_object_deletions: object org_grn
 email_take_failures: source_id org_grn bot_grn
+email_sends: org_grn bot_grn state why request_digest service_id
+email_send_attachments: org_grn file_key_sealed
+email_send_addresses: org_grn bot_grn address_digest returned report
+email_returns: org_grn address_digest kind
+email_sending_states: org_grn
 email_connects: org_grn name
 email_org_states: org_grn digest_key_sealed
 email_addresses: org_grn kind name_sealed name_digest

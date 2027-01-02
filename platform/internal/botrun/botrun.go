@@ -129,6 +129,9 @@ type Place struct {
 type Standing struct {
 	ID   string
 	Kind Kind
+	// Follows is the run whose asks this one was begun for and whose
+	// conversation it goes on in, empty for any other.
+	Follows string
 	// Task is the one the run is on, empty for none.
 	Task string
 	// Outside is whether words from outside the organization are in it.
@@ -146,6 +149,14 @@ type Standing struct {
 	// goes on in.
 	Rows, Askers []string
 	Conversation string
+}
+
+// ByAPerson reports whether a person's own words began the run: a chat
+// turn, or a turn of a computer's that the desktop says its owner sent.
+// An owner's turn with no such word may be an automation, a wait or a
+// notice of the Inbox.
+func (s Standing) ByAPerson() bool {
+	return s.Kind == KindChat || s.Kind == KindOwner && s.ByPerson
 }
 
 // Beginning is a desktop's request for a run of its owner's bot.

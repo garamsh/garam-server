@@ -69,6 +69,31 @@ func standing(ctx context.Context, q *db.Queries, id string, bot grn.GRN, at bot
 	return out, nil
 }
 
+// Held reads the bot's run that has not ended and holds it in tx, so that
+// no mark is raised on it until tx ends: a write that reads the mark reads
+// it as it stands when the write is committed.
+func Held(ctx context.Context, tx pgx.Tx, id string, bot grn.GRN) (botrun.Standing, error) {
+	run, ok := parse(id)
+	if !ok {
+		return botrun.Standing{}, botrun.ErrOver
+	}
+	row, err := db.New(tx).HeldRun(ctx, db.HeldRunParams{ID: run, BotGrn: bot.String()})
+	if err != nil {
+		return botrun.Standing{}, pgxerr.Classify(err, "read bot run", botrun.ErrOver, nil)
+	}
+	return botrun.Standing{ID: id, Kind: botrun.Kind(row.Kind), Outside: row.Outside, ByPerson: row.ByPerson}, nil
+}
+
+// AskersOf answers who asked in the run, as tx reads it.
+func AskersOf(ctx context.Context, tx pgx.Tx, id string) ([]string, error) {
+	run, ok := parse(id)
+	if !ok {
+		return nil, nil
+	}
+	who, err := db.New(tx).RunAskers(ctx, run)
+	return who, pgxerr.Classify(err, "read who asked in a bot run", nil, nil)
+}
+
 // Names implements botrun.Runs.
 func (s *Store) Names(ctx context.Context, at botrun.Place) (bool, error) {
 	instance, session, err := place(at)
@@ -372,7 +397,8 @@ func (s *Store) End(ctx context.Context, id string, bot grn.GRN, session string,
 		if err != nil {
 			return pgxerr.Classify(err, "end bot run", botrun.ErrNotFound, nil)
 		}
-		unstarted := cur.Kind == string(botrun.KindGiven) && (how == botrun.EndedNotBegun || how == botrun.EndedNotChosen)
+		// A run for rows of calls is started by them whatever its kind.
+		unstarted := (cur.Kind == string(botrun.KindGiven) || cur.OfCall) && (how == botrun.EndedNotBegun || how == botrun.EndedNotChosen)
 		// The sweep may have ended it as cut off before the computer
 		// could say that it did not begin. How it ended stays.
 		swept := cur.Ended == string(botrun.EndedCutOff) && !cur.Told && !cur.GoneOn
@@ -487,11 +513,11 @@ func BeginWait(ctx context.Context, tx pgx.Tx, org string, bot grn.GRN, turn pgt
 	}
 	conversation := made.Conversation
 	if conversation.Valid {
-		runs, err := q.RunsOfConversation(ctx, db.RunsOfConversationParams{BotGrn: bot.String(), Conversation: conversation.String})
+		runs, err := q.ConversationSoFar(ctx, db.ConversationSoFarParams{BotGrn: bot.String(), Conversation: conversation.String})
 		if err != nil {
 			return Waited{}, pgxerr.Classify(err, "read the conversation of a wait", nil, nil)
 		}
-		if slices.ContainsFunc(runs, func(r db.RunsOfConversationRow) bool { return r.Outside || !allIn(out.Askers, r.Askers) }) {
+		if slices.ContainsFunc(runs, func(r db.ConversationSoFarRow) bool { return r.Outside || !allIn(out.Askers, r.Askers) }) {
 			conversation.String = uuid.NewString()
 		}
 	}

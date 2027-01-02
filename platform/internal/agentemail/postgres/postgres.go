@@ -36,7 +36,13 @@ var _ agentemail.Repository = (*Store)(nil)
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
 func (s *Store) transact(ctx context.Context, what string, fn func(q *db.Queries) error) error {
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return fn(db.New(tx)) })
+	return s.transactTx(ctx, what, func(_ pgx.Tx, q *db.Queries) error { return fn(q) })
+}
+
+// transactTx is transact for what also reads through another package's
+// queries in the same transaction.
+func (s *Store) transactTx(ctx context.Context, what string, fn func(tx pgx.Tx, q *db.Queries) error) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return fn(tx, db.New(tx)) })
 	var refused *pgconn.PgError
 	if errors.As(err, &refused) && refused.Code == lockNotAvailable {
 		return errorx.Wrap(err, what, errorx.KindUnavailable)
@@ -352,7 +358,7 @@ func (s *Store) Apply(
 	ctx context.Context, domain uuid.UUID, lookedAt time.Time, f agentemail.Finding, now time.Time,
 ) (agentemail.Domain, error) {
 	var out agentemail.Domain
-	err := s.transact(ctx, "apply a look at an email domain", func(q *db.Queries) error {
+	err := s.transactTx(ctx, "apply a look at an email domain", func(tx pgx.Tx, q *db.Queries) error {
 		d, err := held(ctx, q, domain)
 		if err != nil {
 			return err
@@ -376,6 +382,15 @@ func (s *Store) Apply(
 		}
 		if err := update(ctx, q, next); err != nil {
 			return err
+		}
+		if next.State == agentemail.StateEnded && d.State != agentemail.StateEnded {
+			// No send is recorded or pressed while its domain ends.
+			if err := q.HoldSending(ctx); err != nil {
+				return err
+			}
+			if err := closeEnded(ctx, tx, q, d.ID, now); err != nil {
+				return err
+			}
 		}
 		out = next
 		if heir == uuid.Nil {
@@ -430,7 +445,7 @@ func (s *Store) End(
 	ctx context.Context, org grn.GRN, domain uuid.UUID, now time.Time,
 ) (agentemail.Domain, error) {
 	var out agentemail.Domain
-	err := s.transact(ctx, "disconnect an email domain", func(q *db.Queries) error {
+	err := s.transactTx(ctx, "disconnect an email domain", func(tx pgx.Tx, q *db.Queries) error {
 		d, err := held(ctx, q, domain)
 		if err != nil {
 			return err
@@ -444,7 +459,13 @@ func (s *Store) End(
 		}
 		out.State = agentemail.StateEnded
 		out.Changes = append(out.Changes, agentemail.Change{State: agentemail.StateEnded, At: now})
-		return update(ctx, q, out)
+		if err := update(ctx, q, out); err != nil {
+			return err
+		}
+		if err := q.HoldSending(ctx); err != nil {
+			return err
+		}
+		return closeEnded(ctx, tx, q, d.ID, now)
 	})
 	if err != nil {
 		return agentemail.Domain{}, err
@@ -590,4 +611,14 @@ func grns(rows []string) ([]grn.GRN, error) {
 		out[i] = g
 	}
 	return out, nil
+}
+
+// CompanysDomain says whether a company has shown that the name is its
+// own. One that only asked for it has shown nothing.
+func (s *Store) CompanysDomain(ctx context.Context, name string) (bool, error) {
+	theirs, err := db.New(s.pool).CompanysDomain(ctx, name)
+	if err != nil {
+		return false, errorx.Wrap(err, "ask whose a domain is", errorx.KindUnavailable)
+	}
+	return theirs, nil
 }

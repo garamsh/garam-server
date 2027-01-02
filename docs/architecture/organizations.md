@@ -715,13 +715,17 @@ How the file is made:
   `another-organization`, and a message that was refused does not say
   whom it was to. The refusals of a day that were counted and not kept are
   one line, `refusals-not-kept`.
-- **Email is not in it yet**: it comes with its tables (ADR-0476).
+- **Email is in it** (ADR-0476): the domains, addresses, settings,
+  readers and who is stopped among the organization's, the threads and a
+  line for each email received and sent under `email/`, and beside them
+  one `.eml` file for each that is not spam and not held. Each counts
+  towards the file's bound.
 - The file is a ZIP that a person opens and a program reads. A page is
   Markdown, with `.page.json` beside it for its values and
   `.comments.json` for its comments, and a folder of its name holds what
   is under it. Its form has a version, and tests compare a made file, and
   the names of the files and fields that the parts write, with what is
-  kept. Its `README.txt` says what is not built yet.
+  kept. Its `README.txt` says what is not in it.
 - It holds at most 100,000 files whose names have 32 MiB together, as
   the names are in memory until the last is written. One past that fails
   and is not tried again.
