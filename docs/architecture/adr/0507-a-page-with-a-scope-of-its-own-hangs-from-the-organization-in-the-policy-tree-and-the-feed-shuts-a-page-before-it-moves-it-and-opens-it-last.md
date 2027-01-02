@@ -225,10 +225,15 @@ policy tree; and the order of the feed.
     bot's pages where its registration changes hands or goes.
 
     `author_keeps` is true for a new page. A change of scope and a move
-    set it on every page that follows and whose author the new scope
-    lets edit, in the same transaction. The readers that are worked out
-    in SQL (counts, labels, errand pages, staff pages) take the author
-    from one function, `cowork_page_author(id)`.
+    set it, in the same transaction, on every page that follows and that
+    the change reaches, where its author could read the page just before
+    the change or the new scope lets them read it. So nobody who narrows
+    a folder takes a page from who wrote it, and an author who could
+    only read their page can edit it from then on. It stays false where
+    the author could not read the page and the change does not let them.
+    The readers that are worked out in SQL (counts, labels, errand
+    pages, staff pages) take the author from one function,
+    `cowork_page_author(id)`.
 24. **Management that came of having written a page is marked.**
     `cowork_shares.from_author` is set on each `manage` entry that a
     change made by decision 6's second step writes, and on each one
@@ -272,9 +277,9 @@ policy tree; and the order of the feed.
 - During the minutes in which servers of before run beside the new ones,
   a change of sharing made through one of those fails, because
   `listed_only` cannot be written.
-- A page whose author could only read it before the migration, in an
-  organization whose default role is `view` or `comment`, is not kept
-  for its author until a scope or a move lets them edit it.
+- An author who could only read their page before the migration, in an
+  organization whose default role is `view` or `comment`, can edit it
+  from the first change of scope or move that reaches it.
 - A page is sent later than before where much is pending above it. The
   request that made the change waits for it, as it does now.
 - While more marks wait than a batch holds, somebody just added to a
