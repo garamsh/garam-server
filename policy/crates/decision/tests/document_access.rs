@@ -135,6 +135,33 @@ fn restricted(page: &str) -> cedar_policy::Policy {
     )
 }
 
+/// The forbid of a page shared only to those listed that lets who wrote a
+/// page under it keep that page (ADR-0507 decision 23).
+fn narrowed(page: &str) -> cedar_policy::Policy {
+    let text = restricted(page).to_string().replace(
+        "unless { (",
+        r#"unless { (resource has author && principal == resource.author && !(action in [Iam::Action::"document.manage"]) && !(context has reach))
+    || ("#,
+    );
+    assert!(text.contains("resource.author"), "{text}");
+    policy(&format!("doc-narrowed-{page}"), &text)
+}
+
+/// The one permit of an organization for who wrote a page (ADR-0507
+/// decision 23).
+fn authors() -> cedar_policy::Policy {
+    policy(
+        "doc-author-1",
+        r#"permit (
+            principal is Iam::User in Iam::OrgMembers::"grn:root/iam/org/acme",
+            action in [Iam::Action::"document.read", Iam::Action::"document.comment",
+                       Iam::Action::"document.write"],
+            resource is Iam::Document in Iam::Org::"grn:root/iam/org/acme"
+        ) when { resource has author && resource.author == principal }
+          unless { context has reach };"#,
+    )
+}
+
 /// The permit of a share of a page with a principal, the scope of whom is
 /// `who`, by a role.
 fn shared(who: &str, page: &str, role: &str) -> cedar_policy::Policy {
@@ -698,4 +725,133 @@ fn a_page_the_service_does_not_hold_is_denied_whoever_asks() {
     );
     assert_eq!(role(&world, &policies, LEE, PLAN), "manage", "the control");
     assert_eq!(role(&world, &policies, LEE, absent), "");
+}
+
+/// A page kim wrote under the one lee wrote, and one kim wrote beside it.
+const BELOW: Named = ("Iam::Document", "grn:acme/iam/document/below");
+const BESIDE: Named = ("Iam::Document", "grn:acme/iam/document/beside");
+
+/// Kim alone is on the list of `secret`. Under it stand `sub`, which lee
+/// wrote where `by_lee`, and the two pages kim wrote.
+fn narrowed_directory(by_lee: bool) -> Value {
+    let mut directory = listing_directory(SECRET, &[(KIM, "secret", "manage")]);
+    let entities = directory.as_array_mut().expect("a list of entities");
+    entities.extend([page(BELOW, SUB), page(BESIDE, SECRET)]);
+    for entry in entities.iter_mut() {
+        let id = entry["uid"]["id"].as_str().unwrap_or_default();
+        let author = if id == SUB.1 && by_lee {
+            LEE
+        } else if id == BELOW.1 || id == BESIDE.1 {
+            KIM
+        } else {
+            continue;
+        };
+        entry["attrs"]["author"] = json!({"__entity": reference(author)});
+    }
+    directory
+}
+
+#[test]
+fn who_wrote_a_page_keeps_it_and_no_other_where_the_folder_is_narrowed() {
+    let world = loaded(narrowed_directory(true));
+    let links = members(&[LEE, KIM]);
+    let policies = world.compose(&links, &[narrowed("secret"), authors()]);
+
+    assert_eq!(role(&world, &policies, LEE, SUB), "edit", "and not manage");
+    for (other, place) in [
+        (SECRET, "the folder"),
+        (BESIDE, "beside it"),
+        (BELOW, "under it"),
+    ] {
+        assert_eq!(role(&world, &policies, LEE, other), "", "{place}");
+    }
+    assert_eq!(role(&world, &policies, BOT, SUB), "", "a bot wrote nothing");
+    assert!(
+        allowed(&world, &policies, KIM, READ, SUB),
+        "kim is on the list"
+    );
+
+    // The forbid of before lets nobody by for having written a page.
+    let before = world.compose(&links, &[restricted("secret"), authors()]);
+    assert_eq!(role(&world, &before, LEE, SUB), "");
+}
+
+#[test]
+fn a_page_that_names_no_author_is_kept_for_nobody() {
+    let world = loaded(narrowed_directory(false));
+    let policies = world.compose(&members(&[LEE]), &[narrowed("secret"), authors()]);
+
+    assert_eq!(role(&world, &policies, LEE, SUB), "");
+}
+
+/// A move and a deletion take what is under the page along, which who
+/// wrote the page alone does not decide on.
+#[test]
+fn who_wrote_a_page_does_not_answer_for_it_with_what_is_under_it() {
+    let world = loaded(narrowed_directory(true));
+    let whole = |policies: &Policies| {
+        world
+            .ask_in(policies, LEE, WRITE, SUB, json!({"reach": "under"}))
+            .outcome
+            == Outcome::Allow
+    };
+    let links = members(&[LEE]);
+
+    let kept = world.compose(&links, &[narrowed("secret"), authors()]);
+    assert!(allowed(&world, &kept, LEE, WRITE, SUB), "the control");
+    assert!(!whole(&kept));
+    // Each of the two holds to that alone: the permit where nothing is
+    // narrowed, and the forbid where another permit gives the folder.
+    assert!(!whole(&world.compose(&links, &[authors()])));
+    let given = shared(IS_LEE, "secret", "edit");
+    assert!(whole(&world.compose(&links, std::slice::from_ref(&given))));
+    assert!(!whole(&world.compose(&links, &[narrowed("secret"), given])));
+}
+
+/// Managing is refused by the forbid too, whatever permit gives it.
+#[test]
+fn who_wrote_a_page_manages_it_by_no_permit_from_outside_the_list() {
+    let world = loaded(narrowed_directory(true));
+    let owner = [link(Role::Owner, RoleScope::Organization, LEE, ACME)];
+    let open = world.compose(&owner, &[authors()]);
+    assert_eq!(role(&world, &open, LEE, SUB), "manage", "the control");
+
+    let policies = world.compose(&owner, &[narrowed("secret"), authors()]);
+    assert_eq!(role(&world, &policies, LEE, SUB), "edit");
+}
+
+#[test]
+fn who_left_the_organization_keeps_no_page_they_wrote() {
+    let mut directory = narrowed_directory(true);
+    for entry in directory.as_array_mut().expect("a list of entities") {
+        if entry["uid"]["id"] == LEE.1 {
+            entry["parents"]
+                .as_array_mut()
+                .expect("parents")
+                .retain(|parent| parent["type"] != "Iam::OrgMembers");
+        }
+    }
+    let world = loaded(directory);
+    let policies = world.compose(&[], &[narrowed("secret"), authors()]);
+
+    assert_eq!(role(&world, &policies, LEE, SUB), "");
+}
+
+#[test]
+fn an_organizations_guardrail_holds_for_who_wrote_the_page() {
+    let world = loaded(narrowed_directory(true));
+    let guardrail = policy(
+        "acme-guardrail",
+        r#"forbid (
+            principal,
+            action == Iam::Action::"document.write",
+            resource in Iam::Org::"grn:root/iam/org/acme"
+        );"#,
+    );
+    let policies = world.compose(
+        &members(&[LEE]),
+        &[narrowed("secret"), authors(), guardrail],
+    );
+
+    assert_eq!(role(&world, &policies, LEE, SUB), "comment");
 }
