@@ -251,6 +251,7 @@ var feedClassification = map[string]string{
 	"changeTaskComment":                "writes the task tables, which no trigger watches (ADR-0467)",
 	"deleteTaskComment":                "writes the task tables, which no trigger watches (ADR-0467)",
 	"setTaskReaders":                   "writes the task tables, which no trigger watches (ADR-0467)",
+	"setTaskHelpers":                   "writes the task tables, which no trigger watches (ADR-0467)",
 	"answerCoworkQuestion":             "writes the cowork tables, which no trigger watches (ADR-0381)",
 	"withdrawCoworkQuestion":           "writes the cowork tables, which no trigger watches (ADR-0381)",
 	"createCoworkTask":                 waitsForDelivery + " when it shares the page",

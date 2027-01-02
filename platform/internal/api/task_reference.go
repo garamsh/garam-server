@@ -183,12 +183,14 @@ func (s *Server) taskOrigin(r *http.Request, c *caller, text string) (string, er
 	return o.String(), nil
 }
 
-// unshared is the pages t links that its assignee may not read and the
-// caller may (garam ADR-0475 decision 14). The task is written by now,
-// so what cannot be asked is left unsaid.
-func (s *Server) unshared(r *http.Request, c *caller, t task.State) []apigen.TaskUnshared {
-	assignee, err := grn.Parse(t.Head.Assignee)
-	if err != nil || assignee == c.user.GRN || requireNamedScope(r, c, org.ActionDocumentRead) != nil {
+// unshared is the pages t links that one of whom, its assignee and
+// helpers, may not read and the caller may (garam ADR-0475 decision 14,
+// ADR-0521). helpers are t's as the answer names them. The task is
+// written by now, so what cannot be asked is left unsaid.
+func (s *Server) unshared(r *http.Request, c *caller, t task.State, whom []string,
+	helpers *[]apigen.TaskPerson,
+) []apigen.TaskUnshared {
+	if len(whom) == 0 || requireNamedScope(r, c, org.ActionDocumentRead) != nil {
 		return nil
 	}
 	links := map[string][]task.Link{}
@@ -200,23 +202,33 @@ func (s *Server) unshared(r *http.Request, c *caller, t task.State) []apigen.Tas
 	if len(links) == 0 {
 		return nil
 	}
-	out, err := s.unsharedWith(r, c, assignee, slices.Sorted(maps.Keys(links)))
-	if err != nil {
-		slog.WarnContext(r.Context(), "what a task's assignee cannot read is not said",
-			slog.String("error", err.Error()))
-		return nil
-	}
 	said := []apigen.TaskUnshared{}
-	for _, l := range t.Links {
-		if may, named := out[linked(l)]; named && l.Service == orgservice.Cowork {
-			said = append(said, apigen.TaskUnshared{Link: l.String(), MayShare: may})
+	for _, who := range whom {
+		one, err := grn.Parse(who)
+		if err != nil || one == c.user.GRN {
+			continue
+		}
+		out, err := s.unsharedWith(r, c, one, slices.Sorted(maps.Keys(links)))
+		if err != nil {
+			slog.WarnContext(r.Context(), "what a task's assignee or helper cannot read is not said",
+				slog.String("error", err.Error()))
+			return nil
+		}
+		var helper *apigen.TaskPerson
+		if i := slices.Index(t.Head.Helpers, who); i >= 0 && helpers != nil {
+			helper = &(*helpers)[i]
+		}
+		for _, l := range t.Links {
+			if may, named := out[linked(l)]; named && l.Service == orgservice.Cowork {
+				said = append(said, apigen.TaskUnshared{Link: l.String(), MayShare: may, Helper: helper})
+			}
 		}
 	}
 	return said
 }
 
 // unsharedWith is, by page, whether the caller may share the pages of
-// ids that they read and assignee does not.
+// ids that they read and one does not.
 func (s *Server) unsharedWith(r *http.Request, c *caller, assignee grn.GRN, ids []string) (map[string]bool, error) {
 	if off, err := s.coworkOff(r.Context(), c.org); err != nil || off {
 		return nil, err

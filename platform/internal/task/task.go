@@ -326,6 +326,7 @@ const (
 	PartMove        = "move"
 	PartQuestion    = "question"
 	PartAnswer      = "answer"
+	PartHelpers     = "helpers"
 )
 
 // Change is what one write does to a task. A move has a record; an edit

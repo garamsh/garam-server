@@ -15,7 +15,7 @@ import (
 )
 
 // Told are who has a row of their Inbox for the move c makes by by: who
-// is given the task or asked of it, whose question is answered, whose
+// is given the task, joins it as a helper or is asked of it, whose question is answered, whose
 // task is reopened, and on a
 // return or a finish whom it goes back to. Every other move makes no
 // row, and nobody has one for what they did (ADR-0467 decision 12).
@@ -25,7 +25,7 @@ func (s State) Told(by Actor, c Change) []string {
 	}
 	now := c.Head
 	switch c.Move.Kind {
-	case MoveKind(rules.MoveAssign):
+	case MoveKind(rules.MoveAssign), MoveKind(rules.MoveJoin):
 		return others(by, c.Move.To)
 	case MoveKind(rules.MoveReopen):
 		return others(by, now.Assignee)

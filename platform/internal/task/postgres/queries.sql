@@ -949,3 +949,11 @@ FROM asked a
 JOIN bot_run_rows w ON w.run_id = a.id
 JOIN inbox_rows i ON i.id = w.row_id
 WHERE i.kind = 'task' AND i.task_id = @task_id::uuid;
+
+-- name: CloseTaskRows :exec
+-- The rows of the task that wait for a bot among whom start nothing any
+-- more: giving a task on starts no helper (garam ADR-0521). A row of a
+-- person is not read for a start, so it stays as it is.
+UPDATE inbox_rows SET started = true
+WHERE org_grn = @org_grn::text AND task_id = @task_id::uuid AND owner_grn = ANY(@whom::text[])
+    AND kind = 'task' AND NOT started;

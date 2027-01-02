@@ -412,8 +412,8 @@ func TestSeatRows_ATaskThatMayNotGoStaysAndTellsWhoAsked(t *testing.T) {
 	assert.Empty(t, got, "no task is there")
 }
 
-// TestSeatRows_ATaskPassedOnIsGaramsWrite takes nobody into a run on it
-// whoever confirmed the change of hands, withdraws what the one it leaves
+// TestSeatRows_ATaskPassedOnIsGaramsWrite stops the runs on it and takes
+// nobody into one whoever confirmed the change of hands, withdraws what the one it leaves
 // asked, and drops who confirmed it.
 func TestSeatRows_ATaskPassedOnIsGaramsWrite(t *testing.T) {
 	ctx := t.Context()
@@ -450,7 +450,7 @@ func TestSeatRows_ATaskPassedOnIsGaramsWrite(t *testing.T) {
 			var askers, garams int
 			require.NoError(t, w.pool.QueryRow(ctx, `SELECT stop_at IS NOT NULL OR ended_at IS NOT NULL,
 				(SELECT count(*) FROM bot_run_askers WHERE run_id = r.id) FROM bot_runs r WHERE id = $1`, run).Scan(&stopped, &askers))
-			assert.False(t, stopped)
+			assert.True(t, stopped, "every turn of a task given on stops (garam ADR-0521)")
 			assert.Zero(t, askers)
 			require.NoError(t, w.pool.QueryRow(ctx, `SELECT confirmed_by IS NOT NULL OR confirmed_version IS NOT NULL
 				FROM tasks WHERE id = $1`, made.ID).Scan(&confirmed))

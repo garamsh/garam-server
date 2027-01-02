@@ -21,6 +21,9 @@ type Draft struct {
 	// Assignee is a member, a bot or a seat's address.
 	Assignee    string
 	Accountable string
+	// Helpers are members, bots or the addresses of seats a bot is in
+	// (garam ADR-0521).
+	Helpers []string
 	// RequestedBy is the one the maker asks for: the owner a personal bot
 	// gives it for, or the one person of the turns an organization's bot
 	// holds. Empty is the maker.
@@ -49,6 +52,7 @@ type draftSaid struct {
 	RequestedBy string       `json:"requestedBy,omitempty"`
 	Ask         *questionAsk `json:"ask,omitempty"`
 	Links       []string     `json:"links,omitempty"`
+	Helpers     []string     `json:"helpers,omitempty"`
 }
 
 type (
@@ -69,6 +73,7 @@ func (d Draft) Digest() string {
 	said := draftSaid{
 		Title: d.Title, Text: d.Text, Due: d.Due, Origin: d.Origin,
 		Assignee: d.Assignee, Accountable: d.Accountable, RequestedBy: d.RequestedBy,
+		Helpers: d.Helpers,
 	}
 	if d.Ask != nil {
 		ask := questionAsk{Text: d.Ask.Text}
@@ -101,7 +106,7 @@ func AsMade(made Record, move Moved, by Actor, d Draft) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	t.Accountable = d.Accountable
+	t.Accountable, t.Helpers = d.Accountable, d.Helpers
 	return State{
 		Record: Record{
 			Org: made.Org, ID: made.ID, Version: 1, MadeAt: made.MadeAt, MovedAt: made.MadeAt,
@@ -113,8 +118,8 @@ func AsMade(made Record, move Moved, by Actor, d Draft) (State, error) {
 }
 
 // Make is the task d says, given by who to assignee. accountable is nil
-// where d names none.
-func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error) {
+// where d names none, and helpers are who d.Helpers names.
+func Make(d Draft, by Actor, assignee Party, accountable *Party, helpers []Party) (Change, error) {
 	if err := rules.CheckTitle(d.Title); err != nil {
 		return Change{}, err
 	}
@@ -160,11 +165,17 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 	if accountable != nil {
 		t.Accountable = accountable.ID
 	}
+	for _, h := range helpers {
+		t.Helpers = append(t.Helpers, h.ID)
+	}
+	if err := t.CheckHelpers(t.Helpers); err != nil {
+		return Change{}, err
+	}
 	if by.orgRun() && requested == by.ID && !assignee.person() && (accountable == nil || !accountable.person()) {
 		return Change{}, ErrNoPerson
 	}
 	// Making a task for oneself or one's owner brings nobody in.
-	named := []string{assignee.ID, t.Accountable}
+	named := append([]string{assignee.ID, t.Accountable}, t.Helpers...)
 	for _, who := range named {
 		if who == "" {
 			continue
@@ -243,6 +254,11 @@ func (s State) Move(by Actor, step Step, to *Party) (Change, error) {
 		out.Move.To = target
 	case rules.MoveAsk, rules.MoveReturn:
 		out.Move.To = now.Next
+		// A helper's question leaves the task as it is and is asked of
+		// the assignee (garam ADR-0521).
+		if was.Helps(by.ID) {
+			out.Move.To = now.Assignee
+		}
 	}
 	if out.Move.To != "" {
 		if err := by.MayBring(out.Move.To, s.People); err != nil {
@@ -255,7 +271,7 @@ func (s State) Move(by Actor, step Step, to *Party) (Change, error) {
 	if step.Ask != nil {
 		out.Ask, out.Addressee = step.Ask, now.Assignee
 		if step.Move == rules.MoveAsk {
-			out.Addressee = now.Next
+			out.Addressee = out.Move.To
 		}
 		out.Parts = append(out.Parts, PartQuestion)
 	}

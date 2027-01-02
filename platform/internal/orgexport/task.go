@@ -13,6 +13,7 @@ type Task struct {
 	Status      string         `json:"status"`
 	Due         string         `json:"due,omitempty"`
 	Assignee    string         `json:"assignee,omitempty"`
+	Helpers     []string       `json:"helpers,omitempty"`
 	Accountable string         `json:"accountable,omitempty"`
 	Next        string         `json:"next,omitempty"`
 	RequestedBy string         `json:"requestedBy,omitempty"`

@@ -274,6 +274,26 @@ func (q *Queries) CloseRows(ctx context.Context, ids []pgtype.UUID) error {
 	return err
 }
 
+const closeTaskRows = `-- name: CloseTaskRows :exec
+UPDATE inbox_rows SET started = true
+WHERE org_grn = $1::text AND task_id = $2::uuid AND owner_grn = ANY($3::text[])
+    AND kind = 'task' AND NOT started
+`
+
+type CloseTaskRowsParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+	Whom   []string
+}
+
+// The rows of the task that wait for a bot among whom start nothing any
+// more: giving a task on starts no helper (garam ADR-0521). A row of a
+// person is not read for a start, so it stays as it is.
+func (q *Queries) CloseTaskRows(ctx context.Context, arg CloseTaskRowsParams) error {
+	_, err := q.db.Exec(ctx, closeTaskRows, arg.OrgGrn, arg.TaskID, arg.Whom)
+	return err
+}
+
 const commentWork = `-- name: CommentWork :one
 SELECT asked_for, coalesce(depth + 1, 0)::integer AS depth FROM task_comments
 WHERE org_grn = $1 AND task_id = $2 AND id = $3

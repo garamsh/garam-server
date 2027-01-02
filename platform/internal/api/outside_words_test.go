@@ -584,6 +584,10 @@ func (s *runTasks) SetReaders(context.Context, grn.GRN, task.Actor, string, []st
 	return s.write()
 }
 
+func (s *runTasks) SetHelpers(context.Context, grn.GRN, task.Actor, string, []string, int64) (task.State, error) {
+	return s.write()
+}
+
 func (s *runTasks) Link(context.Context, grn.GRN, task.Actor, string, task.Link, int64) (task.State, error) {
 	return s.write()
 }

@@ -151,6 +151,7 @@ var unrecordedOperations = map[string]string{
 	"giveTaskToMyBot":                   "the organization's pages and tasks, which keep their own history",
 	"takeTaskFromMyBot":                 "the organization's pages and tasks, which keep their own history",
 	"setTaskReaders":                    "the organization's pages and tasks, which keep their own history",
+	"setTaskHelpers":                    "the organization's pages and tasks, which keep their own history",
 	"moveTask":                          "the organization's pages and tasks, which keep their own history",
 	"linkTask":                          "the organization's pages and tasks, which keep their own history",
 	"unlinkTask":                        "the organization's pages and tasks, which keep their own history",

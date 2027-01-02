@@ -81,6 +81,8 @@ type Repository interface {
 	HoldsOrigin(ctx context.Context, org grn.GRN, who string, origin rules.Origin) (bool, error)
 	Unlink(ctx context.Context, org grn.GRN, by Actor, id string, link Link, version int64) (State, error)
 	SetReaders(ctx context.Context, org grn.GRN, by Actor, id string, readers []string, version int64) (State, error)
+	// SetHelpers makes helpers the task's helpers (garam ADR-0521).
+	SetHelpers(ctx context.Context, org grn.GRN, by Actor, id string, helpers []string, version int64) (State, error)
 	// Comment adds a comment under an ID its writer draws. The same one
 	// sent again by its writer answers the comment there is.
 	Comment(ctx context.Context, org grn.GRN, by Actor, id, comment, body string) (Comment, error)

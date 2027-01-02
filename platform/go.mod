@@ -14,7 +14,7 @@ require (
 	github.com/emersion/go-message v0.18.2
 	github.com/emersion/go-msgauth v0.7.3
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20270102031610-d1146eb2d479
+	github.com/garamsh/garam/api v0.0.0-20270102135047-922e3d61923a
 	github.com/garamsh/garam/bot/api v0.24.1-0.20270101114224-89e7f2aa0550
 	github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939
@@ -26,7 +26,7 @@ require (
 	github.com/garamsh/garam/lib/remote v0.0.0-20261227185136-9c9ffff2c7cd
 	github.com/garamsh/garam/lib/session v0.0.0-20270101233418-7df580cb0c95
 	github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608
-	github.com/garamsh/garam/lib/task v0.0.0-20261228045248-0afa81b76c75
+	github.com/garamsh/garam/lib/task v0.0.0-20270102135047-922e3d61923a
 	github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/specs/remote-devices v0.0.0-20261227185136-9c9ffff2c7cd
 	github.com/go-jose/go-jose/v4 v4.1.9

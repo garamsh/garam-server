@@ -248,7 +248,7 @@ func (t onTask) words(ctx context.Context, s *task.State, row db.LockTaskRow) er
 func (h headSaid) head() task.Head {
 	return task.Head{Title: h.Title, Due: h.Due, Origin: h.Origin, Task: rules.Task{
 		Status: h.Status, Assignee: h.Assignee, Accountable: h.Accountable,
-		Next: h.Next, RequestedBy: h.RequestedBy,
+		Next: h.Next, RequestedBy: h.RequestedBy, Helpers: h.Helpers,
 	}}
 }
 
@@ -363,6 +363,7 @@ func (t onTask) sealTask(ctx context.Context, head task.Head, text string, kept 
 	said, err := keeping(headSaid{
 		Title: head.Title, Due: head.Due, Origin: head.Origin, Status: head.Status, Assignee: head.Assignee,
 		Accountable: head.Accountable, Next: head.Next, RequestedBy: head.RequestedBy,
+		Helpers: head.Helpers,
 	}, kept)
 	if err != nil {
 		return 0, nil, nil, err
@@ -719,6 +720,19 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 			}
 			accountable = &p
 		}
+		var helpers []task.Party
+		// What is named is not yet whom it names, so a list too long is
+		// refused before anybody in it is looked up.
+		if len(d.Helpers) > rules.MaxHelpers {
+			return rules.ErrHelpers
+		}
+		for _, who := range d.Helpers {
+			p, err := t.helper(ctx, by, who, nil)
+			if err != nil {
+				return err
+			}
+			helpers = append(helpers, p)
+		}
 		if d.RequestedBy != "" {
 			p, err := t.party(ctx, d.RequestedBy)
 			if err != nil {
@@ -739,7 +753,7 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 				return err
 			}
 		}
-		c, err := task.Make(d, by, assignee, accountable)
+		c, err := task.Make(d, by, assignee, accountable, helpers)
 		if err != nil {
 			return err
 		}
@@ -753,6 +767,9 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 			return errorx.Wrap(err, "make a task")
 		}
 		if err := t.keep(ctx, by, c, (task.State{}).Told(by, c)); err != nil {
+			return err
+		}
+		if err := t.helping(ctx, by, c.Head.Status, c.Head.Helpers, nil); err != nil {
 			return err
 		}
 		for _, l := range d.Links {
@@ -894,7 +911,21 @@ func (t onTask) apply(ctx context.Context, by task.Actor, cur task.State, c task
 			return err
 		}
 	}
-	return t.keep(ctx, by, c, cur.Told(by, c))
+	if err := t.stopEnded(ctx, by, cur.Head.Task, c.Head.Task); err != nil {
+		return err
+	}
+	// Giving a task on starts no helper by itself (garam ADR-0521).
+	if c.Head.Assignee != cur.Head.Assignee && len(c.Head.Helpers) > 0 {
+		if err := t.q.CloseTaskRows(ctx, db.CloseTaskRowsParams{OrgGrn: t.org(), TaskID: t.id(), Whom: c.Head.Helpers}); err != nil {
+			return pgxerr.Classify(err, what, nil, nil)
+		}
+	}
+	if err := t.keep(ctx, by, c, cur.Told(by, c)); err != nil {
+		return err
+	}
+	// Whoever the move took off the helpers, as giving it to one does, is
+	// in its record.
+	return t.helping(ctx, by, c.Head.Status, nil, task.Left(cur.Head.Task, c.Head.Task))
 }
 
 // Move implements task.Repository.
@@ -1137,6 +1168,99 @@ func (s *Store) SetReaders(ctx context.Context, org grn.GRN, by task.Actor, id s
 	})
 }
 
+// SetHelpers implements task.Repository.
+func (s *Store) SetHelpers(ctx context.Context, org grn.GRN, by task.Actor, id string, helpers []string, version int64) (task.State, error) {
+	var was, now rules.Task
+	return s.edit(ctx, org, by, id, "say who helps with a task", true, func(t onTask, cur task.State) (task.Change, error) {
+		since, err := t.since(ctx, cur, version)
+		if err != nil {
+			return task.Change{}, err
+		}
+		// Who may not write the list is refused before anybody is looked
+		// up: one who helps already stays, though they are gone.
+		if err := cur.CheckRehelp(by, helpers, since); err != nil {
+			return task.Change{}, err
+		}
+		named := []string{}
+		var added []task.Party
+		for _, who := range helpers {
+			if cur.Head.Helps(who) {
+				named = append(named, who)
+				continue
+			}
+			p, err := t.helper(ctx, by, who, cur.People)
+			if err != nil {
+				return task.Change{}, err
+			}
+			named = append(named, p.ID)
+			if !cur.Head.Helps(p.ID) {
+				added = append(added, p)
+			}
+		}
+		c, err := cur.SetHelpers(by, named, added, since)
+		was, now = cur.Head.Task, c.Head.Task
+		return c, err
+	}, func(t onTask) error {
+		if err := t.stopEnded(ctx, by, was, now); err != nil {
+			return err
+		}
+		return t.helping(ctx, by, now.Status, task.Joined(was, now), task.Left(was, now))
+	})
+}
+
+// helper is whom who names to help: a member, an active bot or the bot
+// in a seat. An empty seat helps nobody.
+func (t onTask) helper(ctx context.Context, by task.Actor, who string, people []string) (task.Party, error) {
+	p, err := t.brought(ctx, by, who, people)
+	if err != nil {
+		return task.Party{}, err
+	}
+	if g, err := grn.Parse(p.ID); err != nil || contact.IsSeat(g) {
+		return task.Party{}, task.ErrOrg
+	}
+	return p, nil
+}
+
+// helping keeps a move for each helper who joined and left, and tells
+// those who joined.
+func (t onTask) helping(ctx context.Context, by task.Actor, status rules.Status, joined, left []string) error {
+	for _, change := range []struct {
+		move rules.Move
+		whom []string
+	}{{rules.MoveJoin, joined}, {rules.MoveLeave, left}} {
+		for _, who := range change.whom {
+			id := uuid.New()
+			version, held, err := t.key.seal(ctx, task.ColumnMove, id, moveSaid{
+				Move: string(change.move), Status: status, To: who, For: by.For(),
+			})
+			if err != nil {
+				return err
+			}
+			if err := t.q.InsertMove(ctx, db.InsertMoveParams{
+				OrgGrn: t.org(), TaskID: t.id(), ID: uid(id), ByGrn: writerOf(by),
+				ErrandID: errandID(by), Said: held, KeyVersion: version,
+			}); err != nil {
+				return pgxerr.Classify(err, "keep a move", nil, nil)
+			}
+			if change.move == rules.MoveJoin && who != by.ID {
+				if err := t.tell(ctx, "move", id, []string{who}); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// stopEnded stops the turns on the task that the change from was to now
+// leaves nothing to do, but the one that makes it, which ends by itself
+// (garam ADR-0521).
+func (t onTask) stopEnded(ctx context.Context, by task.Actor, was, now rules.Task) error {
+	return botrunpg.StopOnTask(ctx, t.tx, t.org(), t.key.task, by.Run, func(bot string) bool {
+		return was.EndsRun(now, bot)
+	})
+}
+
 // Delete implements task.Repository.
 func (s *Store) Delete(ctx context.Context, org grn.GRN, by task.Actor, id string) error {
 	return s.on(ctx, org, id, "delete a task", func(t onTask) error {
@@ -1152,6 +1276,9 @@ func (s *Store) Delete(ctx context.Context, org grn.GRN, by task.Actor, id strin
 			return pgxerr.Classify(err, "read who asked for a task", nil, nil)
 		}
 		if err := cur.MayDelete(by, asker); err != nil {
+			return err
+		}
+		if err := botrunpg.StopOnTask(ctx, t.tx, t.org(), t.key.task, by.Run, func(string) bool { return true }); err != nil {
 			return err
 		}
 		return pgxerr.Classify(t.q.DeleteTask(ctx, db.DeleteTaskParams{OrgGrn: t.org(), ID: t.id()}), "delete a task", nil, nil)

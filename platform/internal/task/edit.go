@@ -218,3 +218,71 @@ func (s State) SetReaders(by Actor, readers []string, since []string) (Change, e
 	}
 	return out, nil
 }
+
+// CheckRehelp refuses who may not make helpers the task's helpers, before
+// anybody it names is looked up.
+func (s State) CheckRehelp(by Actor, helpers []string, since []string) error {
+	if s.Unreadable {
+		return errUnreadable
+	}
+	if _, err := s.Head.Rehelp(by.ID, helpers); err != nil {
+		return err
+	}
+	return unchangedSince(since, []string{PartHelpers})
+}
+
+// SetHelpers is what by makes of the task by naming who helps with it.
+// helpers are who was named, added those among them who did not help
+// before, and since the parts written after the version the write names.
+// The move it answers is none: who joins and leaves is kept one move
+// each, from Joined and Left.
+func (s State) SetHelpers(by Actor, helpers []string, added []Party, since []string) (Change, error) {
+	if err := s.CheckRehelp(by, helpers, since); err != nil {
+		return Change{}, err
+	}
+	now, err := s.Head.Rehelp(by.ID, helpers)
+	if err != nil {
+		return Change{}, err
+	}
+	was := s.Head.Task
+	out := Change{Head: s.Head}
+	out.Head.Task = now
+	in := make([]string, 0, len(added))
+	for _, h := range added {
+		if err := by.MayBring(h.ID, s.People); err != nil {
+			return Change{}, err
+		}
+		in = append(in, h.ID)
+	}
+	left := Left(was, now)
+	if len(in) == 0 && len(left) == 0 {
+		return out, nil
+	}
+	out.Parts = []string{PartHelpers}
+	if by.Bot && len(left) > 0 && !s.keepsAnyPerson(now, added) {
+		return Change{}, ErrNoPerson
+	}
+	out.withdraw(was, s.Questions)
+	if err := by.admit(s.People, in...); err != nil {
+		return Change{}, err
+	}
+	return out, nil
+}
+
+// Joined are the helpers of now who were none of was.
+func Joined(was, now rules.Task) []string {
+	return slices.DeleteFunc(slices.Clone(now.Helpers), was.Helps)
+}
+
+// Left are the helpers of was who are none of now.
+func Left(was, now rules.Task) []string {
+	return slices.DeleteFunc(slices.Clone(was.Helpers), now.Helps)
+}
+
+// keepsAnyPerson is keepsPerson for a change that brings in added.
+func (s State) keepsAnyPerson(now rules.Task, added []Party) bool {
+	if s.keepsPerson(now, nil) {
+		return true
+	}
+	return slices.ContainsFunc(added, Party.person)
+}

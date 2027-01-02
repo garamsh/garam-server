@@ -136,6 +136,7 @@ func exported(org grn.GRN, w orgexport.Writer, s task.State, moves []task.Moved,
 		})
 	out := orgexport.Task{
 		ID: s.ID, Title: s.Head.Title, Status: string(s.Head.Status), Due: s.Head.Due, Assignee: s.Head.Assignee,
+		Helpers:     s.Head.Helpers,
 		Accountable: s.Head.Accountable, Next: s.Head.Next, RequestedBy: s.Head.RequestedBy, Origin: s.Head.Origin,
 		MadeAt: s.MadeAt, MovedAt: s.MovedAt, DoneAt: s.DoneAt, Text: s.Text, People: s.People, Readers: s.Readers,
 	}

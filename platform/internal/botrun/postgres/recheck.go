@@ -106,3 +106,24 @@ func stopAsked(ctx context.Context, tx pgx.Tx, id pgtype.UUID) error {
 	}
 	return pgxerr.Classify(q.TellRunToStop(ctx, id), "stop a bot run", nil, nil)
 }
+
+// StopOnTask stops the runs in hand on a task whose bot ends answers
+// true for, but the run named except. It is called by the write that
+// leaves them nothing to do, in its transaction (garam ADR-0521).
+func StopOnTask(ctx context.Context, tx pgx.Tx, org string, task uuid.UUID, except string, ends func(bot string) bool) error {
+	runs, err := db.New(tx).RunsOnTask(ctx, db.RunsOnTaskParams{
+		OrgGrn: org, TaskID: pgtype.UUID{Bytes: task, Valid: true}, GivenFor: interval(botrun.GivenFor),
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "read the runs on a task", nil, nil)
+	}
+	for _, run := range runs {
+		if uuid.UUID(run.ID.Bytes).String() == except || !ends(run.BotGrn) {
+			continue
+		}
+		if err := stopAsked(ctx, tx, run.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}

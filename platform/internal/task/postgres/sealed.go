@@ -32,6 +32,7 @@ type (
 		Accountable string       `json:"accountable,omitempty"`
 		Next        string       `json:"next,omitempty"`
 		RequestedBy string       `json:"requestedBy"`
+		Helpers     []string     `json:"helpers,omitempty"`
 	}
 	moveSaid struct {
 		Move     string       `json:"move"`

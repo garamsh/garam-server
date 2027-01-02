@@ -21,19 +21,19 @@ var (
 func draft() task.Draft { return task.Draft{ID: "1", Title: "Count"} }
 
 func TestMake_AnOrganizationsBotKeepsAPersonInItsTask(t *testing.T) {
-	_, err := task.Make(draft(), hand, other, nil)
+	_, err := task.Make(draft(), hand, other, nil, nil)
 	assert.ErrorIs(t, err, task.ErrNoPerson)
 
 	for name, make := range map[string]func() (task.Change, error){
-		"a person has it": func() (task.Change, error) { return task.Make(draft(), hand, bob, nil) },
+		"a person has it": func() (task.Change, error) { return task.Make(draft(), hand, bob, nil, nil) },
 		"a personal bot has it": func() (task.Change, error) {
-			return task.Make(draft(), hand, task.Party{ID: other.ID, Bot: true, Owner: bob.ID}, nil)
+			return task.Make(draft(), hand, task.Party{ID: other.ID, Bot: true, Owner: bob.ID}, nil, nil)
 		},
-		"a person answers for it": func() (task.Change, error) { return task.Make(draft(), hand, other, &bob) },
+		"a person answers for it": func() (task.Change, error) { return task.Make(draft(), hand, other, &bob, nil) },
 		"a person asked for it": func() (task.Change, error) {
 			d := draft()
 			d.RequestedBy = bob.ID
-			return task.Make(d, hand, other, nil)
+			return task.Make(d, hand, other, nil, nil)
 		},
 	} {
 		_, err := make()
@@ -62,11 +62,11 @@ func TestMove_ABotKeepsAPersonInTheTaskItGivesOn(t *testing.T) {
 
 func TestMake_ABotBringsSomebodyInOnlyWhereItMayMessageThem(t *testing.T) {
 	quiet := task.Actor{ID: "grn:o/iam/bot/mine", Bot: true, Owner: ada.ID}
-	_, err := task.Make(draft(), quiet, bob, nil)
+	_, err := task.Make(draft(), quiet, bob, nil, nil)
 	assert.ErrorIs(t, err, task.ErrMessage)
 
 	for _, to := range []task.Party{{ID: ada.ID}, {ID: quiet.ID, Bot: true, Owner: ada.ID}} {
-		_, err := task.Make(draft(), quiet, to, nil)
+		_, err := task.Make(draft(), quiet, to, nil, nil)
 		require.NoError(t, err, "itself and its owner are no news")
 	}
 }
@@ -122,7 +122,7 @@ func TestAnswer_NobodyAnswersTheirOwnQuestionWhileAnotherWaitsOnThem(t *testing.
 func TestMake_APersonAsksForTheirOwnTask(t *testing.T) {
 	d := draft()
 	d.RequestedBy = bob.ID
-	_, err := task.Make(d, ada, bob, nil)
+	_, err := task.Make(d, ada, bob, nil, nil)
 	assert.ErrorIs(t, err, rules.ErrParty)
 }
 
@@ -132,7 +132,7 @@ func TestMake_AnOrganizationsBotGivesItsTaskForWhoAskedIt(t *testing.T) {
 	hand := hand
 	hand.Messages = true
 
-	c, err := task.Make(d, hand, other, nil)
+	c, err := task.Make(d, hand, other, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, bob.ID, c.Head.RequestedBy)
 	unasked := d
@@ -141,12 +141,12 @@ func TestMake_AnOrganizationsBotGivesItsTaskForWhoAskedIt(t *testing.T) {
 
 	// The bot is in no such task, so it could not read the answer.
 	d.Ask = &rules.Question{Text: "Today?"}
-	_, err = task.Make(d, hand, other, nil)
+	_, err = task.Make(d, hand, other, nil, nil)
 	assert.ErrorIs(t, err, task.ErrOwnerQuestion)
 
 	// A bot with an owner takes nobody from its turns.
 	personal := task.Actor{ID: hand.ID, Bot: true, Owner: "someone", Messages: true}
-	c, err = task.Make(d, personal, other, nil)
+	c, err = task.Make(d, personal, other, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, personal.ID, c.Head.RequestedBy)
 }

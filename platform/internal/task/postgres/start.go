@@ -82,7 +82,7 @@ func (s *Store) Stands(ctx context.Context, org, bot grn.GRN, id string, since t
 		if cur.Unreadable || cur.DoneAt != nil {
 			return nil
 		}
-		if stands = cur.Head.Assignee == bot.String(); stands {
+		if stands = cur.Head.Assignee == bot.String() || cur.Head.Helps(bot.String()); stands {
 			return nil
 		}
 		// Somebody else's all along is one it was called to by a comment.
@@ -97,7 +97,9 @@ func (s *Store) Stands(ctx context.Context, org, bot grn.GRN, id string, since t
 			if err != nil {
 				return err
 			}
-			if move.Kind == task.MovedAssign {
+			// One taken off the helpers goes on with nothing either.
+			if move.Kind == task.MovedAssign ||
+				move.Kind == task.MoveKind(rules.MoveLeave) && move.To == bot.String() {
 				return nil
 			}
 		}
@@ -388,7 +390,7 @@ type called struct {
 // else starts nothing, and no more does an update or a question.
 func (t onTask) called(ctx context.Context, bot string, cur task.State, r db.WaitingRowsRow) (called, error) {
 	out := called{marked: cur.Outside}
-	open, mine := cur.DoneAt == nil, cur.Head.Assignee == bot
+	open, mine, helps := cur.DoneAt == nil, cur.Head.Assignee == bot, cur.Head.Helps(bot)
 	of := []pgtype.UUID{r.OfID}
 	if r.PutAway {
 		out.closed = true
@@ -414,6 +416,12 @@ func (t onTask) called(ctx context.Context, bot string, cur task.State, r db.Wai
 			out.closed = !open || !mine
 		case task.MovedAnswer:
 			out.closed = !open
+		case task.MoveKind(rules.MoveJoin):
+			out.closed = !open || !helps
+		case task.MoveKind(rules.MoveAsk):
+			// A helper's question of the assignee, and the assignee's of a
+			// helper.
+			out.closed = !open || move.To != bot || !mine && !helps
 		case task.MoveKind(rules.MoveReturn), task.MoveKind(rules.MoveFinish):
 		default:
 			out.closed = true
@@ -440,7 +448,7 @@ func (t onTask) called(ctx context.Context, bot string, cur task.State, r db.Wai
 	if err != nil {
 		return out, pgxerr.Classify(err, "read what a comment was written in", task.ErrNotFound, nil)
 	}
-	out.closed = !open || !mine && !slices.Contains(rules.Mentions(c.Body), bot)
+	out.closed = !open || !mine && !helps && !slices.Contains(rules.Mentions(c.Body), bot)
 	out.marked = out.marked || comments[0].Outside
 	out.by, out.askedFor, out.depth = c.By, work.AskedFor, int(work.Depth)
 	return out, nil

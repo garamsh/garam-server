@@ -46,6 +46,7 @@ var (
 	errTaskID      = errorx.New(errorx.KindInvalidArgument, "id is required")
 	errTaskVersion = errorx.New(errorx.KindInvalidArgument, "version is required, the task's as it was read")
 	errTaskReaders = errorx.New(errorx.KindInvalidArgument, "readers is required, empty to leave none")
+	errTaskHelpers = errorx.New(errorx.KindInvalidArgument, "helpers is required, empty to leave none")
 )
 
 // WithTasks gives the server the store of the base's tasks. A server
@@ -357,6 +358,7 @@ func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]
 		}
 		ids = append(ids, t.People...)
 		ids = append(ids, t.Readers...)
+		ids = append(ids, t.Head.Helpers...)
 		ids = append(ids, t.Head.Assignee, t.Head.RequestedBy, t.Head.Accountable, t.Head.Next, t.Last.By, t.Last.For, t.Last.To)
 		if answered := answeredLast(t); answered != nil {
 			ids = append(ids, answered.By, answered.Answer.By)
@@ -396,6 +398,11 @@ func (v taskViewing) task(t task.State, orgSlug, orgName string, mayWrite bool) 
 		}
 	}
 	readers, people := v.people(t.Readers), v.people(t.People)
+	var helpers *[]apigen.TaskPerson
+	if len(head.Helpers) > 0 {
+		named := v.people(head.Helpers)
+		helpers = &named
+	}
 	out := apigen.Task{
 		Org: orgSlug, OrgName: orgName, Id: t.ID, Version: int(t.Version),
 		Title: head.Title, Unreadable: optional(t.Unreadable),
@@ -404,7 +411,8 @@ func (v taskViewing) task(t task.State, orgSlug, orgName string, mayWrite bool) 
 		Accountable: v.optional(head.Accountable), Next: v.optional(head.Next),
 		Due: optional(head.Due), Origin: optional(head.Origin),
 		Links: make([]apigen.ResourceLink, 0, len(t.Links)), Readers: &readers, People: &people,
-		Last: v.move(t.Last), Questions: open, Comments: t.Comments, Moves: []apigen.TaskMoveKind{},
+		Helpers: helpers,
+		Last:    v.move(t.Last), Questions: open, Comments: t.Comments, Moves: []apigen.TaskMoveKind{},
 		Writes: mayWrite && head.Writes(v.who), Deletes: mayWrite && head.Deletes(v.who),
 		CreatedAt: t.MadeAt, DoneAt: t.DoneAt, Outside: &t.Outside,
 	}
@@ -460,17 +468,18 @@ func (s *Server) taskSeen(r *http.Request, c *caller, by task.Actor, id string) 
 // writeTaskState answers t to who wrote on its version seen: one write
 // further, it holds nothing new that is not theirs.
 func (s *Server) writeTaskState(w http.ResponseWriter, r *http.Request, c *caller, status int, seen int64, t task.State, err error) {
-	s.answerTask(w, r, c, status, seen, t, err, false)
+	s.answerTask(w, r, c, status, seen, t, err, nil)
 }
 
-// writeTaskGiven is [Server.writeTaskState] of a write that gave the
-// task or linked to it, which also says what its assignee cannot read.
+// writeTaskGiven is [Server.writeTaskState] of a write that made the
+// task or linked to it, which also says what its assignee and helpers
+// cannot read.
 func (s *Server) writeTaskGiven(w http.ResponseWriter, r *http.Request, c *caller, status int, seen int64, t task.State, err error) {
-	s.answerTask(w, r, c, status, seen, t, err, true)
+	s.answerTask(w, r, c, status, seen, t, err, append([]string{t.Head.Assignee}, t.Head.Helpers...))
 }
 
 func (s *Server) answerTask(w http.ResponseWriter, r *http.Request, c *caller, status int, seen int64, t task.State,
-	err error, gave bool,
+	err error, gave []string,
 ) {
 	if err == nil {
 		theirs := seen != taskAny && t.Version <= seen+1
@@ -495,17 +504,10 @@ func (s *Server) answerTask(w http.ResponseWriter, r *http.Request, c *caller, s
 		}
 		out.Previews = &previews
 	}
-	if unshared := s.unsharedOf(r, c, t, gave); len(unshared) > 0 {
+	if unshared := s.unshared(r, c, t, gave, out.Helpers); len(unshared) > 0 {
 		out.Unshared = &unshared
 	}
 	writeJSON(w, status, out)
-}
-
-func (s *Server) unsharedOf(r *http.Request, c *caller, t task.State, gave bool) []apigen.TaskUnshared {
-	if !gave {
-		return nil
-	}
-	return s.unshared(r, c, t)
 }
 
 func taskQuestionFromAPI(q *apigen.TaskQuestionDraft) *rules.Question {
@@ -555,6 +557,9 @@ func (s *Server) CreateTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 	}
 	if d.Assignee == "" {
 		d.Assignee = by.ID
+	}
+	if body.Helpers != nil {
+		d.Helpers = *body.Helpers
 	}
 	if body.ForOwner != nil && *body.ForOwner {
 		if by.Owner == "" {
@@ -712,7 +717,47 @@ func (s *Server) MoveTask(w http.ResponseWriter, r *http.Request, orgSlug apigen
 		Move: rules.Move(body.Move), Over: body.Over, To: chatQuery(body.To), Note: chatQuery(body.Note),
 		Ask: taskQuestionFromAPI(body.Ask),
 	})
-	s.answerTask(w, r, c, http.StatusOK, seen, t, err, rules.Move(body.Move) == rules.MoveAssign)
+	var gave []string
+	if rules.Move(body.Move) == rules.MoveAssign {
+		gave = []string{t.Head.Assignee}
+	}
+	s.answerTask(w, r, c, http.StatusOK, seen, t, err, gave)
+}
+
+// SetTaskHelpers implements apigen.ServerInterface.
+func (s *Server) SetTaskHelpers(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.TaskID) {
+	c, by, err := s.taskWrite(r, orgSlug, org.ActionTaskWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.TaskHelpers
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	// An empty list takes every helper off, so one left out is refused.
+	if body.Helpers == nil {
+		writeError(w, errTaskHelpers)
+		return
+	}
+	if body.Version < 1 {
+		writeError(w, errTaskVersion)
+		return
+	}
+	seen, err := s.taskSeen(r, c, by, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	cur, err := s.tasks.Read(r.Context(), c.org, by.ID, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	t, err := s.tasks.SetHelpers(r.Context(), c.org, by, id, body.Helpers, int64(body.Version))
+	// Who the write added is asked about what they can read.
+	s.answerTask(w, r, c, http.StatusOK, seen, t, err, task.Joined(cur.Head.Task, t.Head.Task))
 }
 
 // LinkTask implements apigen.ServerInterface.
