@@ -224,12 +224,10 @@ func (q *Queries) HasPublicSkill(ctx context.Context, arg HasPublicSkillParams) 
 }
 
 const holdDeclaredSkillBots = `-- name: HoldDeclaredSkillBots :many
-SELECT ('grn:' || grn_org(d.instance_grn) || '/iam/bot/' || d.id)::text AS grn
-FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
-WHERE i.org_grn = $1 AND d.kind = 'Bot' AND NOT d.tombstoned
-    AND 'grn:' || grn_org(d.instance_grn) || '/iam/bot/' || d.id = ANY ($2::text[])
-ORDER BY d.instance_grn, d.id
-FOR SHARE OF d
+SELECT p.grn::text AS grn FROM placed_bots p
+WHERE p.org_grn = $1 AND p.grn = ANY ($2::text[])
+ORDER BY p.instance_grn, p.id
+FOR SHARE OF p
 `
 
 type HoldDeclaredSkillBotsParams struct {
@@ -237,7 +235,9 @@ type HoldDeclaredSkillBotsParams struct {
 	Grns   []string
 }
 
-// Those declared on its clusters, held against a tombstone.
+// Those declared on its clusters, held against a tombstone. The view
+// is a join, so the lock holds the instance's row and the identifier's
+// with the declaration's.
 func (q *Queries) HoldDeclaredSkillBots(ctx context.Context, arg HoldDeclaredSkillBotsParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, holdDeclaredSkillBots, arg.OrgGrn, arg.Grns)
 	if err != nil {

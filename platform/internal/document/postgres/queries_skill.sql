@@ -95,14 +95,14 @@ WHERE t.org_grn = @org_grn AND t.bot_grn = ANY (@grns::text[])
 ORDER BY t.bot_grn
 FOR SHARE;
 
--- Those declared on its clusters, held against a tombstone.
+-- Those declared on its clusters, held against a tombstone. The view
+-- is a join, so the lock holds the instance's row and the identifier's
+-- with the declaration's.
 -- name: HoldDeclaredSkillBots :many
-SELECT ('grn:' || grn_org(d.instance_grn) || '/iam/bot/' || d.id)::text AS grn
-FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
-WHERE i.org_grn = @org_grn AND d.kind = 'Bot' AND NOT d.tombstoned
-    AND 'grn:' || grn_org(d.instance_grn) || '/iam/bot/' || d.id = ANY (@grns::text[])
-ORDER BY d.instance_grn, d.id
-FOR SHARE OF d;
+SELECT p.grn::text AS grn FROM placed_bots p
+WHERE p.org_grn = @org_grn AND p.grn = ANY (@grns::text[])
+ORDER BY p.instance_grn, p.id
+FOR SHARE OF p;
 
 -- name: SkillPageExists :one
 SELECT EXISTS (SELECT 1 FROM cowork_nodes WHERE id = @id)::boolean;
