@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -463,6 +464,108 @@ func BeginAutomation(
 	return beginTurn(ctx, tx, db.BeginTurnRunParams{
 		OrgGrn: org, BotGrn: bot.String(), Kind: string(botrun.KindAutomation), TurnID: turn, Outside: outside,
 	}, maker, botrun.EndedNotBegun)
+}
+
+// Waited is the run of a wait that came due.
+type Waited struct {
+	ID      string
+	Outside bool
+	// Askers are who asked in the run that made it.
+	Askers []string
+	// Task is the one that run is on, empty for one of a chat, and Since
+	// when that run began.
+	Task  string
+	Since time.Time
+	// Conversation is the name of the one given work goes on in, and
+	// Continued that the bot is past a run of it.
+	Conversation string
+	Continued    bool
+}
+
+// BeginWait makes, in tx, the run of the turn of a wait, which goes on
+// for who asked in the run that made the wait, and in given work in its
+// conversation where all of them asked in every run of that, as
+// [BeginGiven] has it, and else in a new one. marked is that outside
+// words came into the chat it is in. It is [botrun.ErrTooMany] past a
+// limit of l, or [botrun.ErrTooManyAsked]: each hand-out is a start.
+func BeginWait(ctx context.Context, tx pgx.Tx, org string, bot grn.GRN, turn pgtype.UUID, marked bool, l botrun.Limits) (Waited, error) {
+	const op = "begin the run of a wait"
+	q := db.New(tx)
+	made, err := q.WaitMadeIn(ctx, turn)
+	if err != nil {
+		return Waited{}, pgxerr.Classify(err, op, botrun.ErrNotFound, nil)
+	}
+	out := Waited{Since: made.BegunAt.Time}
+	if made.TaskID.Valid {
+		out.Task = uuid.UUID(made.TaskID.Bytes).String()
+	}
+	if out.Askers, err = q.RunAskers(ctx, made.ID); err != nil {
+		return Waited{}, pgxerr.Classify(err, "read who asked in a run", nil, nil)
+	}
+	if err := q.LockStartsOf(ctx, org); err != nil {
+		return Waited{}, pgxerr.Classify(err, "lock the starts of an organization", nil, nil)
+	}
+	if err := within(ctx, q, Given{Org: org, Bot: bot, Askers: out.Askers}, l); err != nil {
+		return Waited{}, err
+	}
+	if err := EndChat(ctx, tx, turn, botrun.EndedNotBegun); err != nil {
+		return Waited{}, err
+	}
+	conversation := made.Conversation
+	if conversation.Valid {
+		runs, err := q.ConversationSoFar(ctx, db.ConversationSoFarParams{BotGrn: bot.String(), Conversation: conversation.String})
+		if err != nil {
+			return Waited{}, pgxerr.Classify(err, "read the conversation of a wait", nil, nil)
+		}
+		if slices.ContainsFunc(runs, func(r db.ConversationSoFarRow) bool { return r.Outside || !allIn(out.Askers, r.Askers) }) {
+			conversation.String = uuid.NewString()
+		}
+	}
+	run, err := q.BeginWaitRun(ctx, db.BeginWaitRunParams{TurnID: turn, Marked: marked, Conversation: conversation})
+	if err != nil {
+		return Waited{}, pgxerr.Classify(err, op, botrun.ErrNotFound, nil)
+	}
+	out.ID, out.Outside = uuid.UUID(run.ID.Bytes).String(), run.Outside
+	if conversation.Valid {
+		facts, err := q.RunFacts(ctx, run.ID)
+		if err != nil {
+			return Waited{}, pgxerr.Classify(err, op, nil, nil)
+		}
+		out.Conversation, out.Continued = facts.Conversation, facts.Continued
+	}
+	return out, pgxerr.Classify(q.CopyAskersOfAll(ctx, db.CopyAskersOfAllParams{FromRun: made.ID, ToRun: run.ID}),
+		"keep who asked for a run", nil, nil)
+}
+
+// DropWaits drops, in tx, what the runs of turn wait for and no process
+// began, as a person stops that turn.
+func DropWaits(ctx context.Context, tx pgx.Tx, turn pgtype.UUID) error {
+	q := db.New(tx)
+	runs, err := q.RunsOfTurn(ctx, turn)
+	if err != nil {
+		return pgxerr.Classify(err, "read the runs of a turn", nil, nil)
+	}
+	for _, run := range runs {
+		if err := dropWaits(ctx, q, run); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dropWaits drops what the run waits for and no process began.
+func dropWaits(ctx context.Context, q *db.Queries, run pgtype.UUID) error {
+	if err := q.DropWaitTurnsOf(ctx, run); err != nil {
+		return pgxerr.Classify(err, "drop the turns a run waited for", nil, nil)
+	}
+	return pgxerr.Classify(q.DropWaitsOf(ctx, run), "drop what a run waited for", nil, nil)
+}
+
+// HoldTasksOfWaits holds, in tx, the tasks of the waits of bot that came
+// due, so that no write to one is missed as who asked is read. It goes
+// before the turns are locked, as a writer takes the two.
+func HoldTasksOfWaits(ctx context.Context, tx pgx.Tx, bot grn.GRN) error {
+	return pgxerr.Classify(db.New(tx).ShareTasksOfWaits(ctx, bot.String()), "hold the tasks of a bot's waits", nil, nil)
 }
 
 // beginTurn makes the run p that asker asked for, where the run its turn

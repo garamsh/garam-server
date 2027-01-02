@@ -294,14 +294,17 @@ ON CONFLICT DO NOTHING;
 -- name: RunsOnTask :many
 -- The runs in hand on a task. One told to stop still stands for a while,
 -- so it is among them, and so is one cut off that another may yet go on
--- in place of, and one that ended and may still be split from. Those
--- split from another come after it.
+-- in place of, one that ended and may still be split from, and one that
+-- made a wait which did not begin. Those split from another come after
+-- it.
 SELECT id, bot_grn FROM bot_runs r
 WHERE r.org_grn = @org_grn AND r.task_id = @task_id::uuid
     AND (r.ended_at IS NULL OR r.ended = 'cut_off' AND r.stop_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id)
         OR r.kind = 'given' AND r.split_from IS NULL AND r.stop_at IS NULL AND r.session_id IS NOT NULL
-        AND r.ended IN ('done', 'failed', 'stopped') AND r.begun_at > now() - @given_for::interval)
+        AND r.ended IN ('done', 'failed', 'stopped') AND r.begun_at > now() - @given_for::interval
+        OR EXISTS (SELECT 1 FROM bot_waits w LEFT JOIN bot_chat_turns c ON c.id = w.turn_id
+            WHERE w.run_id = r.id AND (c.id IS NULL OR c.begun_at IS NULL AND c.completed_at IS NULL)))
 ORDER BY r.split_from IS NOT NULL, r.id;
 
 -- name: StopRun :exec
@@ -350,6 +353,57 @@ SELECT p.org_grn, p.grn, 'given', p.instance_grn, @turn_id::uuid, @task_id::uuid
 FROM placed_bots p WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND p.id = grn_id(@bot_grn)
 RETURNING id;
 
+-- name: BeginWaitRun :one
+-- The run of a turn of a wait, which takes over the task, the mark and
+-- the depth, one deeper, of the run that made it. No row for a bot that
+-- is placed on no instance any more.
+INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id, task_id, conversation, depth, outside)
+SELECT p.org_grn, p.grn, 'wait', p.instance_grn, w.turn_id, m.task_id, sqlc.narg('conversation')::text, m.depth + 1,
+    m.outside OR @marked::boolean
+FROM bot_waits w JOIN bot_runs m ON m.id = w.run_id
+JOIN placed_bots p ON p.org_grn = w.org_grn AND p.grn = w.bot_grn AND p.id = grn_id(w.bot_grn)
+WHERE w.turn_id = @turn_id::uuid
+RETURNING id, outside;
+
+-- name: WaitMadeIn :one
+SELECT m.id, m.task_id, m.conversation, m.begun_at FROM bot_waits w JOIN bot_runs m ON m.id = w.run_id
+WHERE w.turn_id = @turn_id::uuid;
+
+-- name: DropWaitTurnsOf :exec
+-- Drops the turns that no process began of the waits a run made, and
+-- those waits with them.
+DELETE FROM bot_chat_turns WHERE id IN (
+    SELECT t.id FROM bot_waits w JOIN bot_chat_turns t ON t.id = w.turn_id
+    WHERE w.run_id = @run_id::uuid AND t.begun_at IS NULL AND t.completed_at IS NULL
+    ORDER BY t.id
+    FOR UPDATE OF t
+);
+
+-- name: DropWaitsOf :exec
+DELETE FROM bot_waits WHERE run_id = @run_id::uuid AND turn_id IS NULL;
+
+-- name: RunsOfTurn :many
+SELECT id FROM bot_runs WHERE turn_id = @turn_id::uuid;
+
+-- name: ShareTasksOfWaits :exec
+-- The tasks of the waits of a bot that came due and did not begin.
+SELECT 1 FROM tasks t
+WHERE (t.org_grn, t.id) IN (
+    SELECT m.org_grn, m.task_id FROM bot_waits w JOIN bot_runs m ON m.id = w.run_id
+    LEFT JOIN bot_chat_turns c ON c.id = w.turn_id
+    WHERE w.bot_grn = @bot_grn AND w.message_id IS NULL AND w.at <= now()
+      AND (c.id IS NULL OR c.begun_at IS NULL AND c.completed_at IS NULL)
+)
+ORDER BY t.id
+FOR SHARE;
+
+-- name: CopyAskersOfAll :exec
+-- Everybody who asked in one run asked in the one that goes on with it
+-- from its start.
+INSERT INTO bot_run_askers (run_id, who_grn)
+SELECT @to_run::uuid, a.who_grn FROM bot_run_askers a WHERE a.run_id = @from_run::uuid
+ON CONFLICT DO NOTHING;
+
 -- name: KeepRunRow :exec
 INSERT INTO bot_run_rows (run_id, row_id) VALUES (@run_id, @row_id) ON CONFLICT DO NOTHING;
 
@@ -357,6 +411,15 @@ INSERT INTO bot_run_rows (run_id, row_id) VALUES (@run_id, @row_id) ON CONFLICT 
 INSERT INTO bot_run_rows (run_id, row_id)
 SELECT @to_run::uuid, w.row_id FROM bot_run_rows w WHERE w.run_id = @from_run::uuid
 ON CONFLICT DO NOTHING;
+
+-- name: ConversationSoFar :many
+-- The runs of one conversation of the bot, as ConversationRuns answers
+-- them.
+SELECT r.outside,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id AND NOT a.added_midway)::text[] AS askers
+FROM bot_runs r
+WHERE r.bot_grn = @bot_grn AND r.conversation = @conversation::text
+  AND (coalesce(r.ended, '') NOT IN ('not_begun', 'not_chosen') OR r.outside);
 
 -- name: ConversationRuns :many
 -- The runs of the latest conversation the bot has had on the task, with
@@ -493,7 +556,7 @@ DELETE FROM bot_chat_turns WHERE id = @id AND kind = 'given' AND begun_at IS NUL
 -- name: LockGivenTurn :one
 -- Any turn of the bot that was handed out, a person's among them, which
 -- given work's ways refuse by its kind.
-SELECT org_grn, kind, claim_id, (begun_at IS NOT NULL)::boolean AS begun, (completed_at IS NOT NULL)::boolean AS completed,
+SELECT org_grn, kind, claim_id, (message_id IS NOT NULL)::boolean AS of_chat, (begun_at IS NOT NULL)::boolean AS begun, (completed_at IS NOT NULL)::boolean AS completed,
     (stopped_at IS NOT NULL)::boolean AS stopped
 FROM bot_chat_turns WHERE id = @id AND bot_grn = @bot_grn AND attempts > 0
 FOR UPDATE;
@@ -509,14 +572,14 @@ UPDATE bot_chat_turns SET completed_at = coalesce(completed_at, now()) WHERE id 
 -- not done as it polls was cut off. Its run is ended first.
 WITH cut AS (
     SELECT id FROM bot_chat_turns
-    WHERE bot_grn = @bot_grn AND kind = 'given' AND begun_at IS NOT NULL AND completed_at IS NULL
+    WHERE bot_grn = @bot_grn AND kind = @kind::text AND begun_at IS NOT NULL AND completed_at IS NULL
     FOR UPDATE SKIP LOCKED
 )
 SELECT id FROM cut;
 
 -- name: SpentGivenTurns :many
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = @bot_grn AND kind = 'given' AND begun_at IS NULL AND completed_at IS NULL
+WHERE bot_grn = @bot_grn AND kind = @kind::text AND begun_at IS NULL AND completed_at IS NULL
   AND attempts >= @max_attempts AND (claim_expires_at IS NULL OR claim_expires_at <= now())
 FOR UPDATE SKIP LOCKED;
 

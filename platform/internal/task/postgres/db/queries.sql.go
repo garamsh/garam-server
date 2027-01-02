@@ -3171,6 +3171,52 @@ func (q *Queries) MergeChange(ctx context.Context, arg MergeChangeParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const movesSince = `-- name: MovesSince :many
+SELECT m.id, m.by_grn, m.at, m.said, m.key_version FROM task_moves m
+WHERE m.org_grn = $1 AND m.task_id = $2 AND m.at >= $3
+ORDER BY m.seq
+`
+
+type MovesSinceParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+	Since  pgtype.Timestamptz
+}
+
+type MovesSinceRow struct {
+	ID         pgtype.UUID
+	ByGrn      pgtype.Text
+	At         pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+}
+
+func (q *Queries) MovesSince(ctx context.Context, arg MovesSinceParams) ([]MovesSinceRow, error) {
+	rows, err := q.db.Query(ctx, movesSince, arg.OrgGrn, arg.TaskID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovesSinceRow
+	for rows.Next() {
+		var i MovesSinceRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ByGrn,
+			&i.At,
+			&i.Said,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const noteRowsLimit = `-- name: NoteRowsLimit :exec
 UPDATE inbox_rows SET limit_until = now() + $1::interval WHERE id = ANY($2::uuid[]) AND NOT started
 `

@@ -12,8 +12,11 @@ import (
 )
 
 const automationOfRun = `-- name: AutomationOfRun :one
-SELECT r.org_grn, t.automation_id FROM bot_runs r LEFT JOIN bot_chat_turns t ON t.id = r.turn_id
-WHERE r.id = $1 AND r.bot_grn = $2 AND r.kind = 'automation'
+SELECT r.org_grn, a.automation_id FROM bot_runs r
+LEFT JOIN bot_chat_turns t ON t.id = r.turn_id
+LEFT JOIN bot_chat_turns a ON a.message_id = t.message_id AND a.kind = 'automation'
+WHERE r.id = $1 AND r.bot_grn = $2
+  AND (r.kind = 'automation' OR r.kind = 'wait' AND (a.id IS NOT NULL OR t.id IS NULL))
 `
 
 type AutomationOfRunParams struct {
@@ -26,8 +29,10 @@ type AutomationOfRunRow struct {
 	AutomationID pgtype.UUID
 }
 
-// The automation that began a run of the bot, which may be gone since,
-// with the turn it was of. No row where none began it.
+// The automation that began a run of the bot, or the run whose wait the
+// run is of, which may be gone since, with the turn it was of. A turn of
+// a wait answers the message it was made at, whose own turn says what
+// began it. No row where none began it.
 func (q *Queries) AutomationOfRun(ctx context.Context, arg AutomationOfRunParams) (AutomationOfRunRow, error) {
 	row := q.db.QueryRow(ctx, automationOfRun, arg.ID, arg.BotGrn)
 	var i AutomationOfRunRow

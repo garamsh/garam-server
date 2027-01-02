@@ -87,7 +87,8 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 	}
 	if t.Kind == chat.KindGiven {
 		turn.On = &t.On
-	} else {
+	}
+	if t.Sender != "" {
 		turn.Conversation, turn.Sender, turn.Message = &t.Sender, &t.Sender, &t.Message
 	}
 	if run, err := uuid.Parse(t.Run); err == nil {
