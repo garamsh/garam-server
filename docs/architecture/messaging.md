@@ -361,8 +361,8 @@ board, are kept the same way, as
 One member of an organization writes to another, one message at a time,
 and only the two read it (garam ADR-0498). Implemented by
 `platform/internal/directmessage`. It is not the queue above: nothing
-claims it, signs it or sweeps it. What a bot sends and is sent this way,
-the list of recipients and the Inbox rows are unbuilt.
+claims it, signs it or sweeps it. What a bot sends and is sent
+this way and the Inbox rows are unbuilt.
 
 - **Sending asks `iam:message.send` on the organization**, which a
   person is allowed by themself
@@ -380,6 +380,10 @@ the list of recipients and the Inbox rows are unbuilt.
   A suspended member neither sends nor reads
   ([ADR-0366](./adr/0366-a-suspended-members-access-is-a-fact-of-the-policy-engine-that-a-system-forbid-denies-and-nothing-given-to-them-is-removed.md)
   decision 2).
+- **The recipients are one list over the caller's organizations**: the
+  people a send to is accepted now, the latest written with first and
+  then by name. An organization that cannot be read is answered as such
+  beside the others.
 
 ## A bot's mailbox
 

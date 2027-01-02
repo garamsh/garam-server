@@ -136,6 +136,45 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) (pgtype.Timestam
 	return created_at, err
 }
 
+const latest = `-- name: Latest :many
+SELECT CASE WHEN sender_grn = $1::text THEN recipient_grn ELSE sender_grn END::text AS other_grn,
+       max(created_at)::timestamptz AS at
+FROM direct_messages
+WHERE org_grn = $2 AND (sender_grn = $1 OR recipient_grn = $1)
+GROUP BY 1
+`
+
+type LatestParams struct {
+	Me     string
+	OrgGrn string
+}
+
+type LatestRow struct {
+	OtherGrn string
+	At       pgtype.Timestamptz
+}
+
+// When the caller and each other one last wrote to one another.
+func (q *Queries) Latest(ctx context.Context, arg LatestParams) ([]LatestRow, error) {
+	rows, err := q.db.Query(ctx, latest, arg.Me, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LatestRow
+	for rows.Next() {
+		var i LatestRow
+		if err := rows.Scan(&i.OtherGrn, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockSender = `-- name: LockSender :exec
 SELECT pg_advisory_xact_lock(hashtextextended('direct_messages/' || $1::text, 0))
 `

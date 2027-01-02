@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -107,6 +108,19 @@ func (s *Store) Send(ctx context.Context, org grn.GRN, d directmessage.Draft) (d
 	})
 	if err != nil {
 		return directmessage.Message{}, err
+	}
+	return out, nil
+}
+
+// Latest implements directmessage.Store.
+func (s *Store) Latest(ctx context.Context, org, me grn.GRN) (map[string]time.Time, error) {
+	rows, err := s.q.Latest(ctx, db.LatestParams{OrgGrn: org.String(), Me: me.String()})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read when messages were last sent", nil, nil)
+	}
+	out := make(map[string]time.Time, len(rows))
+	for _, r := range rows {
+		out[r.OtherGrn] = r.At.Time.UTC()
 	}
 	return out, nil
 }

@@ -17,6 +17,8 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/contact"
+	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
 	"github.com/garamsh/garam-server/platform/internal/directmessage"
 	directmessagepg "github.com/garamsh/garam-server/platform/internal/directmessage/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
@@ -43,7 +45,8 @@ const (
 func newDirectHTTP(t *testing.T) *coworkHTTP {
 	t.Helper()
 	h := newCoworkHTTP(t)
-	h.api.WithDirectMessages(directmessagepg.New(h.db, keySpace(t, h.db)))
+	h.api.WithDirectMessages(directmessagepg.New(h.db, keySpace(t, h.db))).
+		WithContacts(contact.NewService(contactpg.New(h.db, keySpace(t, h.db))), nil)
 	who := personGRN("carol")
 	require.NoError(t, userpg.New(h.db).Create(context.Background(), user.New(who, "carol")))
 	require.NoError(t, h.orgs.AddMember(context.Background(), org.NewMembership(h.acme, who, org.RoleOwner)))
@@ -508,4 +511,79 @@ func TestDirectMessage_GoesWithABotThatGoes(t *testing.T) {
 // in.
 func (h *coworkHTTP) seatOf(bot grn.GRN) string {
 	return grn.New(bot.Organization, "seat", strings.TrimPrefix(bot.Identifier, registration.IdentifierPrefix)).String()
+}
+
+func (h *coworkHTTP) recipients(who, query string) (int, []map[string]any, map[string]any) {
+	h.t.Helper()
+	status, _, out := h.do(who, http.MethodGet, "/v1/me/direct-message-recipients"+query, nil)
+	list, _ := out["recipients"].([]any)
+	found := make([]map[string]any, len(list))
+	for i, e := range list {
+		found[i] = e.(map[string]any)
+	}
+	return status, found, out
+}
+
+func recipientIDs(rows []map[string]any) []string {
+	ids := []string{}
+	for _, r := range rows {
+		ids = append(ids, r["id"].(string))
+	}
+	return ids
+}
+
+func TestDirectMessage_ListsWhomToWriteToTheLatestFirst(t *testing.T) {
+	h := newDirectHTTP(t)
+
+	status, found, out := h.recipients("ada", "")
+	require.Equal(t, http.StatusOK, status, "%v", out)
+	// Not the caller, and nobody of another organization.
+	assert.Equal(t, []string{bobAt, carolAt}, recipientIDs(found))
+	assert.Equal(t, "acme", found[0]["org"])
+	assert.Equal(t, "person", found[0]["kind"])
+	assert.Nil(t, found[0]["lastAt"])
+
+	// What was written either way puts a person first.
+	status, _ = h.say("carol", adaAt, "r-1", "x")
+	require.Equal(t, http.StatusCreated, status)
+	_, found, _ = h.recipients("ada", "")
+	assert.Equal(t, []string{carolAt, bobAt}, recipientIDs(found))
+	assert.NotNil(t, found[0]["lastAt"])
+	_, found, _ = h.recipients("bob", "")
+	assert.Nil(t, found[0]["lastAt"], "what two others wrote dates nobody")
+
+	var paged []string
+	query := "?pageSize=1"
+	for range 3 {
+		_, page, body := h.recipients("ada", query)
+		paged = append(paged, recipientIDs(page)...)
+		next, more := body["nextPageToken"].(string)
+		if !more {
+			break
+		}
+		query = "?pageSize=1&pageToken=" + next
+	}
+	assert.Equal(t, []string{carolAt, bobAt}, paged)
+
+	_, found, _ = h.recipients("ada", "?q=BO")
+	assert.Equal(t, []string{bobAt}, recipientIDs(found))
+	status, _, _ = h.recipients("ada", "?q="+strings.Repeat("a", 101))
+	assert.Equal(t, http.StatusBadRequest, status)
+
+	// Where a send would be refused, nobody is offered.
+	h.decisions.forbid(personGRN("ada"), "iam:message.send")
+	status, found, _ = h.recipients("ada", "")
+	require.Equal(t, http.StatusOK, status)
+	assert.Empty(t, found)
+}
+
+func TestDirectMessage_ListsNobodySuspendedAndNothingToOneWhoIs(t *testing.T) {
+	h := newDirectHTTP(t)
+	_, err := h.orgs.SuspendMember(context.Background(), h.acme, personGRN("bob"), org.RoleOwner)
+	require.NoError(t, err)
+
+	_, found, out := h.recipients("ada", "")
+	assert.Equal(t, []string{carolAt}, recipientIDs(found), "%v", out)
+	_, found, out = h.recipients("bob", "")
+	assert.Empty(t, found, "%v", out)
 }
