@@ -14,6 +14,8 @@ type DeskRuns interface {
 	Made(ctx context.Context, b botrun.Beginning) (botrun.Standing, bool, error)
 	Before(ctx context.Context, b botrun.Beginning) (botrun.Before, error)
 	Begin(ctx context.Context, b botrun.Beginning) (botrun.Standing, error)
+	SplitSource(ctx context.Context, b botrun.Beginning) ([]string, error)
+	Split(ctx context.Context, b botrun.Beginning, asked []string) (string, error)
 }
 
 // DeskWork is what waits for those bots, as it is kept.
@@ -39,18 +41,22 @@ func NewDesk(runs DeskRuns, work interface {
 	return &Desk{runs: runs, rule: *New(nil, work, limits)}
 }
 
-// Begin makes the run b asks for, of rows or in place of one cut off, or
-// answers the one the same request made. may is asked of who asked for
-// rows and still of who asked for a run gone on with.
+// Begin makes the run b asks for, of rows, in place of one cut off or
+// split from one, or answers the one the same request made. may is asked
+// of who asked for rows, and still of who asked for a run gone on with or
+// split from.
 func (d *Desk) Begin(ctx context.Context, b botrun.Beginning, may, still May) (botrun.Standing, error) {
 	if made, ok, err := d.runs.Made(ctx, b); err != nil || ok {
 		return made, err
 	}
 	work := d.rule.work.(DeskWork)
 	var err error
-	if b.After == "" {
+	switch {
+	case b.SplitFrom != "":
+		err = d.split(ctx, b, still)
+	case b.After == "":
 		err = d.start(ctx, work, b, may)
-	} else {
+	default:
 		var before botrun.Before
 		before, err = d.runs.Before(ctx, b)
 		if err == nil && before.Kind != botrun.KindGiven {
@@ -68,6 +74,18 @@ func (d *Desk) Begin(ctx context.Context, b botrun.Beginning, may, still May) (b
 	return botrun.Standing{}, cmp.Or(err, madeErr, errors.New("the run that was begun is not there"))
 }
 
+func (d *Desk) split(ctx context.Context, b botrun.Beginning, may May) error {
+	who, err := d.runs.SplitSource(ctx, b)
+	if err != nil {
+		return err
+	}
+	if err := d.ask(ctx, b, who, may); err != nil {
+		return err
+	}
+	_, err = d.runs.Split(ctx, b, who)
+	return err
+}
+
 func (d *Desk) start(ctx context.Context, work DeskWork, b botrun.Beginning, may May) error {
 	c, err := work.Named(ctx, b.Org, b.Bot, b.Rows)
 	if err != nil {
@@ -77,6 +95,7 @@ func (d *Desk) start(ctx context.Context, work DeskWork, b botrun.Beginning, may
 		return err
 	}
 	_, err = work.StartAt(ctx, b, c, d.rule.limits)
+	d.rule.noteLimit(ctx, d.rule.work, c.Rows, err)
 	// Another took the rows while who asked was being asked.
 	if errors.Is(err, botrun.ErrState) {
 		if _, now := work.Named(ctx, b.Org, b.Bot, b.Rows); errors.Is(now, botrun.ErrStarted) {
