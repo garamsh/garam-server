@@ -143,6 +143,24 @@ func TestDeviceAsk_APCWithRemoteUseOffIsAskedAndOnlyItsAnswerIsTaken(t *testing.
 	assert.Contains(t, answered.body, "remote.pc_off")
 }
 
+// A row that counted a session before it held a stream still goes with
+// that session, and names the listed PC it claimed.
+func TestDeviceAsk_AStreamTakesItsSessionWhereTheRowIsThereAlready(t *testing.T) {
+	r, phone := askingStack(t, time.Hour)
+	pc, _ := r.s.app(t)
+	pc.followRequests()
+	opened(t, phone, 1)
+	execSQL(t, r.s.pool, `UPDATE remote_asks SET session_id = NULL`)
+
+	pc.followRequests()
+
+	require.Eventually(t, func() bool {
+		var with int
+		require.NoError(t, r.s.pool.QueryRow(t.Context(), `SELECT count(*) FROM remote_asks WHERE session_id IS NOT NULL`).Scan(&with))
+		return with == 1
+	}, 5*time.Second, 50*time.Millisecond)
+}
+
 func TestDeviceAsk_APCTakesFiveAnHour(t *testing.T) {
 	r, phone := askingStack(t, time.Hour)
 	pc, _ := r.s.app(t)

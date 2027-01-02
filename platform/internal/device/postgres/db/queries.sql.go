@@ -1330,7 +1330,7 @@ const openAskStream = `-- name: OpenAskStream :one
 INSERT INTO remote_asks (owner_grn, target, session_id, stream_id, heard_at)
 VALUES ($1, $2::uuid::text, $2::uuid, gen_random_uuid(), now())
 ON CONFLICT (owner_grn, target)
-DO UPDATE SET stream_id = excluded.stream_id, heard_at = now()
+DO UPDATE SET session_id = excluded.session_id, stream_id = excluded.stream_id, heard_at = now()
 RETURNING stream_id::text
 `
 

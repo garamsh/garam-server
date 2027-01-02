@@ -22,8 +22,9 @@ on.
    then answered as by a PC that is off.
 2. **`remote_asks` is the one new table**: of a session, that its stream
    for requests is open and when it was last heard of; of a PC, when it
-   was asked within the hour. Its rows go with their session and their
-   account.
+   was asked within the hour. Its rows go with their account. The row of
+   a session with a stream goes with that session too; the row that counts
+   a listed PC names no session.
 3. **A listed PC is asked on its device's stream, and on the stream for
    requests of the session that claimed it where it has remote use off.**
    It is counted as its device in both.

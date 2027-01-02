@@ -20,6 +20,7 @@ output-options:
     - getEmailAddress
     - giveEmailAddress
     - listBotEmailRunPages
+    - listBotForgets
     - listEmailAddresses
     - restoreBotEmail
     - setBotAutomationPages
