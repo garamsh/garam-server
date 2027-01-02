@@ -595,6 +595,13 @@ waits, the switches and a desktop's bot are not built.
   and after both of the others. Its answer goes into the chat, which
   garam answers where the bot does not. While a switch is off or past a
   limit it waits.
+- **The end of a wait is a turn of the chat it was made in**, and of no
+  chat where it was made in given work. Nothing is written in the chat as
+  though the person had: the turn says in garam's words that the time has
+  come, and stands at the message that the bot was answering. It is no
+  work that the person gave, so neither the list of their turns nor a
+  stop of that message has it, and garam says nothing in the chat where
+  the bot does not answer.
 
 ## A bot's cards
 

@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
+	"github.com/garamsh/garam-server/platform/internal/botwait"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -70,6 +71,12 @@ func (rowsCowork) WithdrawQuestion(context.Context, grn.GRN, string, string, str
 	return nil, nil
 }
 
+type rowsWaits struct{ botwait.Store }
+
+func (rowsWaits) List(context.Context, grn.GRN, grn.GRN, string, listfilter.Filter) ([]botwait.Wait, error) {
+	return []botwait.Wait{{ID: uuid.NewString(), Outside: true}}, nil
+}
+
 type rowsChats struct{ chat.Store }
 
 func (rowsChats) Participant(context.Context, grn.GRN, string) (bool, error) { return true, nil }
@@ -111,6 +118,7 @@ func (rowsEmail) Thread(context.Context, grn.GRN, grn.GRN, uuid.UUID, listfilter
 // rowsAsked is a request for each operation that says itself what of its
 // answer is marked: its route, with what is asked of it, and the body.
 var rowsAsked = map[string]string{
+	"GET /bots/{bot}/waits":                                                 ``,
 	"GET /cowork/pages":                                                     ``,
 	"POST /cowork/pages":                                                    `{"title":"Plan","parent":"PAGE"}`,
 	"GET /cowork/pages/{page}":                                              ``,
@@ -194,7 +202,7 @@ func TestRun_EveryOperationThatGivesRowsAnswersARun(t *testing.T) {
 	board := d.store.nodes[cleanPage]
 	board.Sheet = &cowork.Sheet{Views: []cowork.View{{ID: "all", Name: "All", Layout: cowork.LayoutTable}}}
 	d.store.nodes[cleanPage] = board
-	d.f.server.WithCowork(rowsCowork{d.store}).WithChat(rowsChats{}).WithProducts(rowsProducts{}).
+	d.f.server.WithCowork(rowsCowork{d.store}).WithChat(rowsChats{}).WithProducts(rowsProducts{}).WithWaits(rowsWaits{}).
 		WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent)}).
 		WithConnectionCalls(callsOver(&answeredCalls{}, d.held)).
 		WithAgentEmail(agentemail.NewRecipients(rowsReaders{}), nil).WithEmailReading(rowsEmail{})

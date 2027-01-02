@@ -65,6 +65,51 @@ func (s *Store) Active(ctx context.Context, org grn.GRN, who []string) (bool, er
 	return n == int64(len(who)), err
 }
 
+// Stands reports whether the task id is one that bot, at it since, goes
+// on with: it is open, and was given to nobody else meanwhile.
+func (s *Store) Stands(ctx context.Context, org, bot grn.GRN, id string, since time.Time) (bool, error) {
+	of, err := uuid.Parse(id)
+	if err != nil {
+		return false, nil
+	}
+	stands := false
+	err = s.within(ctx, org, of, "read the task of a wait", func(t onTask) error {
+		stands = false
+		cur, err := t.load(ctx, false, "")
+		if err != nil {
+			return err
+		}
+		if cur.Unreadable || cur.DoneAt != nil {
+			return nil
+		}
+		if stands = cur.Head.Assignee == bot.String(); stands {
+			return nil
+		}
+		// Somebody else's all along is one it was called to by a comment.
+		rows, err := t.q.MovesSince(ctx, db.MovesSinceParams{
+			OrgGrn: t.org(), TaskID: t.id(), Since: pgtype.Timestamptz{Time: since, Valid: true},
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "read a task's moves", nil, nil)
+		}
+		for _, r := range rows {
+			move, err := t.moved(ctx, db.ListMovesRow(r))
+			if err != nil {
+				return err
+			}
+			if move.Kind == task.MovedAssign {
+				return nil
+			}
+		}
+		stands = true
+		return nil
+	})
+	if errors.Is(err, task.ErrNotFound) {
+		return false, nil
+	}
+	return stands, err
+}
+
 // Waiting answers the work that waits for bot on the tasks of org, the
 // oldest first (garam ADR-0481 decisions 2, 6, 8 and 9). It closes the
 // rows that start nothing any more, and puts off those that cannot
