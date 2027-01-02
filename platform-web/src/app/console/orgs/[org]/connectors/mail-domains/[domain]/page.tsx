@@ -18,6 +18,7 @@ import { readLocale } from "@/lib/locale-server";
 import { translator, type Translate } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../../_components/api-unreachable";
+import { CrumbLeaf } from "../../../../../_components/frame/crumb-leaf";
 import { orgHref } from "../../../../../_components/navigation";
 import { RefusedRead } from "../../../../../_components/refused-read";
 import {
@@ -32,7 +33,6 @@ import {
   type Standing,
 } from "../_components/standing";
 import { DomainActions } from "./_components/domain-actions";
-import { DomainCrumb } from "./_components/domain-crumb";
 import { RecordTable } from "./_components/record-table";
 
 /** Head metadata for a mail domain's route; Next.js reads it by name. */
@@ -105,7 +105,7 @@ export default async function MailDomainPage({ params }: Params) {
   }
   return (
     <SettingsScreen>
-      <DomainCrumb
+      <CrumbLeaf
         href={orgHref(
           org,
           `connectors/mail-domains/${encodeURIComponent(domain.id)}`,

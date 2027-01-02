@@ -3,7 +3,7 @@ import { z } from "zod";
 import { garamFetchAuthenticated, parserFor } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
-import { orgPath, refusableRead, type RefusableRead } from "./orgs";
+import { GrnParser, orgPath, refusableRead, type RefusableRead } from "./orgs";
 
 /**
  * An app the deployment lets an organization connect, with the scopes it
@@ -32,6 +32,7 @@ const ConnectionProviderListParser = parserFor<
           .object({ name: z.string(), url: z.string(), mark: z.string() })
           .optional(),
         personOnly: z.boolean().optional(),
+        slackApp: z.boolean().optional(),
         everyScope: z.boolean().optional(),
         chosenThereForEveryone: z.boolean().optional(),
       }),
@@ -48,6 +49,11 @@ export const ConnectionParser = parserFor<Connection>()(
     connectedAt: z.string(),
     status: z.enum(["connected", "reconnect_needed"]),
     allowList: z.object({ allBots: z.boolean(), bots: z.array(z.string()) }),
+    account: z.string().optional(),
+    slackApp: z.boolean().optional(),
+    givenBots: z
+      .array(z.object({ bot: GrnParser, value: z.string().optional() }))
+      .optional(),
   }),
 );
 

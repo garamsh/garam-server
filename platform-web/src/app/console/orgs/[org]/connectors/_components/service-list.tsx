@@ -10,11 +10,13 @@ import {
   SettingsTile,
 } from "@garam/design/settings/frame.tsx";
 
+import { Button } from "@garam/design/ui/button";
 import { StatusDot } from "@/components/status-dot";
 import type { App, Bot, Connection, ConnectionProvider } from "@/features/orgs";
 import type { Locale } from "@/lib/locale";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { orgHref } from "../../../../_components/navigation";
 import {
   InstallDialog,
   type InstallableApp,
@@ -108,7 +110,9 @@ export function ServiceList({
           key={`provider ${provider.id}`}
           letter={provider.displayName}
           name={provider.displayName}
-          line={t("connections.offered")}
+          line={t(
+            provider.slackApp ? "slackChannels.app" : "connections.offered",
+          )}
           end={
             canWrite ? (
               <ConnectDialog org={org} provider={provider} />
@@ -245,13 +249,28 @@ function ConnectionRow({
         <span id={lineId}>
           {[
             ...account,
+            ...(connection.slackApp ? [t("slackChannels.app")] : []),
             lapsed ? t("connections.reconnectNeededHint") : allowed,
           ].join(", ")}
         </span>
       }
       end={
         !lapsed ? (
-          <StatusDot tone="ok" label={t("connections.connected")} />
+          <div className="flex items-center gap-3">
+            <StatusDot tone="ok" label={t("connections.connected")} />
+            {connection.slackApp && (
+              <Button asChild variant="outline" size="sm">
+                <Link
+                  href={orgHref(
+                    org,
+                    `connectors/connections/${connection.name}`,
+                  )}
+                >
+                  {t("slackChannels.title")}
+                </Link>
+              </Button>
+            )}
+          </div>
         ) : canWrite ? (
           <Reconnect
             org={org}

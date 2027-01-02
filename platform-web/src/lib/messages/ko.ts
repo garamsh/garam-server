@@ -21,6 +21,7 @@ import { botScreenKo } from "./bot-screen.ko";
 import { connectionsKo } from "./connections.ko";
 import { mailDomainsKo } from "./mail-domains.ko";
 import { botMailKo } from "./bot-mail.ko";
+import { slackChannelsKo } from "./slack-channels.ko";
 import { slackLinkKo } from "./slack-link.ko";
 import { orgBotsKo } from "./org-bots.ko";
 import { modelRoutesKo } from "./model-routes.ko";
@@ -65,6 +66,7 @@ export const ko: Record<MessageKey, string> = {
   ...connectionsKo,
   ...mailDomainsKo,
   ...botMailKo,
+  ...slackChannelsKo,
   ...slackLinkKo,
   ...orgBotsKo,
   ...modelRoutesKo,

@@ -4,10 +4,13 @@ import {
   getBotAnswerer,
   listBotConnections,
   listConnectionProviders,
+  listConnections,
+  listSlackChannels,
   lookupOrgMembers,
   type BotAnswerer,
   type BotConnection,
 } from "@/features/orgs";
+import { formatGrn } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
@@ -20,6 +23,12 @@ export type BotConnectorsRead =
       services: Record<string, string>;
       answerer: BotAnswerer | null;
       members: { grn: string; name: string }[];
+      /**
+       * The connection that is garam's own Slack app, and how many of its
+       * channels the bot was given; absent where the bot does not have it
+       * or its channels were not read.
+       */
+      slack?: { connection: string; channels: number };
     };
 
 /**
@@ -44,6 +53,7 @@ export async function readBotConnectors(
   }
   if (connections.status === "unreachable") return { status: "unreachable" };
   const t = translator(await readLocale());
+  const slack = await readSlack(org, bot, connections.data);
   return {
     status: "ok",
     connections: connections.data,
@@ -62,5 +72,20 @@ export async function readBotConnectors(
               name: member.nickname ?? t("people.noName"),
             }))
         : [],
+    ...(slack && { slack }),
   };
+}
+
+async function readSlack(org: string, bot: string, has: BotConnection[]) {
+  const given = has.filter((one) => one.given).map((one) => one.connection);
+  if (given.length === 0) return undefined;
+  const all = await listConnections(org);
+  const app =
+    all.status === "ok" &&
+    all.data.find((one) => one.slackApp && given.includes(one.name));
+  if (!app) return undefined;
+  const read = await listSlackChannels(org, formatGrn(org, "iam", "bot", bot));
+  return read.status === "ok"
+    ? { connection: app.name, channels: read.data.length }
+    : undefined;
 }

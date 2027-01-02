@@ -287,6 +287,29 @@ describe("a bot's connectors", () => {
   });
 });
 
+describe("the channels of a bot that has Slack", () => {
+  it.each([
+    [0, "No channels"],
+    [1, "1 channel"],
+    [2, "2 channels"],
+  ])("are counted under it, %i as %s", (channels, words) => {
+    show(read({ slack: { connection: "tracker", channels } }));
+
+    expect(
+      within(row("Tracker")).getByRole("link", { name: words }),
+    ).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/connectors/connections/tracker",
+    );
+  });
+
+  it("are said of no other connection", () => {
+    show(read({ slack: { connection: "chat", channels: 2 } }));
+
+    expect(screen.queryByRole("link", { name: "2 channels" })).toBeNull();
+  });
+});
+
 describe("what a bot's connectors are read from", () => {
   const providers = (list: unknown[]) =>
     http.get(`${API_URL}/v1/orgs/acme/connection-providers`, () =>
@@ -326,6 +349,78 @@ describe("what a bot's connectors are read from", () => {
     );
 
     expect(await readBotConnectors("acme", "desk")).toBeNull();
+  });
+
+  it("counts the channels of garam's own Slack app the bot was given", async () => {
+    const asked: (string | null)[] = [];
+    const has = (given: boolean) =>
+      http.get(`${BOT}/connections`, () =>
+        HttpResponse.json({
+          connections: [
+            { connection: "team-slack", provider: "slack", given },
+            { connection: "tracker", provider: "tracker", given: true },
+          ],
+        }),
+      );
+    const connected = (slackApp?: true) =>
+      http.get(`${API_URL}/v1/orgs/acme/connections`, () =>
+        HttpResponse.json({
+          connections: ["tracker", "team-slack"].map((name) => ({
+            name,
+            provider: name,
+            scopes: [],
+            connectedBy: SAM,
+            connectedAt: "2027-01-02T09:00:00Z",
+            status: "connected",
+            allowList: { allBots: true, bots: [] },
+            ...(name === "team-slack" && { slackApp }),
+          })),
+        }),
+      );
+    const channel = (id: string) => ({
+      id,
+      channel: { private: true },
+      bots: [],
+      mayGive: false,
+    });
+    server.use(
+      providers([one]),
+      ...others,
+      has(true),
+      connected(true),
+      http.get(`${API_URL}/v1/orgs/acme/slack/channels`, ({ request }) => {
+        const { searchParams } = new URL(request.url);
+        asked.push(searchParams.get("bot"));
+        return HttpResponse.json(
+          searchParams.get("pageToken") === "next"
+            ? { channels: [channel("c-2")] }
+            : { channels: [channel("c-1")], nextPageToken: "next" },
+        );
+      }),
+    );
+    const slack = async () => {
+      const value = await readBotConnectors("acme", "desk");
+      return value?.status === "ok" ? value.slack : undefined;
+    };
+
+    expect(await slack()).toEqual({ connection: "team-slack", channels: 2 });
+    const desk = "grn:acme/iam/bot/desk";
+    expect(asked).toEqual([desk, desk]);
+
+    // Not of one the bot does not have, nor of a service that is not it.
+    server.use(has(false));
+    expect(await slack()).toBeUndefined();
+    server.use(has(true), connected());
+    expect(await slack()).toBeUndefined();
+    expect(asked).toHaveLength(2);
+
+    server.use(
+      connected(true),
+      http.get(`${API_URL}/v1/orgs/acme/slack/channels`, () =>
+        problem(503, "unavailable", "no answer"),
+      ),
+    );
+    expect(await slack()).toBeUndefined();
   });
 
   it("is nothing where no service can be connected", async () => {

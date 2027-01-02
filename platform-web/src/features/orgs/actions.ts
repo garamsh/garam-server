@@ -102,6 +102,12 @@ export {
   type StartConnectionState,
 } from "./api/connection-writes";
 export {
+  giveSlackChannel,
+  setSlackChannelUnnamed,
+  takeSlackChannel,
+  type SlackChannelState,
+} from "./api/slack-channel-writes";
+export {
   startSlackLink,
   type StartSlackLinkState,
 } from "./api/slack-link-writes";
