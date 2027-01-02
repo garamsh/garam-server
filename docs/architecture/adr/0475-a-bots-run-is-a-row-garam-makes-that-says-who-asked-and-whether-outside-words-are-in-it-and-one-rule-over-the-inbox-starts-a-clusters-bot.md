@@ -464,3 +464,10 @@ a process that takes it.
   at work may make no request, so `serve machine` asks the service every
   30 seconds instead. A question it does not answer stops nothing: the
   run is asked of again.
+- 2027-01-02 — Decision 14 has a wait be a row of `bot_automations`. It
+  is one of `bot_waits`: an automation is its maker's, who reads and
+  turns it on, and a wait is a run's, which nobody turns on and only the
+  runs of that conversation read. It keeps the run that made it, and its
+  time and its note of at most 200 characters, sealed. The mark with
+  which its run begins is that of every run of the conversation by then,
+  and not of the one that made it alone.

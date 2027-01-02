@@ -314,6 +314,35 @@ func TestConnectionCall_IsDecidedInItsOrder(t *testing.T) {
 	refused(connection.ErrNotGiven, w.request("search", `{}`))
 }
 
+// TestConnectionCall_ThatAsksNobodyMakesNoAsk holds that a call a person
+// would be asked about, sent as one that asks nobody, is refused with
+// nothing made of it, whether or not somebody could be asked.
+func TestConnectionCall_ThatAsksNobodyMakesNoAsk(t *testing.T) {
+	ctx := context.Background()
+	w := newCallsWorld(t, connection.ValueAsk)
+	refused := func() {
+		t.Helper()
+		r := w.request("create", `{}`)
+		r.RefuseAsked = true
+		_, err := w.calls.Make(ctx, r)
+		assert.ErrorIs(t, err, connection.ErrWouldAsk)
+	}
+
+	refused()
+	assert.Zero(t, w.count(t, `SELECT count(*) FROM connection_calls`))
+	assert.Zero(t, w.count(t, `SELECT count(*) FROM inbox_rows WHERE kind = 'request'`))
+	assert.Empty(t, w.caller.sent)
+
+	read := w.request("search", `{}`)
+	read.RefuseAsked = true
+	got, err := w.calls.Make(ctx, read)
+	require.NoError(t, err, "a call nobody is asked about is made")
+	assert.Equal(t, connection.CallDid, got.State)
+
+	execSQL(t, w.pool, `DELETE FROM bot_answerers WHERE org_grn = $1`, w.acme.String())
+	refused()
+}
+
 // TestConnectionCall_AnAskIsCanceledWithItsWork holds ADR-0477 decisions
 // 9 and 11.
 func TestConnectionCall_AnAskIsCanceledWithItsWork(t *testing.T) {
