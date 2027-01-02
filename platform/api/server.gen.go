@@ -19092,6 +19092,9 @@ type ServerInterface interface {
 	// ListAccessLog Read an organization's access log, newest first. Requires `iam:audit.read`.
 	// (GET /v1/orgs/{org}/access-log)
 	ListAccessLog(w http.ResponseWriter, r *http.Request, org Org, params ListAccessLogParams)
+	// UndoOrgChange Undo the change of one line of the access log. Takes a person's session alone.
+	// (POST /v1/orgs/{org}/access-log/{line}/undo)
+	UndoOrgChange(w http.ResponseWriter, r *http.Request, org Org, line string)
 	// ListApps List the apps an organization may install. Requires the `member` role.
 	// (GET /v1/orgs/{org}/apps)
 	ListApps(w http.ResponseWriter, r *http.Request, org Org)
@@ -24358,6 +24361,41 @@ func (siw *ServerInterfaceWrapper) ListAccessLog(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAccessLog(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UndoOrgChange operation middleware
+func (siw *ServerInterfaceWrapper) UndoOrgChange(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "line" -------------
+	var line string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "line", r.PathValue("line"), &line, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "line", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UndoOrgChange(w, r, org, line)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -43239,6 +43277,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/send-events", wrapper.ListSendEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/change-events", wrapper.ListChangeEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/access-log", wrapper.ListAccessLog)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/access-log/{line}/undo", wrapper.UndoOrgChange)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/kept-secrets", wrapper.ListKeptSecrets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/kept-secrets/{keptSecret}/take", wrapper.TakeKeptSecret)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/exports", wrapper.ListOrgExports)
