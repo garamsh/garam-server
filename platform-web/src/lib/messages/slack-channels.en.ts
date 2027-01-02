@@ -25,7 +25,7 @@ export const slackChannelsEn = {
     "Guests, and people who join later, can read what a bot writes here. A conversation in a thread lasts 3 days.",
   "slackChannels.add": "Add",
   "slackChannels.addNone":
-    "No other bot of yours has Slack. Give it to a bot in the bot's own settings.",
+    "No other bot of yours that runs on a server has Slack. Give it to a bot in the bot's own settings.",
   "slackChannels.removeNamed": "Remove {name}",
   "slackChannels.done": "Done",
   "slackChannels.off": "It is off",
@@ -41,4 +41,6 @@ export const slackChannelsEn = {
     "Shared with another company, so bots cannot be called here",
   "slackChannels.slack_not_given":
     "This bot does not have Slack any more. Give it in the bot's own settings.",
+  "slackChannels.slack_bot_on_computer":
+    "This bot runs on its owner's computer, so it cannot be called from Slack yet.",
 } as const;

@@ -122,8 +122,9 @@ async function Channels({
 
 /**
  * The bots a channel may be given to: those that have the connection,
- * save the ones the server says the caller may not configure. One whose
- * name was not read goes by its slug.
+ * save the ones the server says the caller may not configure and those
+ * on their owner's computer, which cannot be called from Slack yet. One
+ * whose name was not read goes by its slug.
  */
 async function botsToGive(
   org: string,
@@ -155,15 +156,17 @@ async function botsToGive(
     ),
   ]);
   const names = new Map(
-    [
-      ...(declared.status === "ok" ? declared.data : []),
-      ...(registered.status === "ok" ? registered.data : []),
-    ].map(({ grn, name }) => [grn, name]),
+    declared.status === "ok"
+      ? declared.data.map(({ grn, name }) => [grn, name])
+      : [],
+  );
+  const onComputers = new Set(
+    registered.status === "ok" ? registered.data.map(({ grn }) => grn) : [],
   );
   return ids
-    .filter((_, at) => {
+    .filter((id, at) => {
       const of = permissions[Math.floor(at / MAX_PERMISSION_CHECKS)];
-      return of.get(ids[at]) !== "denied";
+      return of.get(id) !== "denied" && !onComputers.has(id);
     })
     .map((id) => ({ id, name: names.get(id) ?? slugFromGrn(id) }))
     .sort((a, b) => a.name.localeCompare(b.name));

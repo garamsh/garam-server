@@ -30,6 +30,7 @@ const REASONS = [
   "slack_channel_not_found",
   "slack_channel_shared",
   "slack_not_given",
+  "slack_bot_on_computer",
 ] as const;
 
 async function write(

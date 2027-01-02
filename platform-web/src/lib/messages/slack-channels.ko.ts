@@ -27,7 +27,7 @@ export const slackChannelsKo: Record<keyof typeof slackChannelsEn, string> = {
     "게스트와 나중에 들어온 사람도 봇이 여기에 쓴 글을 읽을 수 있습니다. 스레드의 대화는 3일 동안 이어집니다.",
   "slackChannels.add": "추가",
   "slackChannels.addNone":
-    "Slack을 쓰는 다른 봇이 없습니다. 봇의 설정에서 Slack을 줄 수 있습니다.",
+    "서버에서 도는 봇 가운데 Slack을 쓰는 다른 봇이 없습니다. 봇의 설정에서 Slack을 줄 수 있습니다.",
   "slackChannels.removeNamed": "{name} 빼기",
   "slackChannels.done": "완료",
   "slackChannels.off": "꺼져 있습니다",
@@ -43,4 +43,6 @@ export const slackChannelsKo: Record<keyof typeof slackChannelsEn, string> = {
     "다른 회사와 함께 쓰는 채널이라 여기서는 봇을 부를 수 없습니다",
   "slackChannels.slack_not_given":
     "이 봇은 더는 Slack을 쓰지 않습니다. 봇의 설정에서 다시 줄 수 있습니다.",
+  "slackChannels.slack_bot_on_computer":
+    "이 봇은 주인의 컴퓨터에서 돌아서 아직 Slack에서 부를 수 없습니다.",
 };

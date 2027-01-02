@@ -7,7 +7,7 @@ import { ConsoleCrumbs } from "@/app/console/_components/frame/crumbs";
 import ConnectionPage from "@/app/console/orgs/[org]/connectors/connections/[connection]/page";
 import type { SlackChannel } from "@/features/orgs";
 import { LocaleProvider } from "@/lib/messages/locale-context";
-import { API_URL } from "@/testing/mocks/handlers";
+import { API_URL, botConnectorInstallation } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
@@ -46,7 +46,11 @@ const slack = {
   allowList: { allBots: true, bots: [] },
   account: "Seum",
   slackApp: true,
-  givenBots: [{ bot: grn("painter") }, { bot: grn("desk") }],
+  givenBots: [
+    { bot: grn("painter") },
+    { bot: grn("desk") },
+    { bot: grn("laptop") },
+  ],
 };
 
 type Bots = SlackChannel["bots"];
@@ -97,12 +101,31 @@ function answer(
         ? channels()
         : HttpResponse.json({ channels }),
     ),
+    http.get(`${ORG}/installations`, () =>
+      HttpResponse.json([{ ...botConnectorInstallation, botHosting: true }]),
+    ),
+    http.get(
+      `${ORG}/installations/garam-bot-connector/instances/i-1a2b3c/declarations`,
+      () =>
+        HttpResponse.json({
+          declarations: [
+            {
+              id: "painter",
+              instance: "grn:acme/iam/instance/i-1a2b3c",
+              generation: 1,
+              object: { kind: "Bot", metadata: { name: "Painter" } },
+              createdAt: "2027-01-01T09:00:00Z",
+              updatedAt: "2027-01-01T09:00:00Z",
+            },
+          ],
+        }),
+    ),
     http.get(`${ORG}/registered-bots`, () =>
       HttpResponse.json({
         bots: [
           {
-            grn: grn("painter"),
-            name: "Painter",
+            grn: grn("laptop"),
+            name: "Laptop",
             state: "active",
             owner: { grn: "grn:root/iam/user/sam", name: "Sam" },
             createdAt: "2027-01-01T09:00:00Z",
@@ -272,7 +295,8 @@ describe("the page of garam's Slack app", () => {
       ),
     ).toBeInTheDocument();
     await user.click(dialog.getByRole("button", { name: "Add" }));
-    // The one it has already is not offered again.
+    // The one it has already is not offered again, nor one that runs on
+    // its owner's computer, which garam gives no channel.
     expect(
       screen.getAllByRole("menuitem").map((item) => item.textContent),
     ).toEqual(["Painter"]);
@@ -337,7 +361,7 @@ describe("the page of garam's Slack app", () => {
     expect(dialog.queryByRole("button", { name: "Add" })).toBeNull();
     expect(
       dialog.getByText(
-        "No other bot of yours has Slack. Give it to a bot in the bot's own settings.",
+        "No other bot of yours that runs on a server has Slack. Give it to a bot in the bot's own settings.",
       ),
     ).toBeInTheDocument();
   });
@@ -439,6 +463,7 @@ describe("the page of garam's Slack app", () => {
     ["slack_channel_not_found", 404, "Slack shows garam no such channel now."],
     ["slack_channel_shared", 409, "Shared with another company"],
     ["slack_not_given", 409, "This bot does not have Slack any more."],
+    ["slack_bot_on_computer", 409, "This bot runs on its owner's computer"],
   ])("words a refusal by %s", async (reason, status, words) => {
     server.use(
       http.put(`${ORG}/slack/channels/:channel/bots/:bot`, () =>
