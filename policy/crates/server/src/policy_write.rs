@@ -1251,18 +1251,18 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             result: result.into(),
             ..Default::default()
         };
+        let told = |result: proto::UndoResult, by: audit::Later| proto::UndoWriteResponse {
+            changed_by: by.subject.unwrap_or_default(),
+            changed_actor: by.actor.unwrap_or_default(),
+            changed_at: by.at.map(at),
+            ..answer(result)
+        };
         let (policy, reverse) =
             match audit::undoable(deciding.write.connection(), &org, request.id).await? {
                 Undoable::Yes { policy, reverse } => (policy, reverse),
                 Undoable::Never => return Ok(answer(proto::UndoResult::Never)),
-                Undoable::Changed(later) => {
-                    return Ok(proto::UndoWriteResponse {
-                        changed_by: later.subject.unwrap_or_default(),
-                        changed_actor: later.actor.unwrap_or_default(),
-                        changed_at: later.at.map(at),
-                        ..answer(proto::UndoResult::Changed)
-                    });
-                }
+                Undoable::Already(by) => return Ok(told(proto::UndoResult::Never, by)),
+                Undoable::Changed(later) => return Ok(told(proto::UndoResult::Changed, later)),
                 Undoable::Unknown => {
                     return Err(grant::Error::NotFound(request.id.to_string()).into());
                 }
