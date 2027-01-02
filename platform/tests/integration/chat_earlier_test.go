@@ -114,6 +114,33 @@ func TestChatEarlier_ReadingMarkedWordsMarksTheRun(t *testing.T) {
 	assert.Empty(t, got.Text)
 }
 
+// A mark is never lowered: words whose run is not known are read as
+// outside ones.
+func TestChatEarlier_WordsWithNoRunKnownMarkTheRun(t *testing.T) {
+	for name, forget := range map[string]func(w dueWorld, first chat.Turn){
+		"the run was removed": func(w dueWorld, first chat.Turn) {
+			execSQL(w.t, w.pool, `DELETE FROM bot_runs WHERE id = $1`, first.Run)
+		},
+		"the person's message was deleted": func(w dueWorld, first chat.Turn) {
+			execSQL(w.t, w.pool, `DELETE FROM org_messages WHERE id = $1`, first.Message)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newDueWorld(t, "earlierunknown", botrun.Limits{})
+			w.asks(w.maker.String(), "read the mail")
+			first := w.handed("")
+			execSQL(t, w.pool, `UPDATE bot_runs SET outside = true WHERE id = $1`, first.Run)
+			w.answers(first, "what the mail said")
+			forget(w, first)
+			w.asks(w.maker.String(), "and now")
+
+			second := w.handed("")
+			assert.Contains(t, w.earlier(second).Text, "what the mail said")
+			assert.True(t, w.marked(second.Run))
+		})
+	}
+}
+
 func TestChatEarlier_AnAutomationReadsItsMakersChatAndNoOtherKindReads(t *testing.T) {
 	w := newWaitWorld(t, "earlierdue", botrun.Limits{})
 	w.asks(w.maker.String(), "what the maker said")

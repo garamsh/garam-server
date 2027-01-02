@@ -768,6 +768,9 @@ func (s *Store) EndOrphanedTurns(ctx context.Context) error {
 	if err := s.q.DropOrphanedTaskConversations(ctx); err != nil {
 		return pgxerr.Classify(err, "drop the names kept for orphaned bots", nil, nil)
 	}
+	if err := s.q.ForgetGoneTaskConversations(ctx); err != nil {
+		return pgxerr.Classify(err, "forget the names of deleted tasks", nil, nil)
+	}
 	orphans, err := s.q.OrphanedChatTurns(ctx, chat.OrphanBatch)
 	if err != nil {
 		return pgxerr.Classify(err, "read orphaned chat turns", nil, nil)

@@ -65,3 +65,17 @@ func TestTaskForget_NothingIsKeptForABotThatIsGone(t *testing.T) {
 	require.NoError(t, w.chats().EndOrphanedTurns(t.Context()))
 	assert.Zero(t, w.namesKept())
 }
+
+// A name kept as its task was deleted is found by the sweep.
+func TestTaskForget_ANameLeftWithoutATaskIsForgotten(t *testing.T) {
+	w := newStartWorld(t, "forgetleft", botrun.Limits{})
+	var left string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `INSERT INTO bot_task_conversations
+		(org_grn, task_id, bot_grn, conversation) VALUES ($1, gen_random_uuid(), $2, gen_random_uuid())
+		RETURNING conversation::text`, w.org.String(), w.bot.String()).Scan(&left))
+
+	require.NoError(t, w.chats().EndOrphanedTurns(t.Context()))
+
+	assert.Equal(t, []string{left}, w.forgets())
+	assert.Zero(t, w.namesKept())
+}

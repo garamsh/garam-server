@@ -840,10 +840,10 @@ FROM (
 SELECT m.id, m.sender_grn, m.recipient_grn, m.body, m.body_sealed, m.key_version, m.sent_at, m.seq,
     COALESCE(SUM(octet_length(m.body) + COALESCE(octet_length(m.body_sealed), 0))
         OVER (ORDER BY m.seq DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS newer_bytes,
-    EXISTS (
-        SELECT 1 FROM bot_chat_turns t JOIN bot_runs r ON r.turn_id = t.id
-        WHERE r.outside AND (t.message_id = m.id OR t.reply_id = m.id)
-    )::boolean AS outside
+    COALESCE((
+        SELECT bool_or(r.outside) FROM bot_chat_turns t JOIN bot_runs r ON r.turn_id = t.id
+        WHERE t.message_id = m.id OR t.reply_id = m.id
+    ), true)::boolean AS outside
 FROM org_messages m
 WHERE m.org_grn = $1 AND NOT m.to_group
   AND ((m.sender_grn = $2 AND m.recipient_grn = $3)
@@ -885,8 +885,10 @@ type EarlierMessagesRow struct {
 // message_seq, the newest first: the messages before it, and the answers
 // to those, which may have come after it. garam's notices are neither's
 // words. A message bears the mark of outside words where it began, or
-// answers, a turn whose run had them. No more is read than budget bytes
-// of bodies and the message that passes it.
+// answers, a turn whose run had them, and where no run of such a turn is
+// known: the run was removed, the message of the turn was deleted or it
+// had none, and what is not known is read as outside. No more is read
+// than budget bytes of bodies and the message that passes it.
 func (q *Queries) EarlierMessages(ctx context.Context, arg EarlierMessagesParams) ([]EarlierMessagesRow, error) {
 	rows, err := q.db.Query(ctx, earlierMessages,
 		arg.OrgGrn,
@@ -1027,6 +1029,25 @@ type ForgetDroppedPastParams struct {
 // going first. A step whose row went is counted again if reported again.
 func (q *Queries) ForgetDroppedPast(ctx context.Context, arg ForgetDroppedPastParams) error {
 	_, err := q.db.Exec(ctx, forgetDroppedPast, arg.TurnID, arg.Keep)
+	return err
+}
+
+const forgetGoneTaskConversations = `-- name: ForgetGoneTaskConversations :exec
+WITH gone AS (
+    DELETE FROM bot_task_conversations c
+    WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.org_grn = c.org_grn AND t.id = c.task_id)
+    RETURNING c.org_grn, c.bot_grn, c.conversation
+)
+INSERT INTO bot_chat_forgets (context_id, org_grn, bot_grn)
+SELECT g.conversation, g.org_grn, g.bot_grn FROM gone g
+ON CONFLICT (context_id) DO NOTHING
+`
+
+// A name given to a run as its task was being deleted can be kept after
+// the task is gone. bot_runs has no key to the task, and a lock on it
+// would be taken in the other order from a turn's.
+func (q *Queries) ForgetGoneTaskConversations(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, forgetGoneTaskConversations)
 	return err
 }
 
