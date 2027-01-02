@@ -25,7 +25,7 @@ import (
 // reached HTTP only through the policy endpoints ADR-0174 removes.
 var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../bot/plugin_support.go", "../bot/route.go",
 	"../livechannel", "../preview", "../mail/mail.go", "../authn", "../user",
-	"../bot/agent_auth.go", "../bot/cluster_release.go", "../orgexport", "other_site.go", "app_session.go",
+	"../bot/agent_auth.go", "../bot/cluster_release.go", "../orgexport", "other_site.go", "app_session.go", "access_log_undo.go",
 	"../agentemail/unconfigured.go", "../slackapp", "../connection/connection.go", "../staffaccess"}
 
 // reasonConstants reads every `Reason*` string constant the reason
@@ -107,8 +107,6 @@ var unbuiltReasons = map[string]string{
 	"slack_channel_not_found": "giveBotSlackChannel",
 	"slack_channel_shared":    "giveBotSlackChannel",
 	"slack_not_given":         "giveBotSlackChannel",
-	"undo_none":               "undoOrgChange",
-	"undo_changed":            "undoOrgChange",
 }
 
 // TestReasonCodes_AreTheOnesTheSpecificationLists holds the reason

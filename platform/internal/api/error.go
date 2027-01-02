@@ -20,6 +20,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/livechannel"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
@@ -144,6 +145,9 @@ func writeError(w http.ResponseWriter, err error) {
 	if errors.Is(err, errNoRoute) {
 		http.NotFound(w, nil)
 		return
+	}
+	if orgchange.ChangedSince(err) {
+		err = errUndoChanged
 	}
 	body := problemOf(w, err)
 	writeProblem(w, body.Status, body)

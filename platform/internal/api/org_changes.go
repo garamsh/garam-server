@@ -45,6 +45,9 @@ func RecordChanges(next http.Handler) http.Handler {
 				return
 			}
 			act = orgchange.Act{Operation: op.id, Kind: op.kind, Tables: op.tables, Request: id, Changed: bodyFields(r, op.id)}
+			if u, ok := r.Context().Value(undoingKey{}).(undoing); ok {
+				act.Undoes, act.Request = u.line, u.request
+			}
 			if org := r.PathValue("org"); org != "" {
 				act.Org = orgGRN(org).String()
 				if id := r.PathValue("bot"); id != "" && slices.Contains(op.tables, "bot_declarations") {
