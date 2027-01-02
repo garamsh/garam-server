@@ -136,16 +136,16 @@ func TestAgentEmailHeld_TellsAdministratorsOfAStopAndAnEnd(t *testing.T) {
 	require.Len(t, page.Groups, 1)
 	assert.Equal(t, w.domain.ID.String(), page.Groups[0].Link)
 	require.Len(t, page.Groups[0].Rows, 2)
-	var told2 []string
+	var what []string
 	var ids []string
 	for _, r := range page.Groups[0].Rows {
 		assert.Equal(t, task.OfCompany, r.OfType)
 		require.NotNil(t, r.Company)
 		assert.Empty(t, r.Company.By, "garam decided it")
-		told2 = append(told2, r.Company.What)
+		what = append(what, r.Company.What)
 		ids = append(ids, r.ID)
 	}
-	assert.ElementsMatch(t, notices, told2)
+	assert.ElementsMatch(t, notices, what)
 	assert.Equal(t, 2, page.Unread)
 	named, err := tasks.InboxOrgs(t.Context(), w.ada.String(), ids)
 	require.NoError(t, err)
