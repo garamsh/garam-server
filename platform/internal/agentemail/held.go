@@ -3,10 +3,12 @@ package agentemail
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -26,9 +28,10 @@ type Holding interface {
 	Drop(ctx context.Context) error
 	// Due is at most most of the held emails whose domain has gone on,
 	// the first received first, without those of skip.
-	Due(ctx context.Context, skip []uuid.UUID, most int) ([]HeldEmail, error)
+	Due(ctx context.Context, skip Skipped, most int) ([]HeldEmail, error)
 	// Release puts one that is still due into its thread and its
-	// Inboxes. One released or deleted already is no error.
+	// Inboxes. One released or deleted already is no error. It is
+	// ErrOrgBusy where the organization is not had in time.
 	Release(ctx context.Context, one HeldEmail) error
 }
 
@@ -58,20 +61,28 @@ func (h *Held) Sweep(ctx context.Context, every time.Duration, warn func(error))
 
 // Pass deletes before it releases, and releases a batch after another
 // until none is left. One that fails keeps no other waiting, and is tried
-// by the next pass.
+// by the next pass. An organization that is not had in time, or whose
+// keys are not reached, is left for that pass with all it holds.
 func (h *Held) Pass(ctx context.Context) error {
 	failed := h.Repo.Drop(ctx)
-	var skip []uuid.UUID
+	var skip Skipped
 	for ctx.Err() == nil {
 		due, err := h.Repo.Due(ctx, skip, heldBatch)
 		if err != nil {
 			return errors.Join(failed, err)
 		}
 		for _, one := range due {
-			if err := h.Repo.Release(ctx, one); err != nil {
-				skip = append(skip, one.ID)
-				failed = errors.Join(failed, err)
+			if slices.Contains(skip.Orgs, one.Org) {
+				continue
 			}
+			err := h.Repo.Release(ctx, one)
+			switch {
+			case errors.Is(err, ErrOrgBusy), errorx.IsKind(err, errorx.KindUnavailable):
+				skip.Orgs = append(skip.Orgs, one.Org)
+			case err != nil:
+				skip.Of = append(skip.Of, one.ID)
+			}
+			failed = errors.Join(failed, err)
 		}
 		if len(due) < heldBatch {
 			break

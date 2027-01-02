@@ -346,6 +346,11 @@ func held(ctx context.Context, q *db.Queries, domain uuid.UUID) (agentemail.Doma
 	if err := q.HoldName(ctx, name); err != nil {
 		return agentemail.Domain{}, err
 	}
+	// A deletion of the organization holds its row and then waits for the
+	// domain's, and what is told of a change waits for the organization's.
+	if err := q.HoldOrgOfDomain(ctx, id(domain)); err != nil {
+		return agentemail.Domain{}, err
+	}
 	row, err := q.LockDomain(ctx, id(domain))
 	if err != nil {
 		return agentemail.Domain{}, err
@@ -424,14 +429,16 @@ func (s *Store) Apply(
 // tellChange records a domain that a look stopped or ended, and tells the
 // organization's administrators of it.
 func tellChange(ctx context.Context, q *db.Queries, from, to agentemail.Domain) error {
-	var event string
+	// The log's event and the Inbox row's word for it, as the contract
+	// names them.
+	var event, notice string
 	switch {
 	case from.State == to.State:
 		return nil
 	case to.State == agentemail.StateStopped:
-		event = "email.domain_stopped"
+		event, notice = "email.domain_stopped", "email_domain_stopped"
 	case to.State == agentemail.StateEnded:
-		event = "email.domain_ended"
+		event, notice = "email.domain_ended", "email_domain_ended"
 	default:
 		return nil
 	}
@@ -446,7 +453,7 @@ func tellChange(ctx context.Context, q *db.Queries, from, to agentemail.Domain) 
 	of := uuid.New()
 	for _, one := range administrators {
 		if err := q.InsertDomainRow(ctx, db.InsertDomainRowParams{
-			OwnerGrn: one, OrgGrn: org, Link: to.ID.String(), OfID: id(of),
+			OwnerGrn: one, OrgGrn: org, Link: to.ID.String(), OfID: id(of), Notice: notice,
 		}); err != nil {
 			return err
 		}

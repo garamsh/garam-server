@@ -837,9 +837,18 @@ SELECT id, org_grn, bot_grn FROM (
     JOIN email_addresses a ON a.org_grn = e.org_grn AND a.id = e.address_id
     JOIN email_domains d ON d.id = a.domain_id
     WHERE e.held AND d.state IN ('connected', 'doubted') AND e.received_at >= d.created_at
-        AND e.id <> ALL(@skip::uuid[])
+        AND e.id <> ALL(@skip::uuid[]) AND e.org_grn <> ALL(@skip_orgs::text[])
 ) due
 ORDER BY turn, received_at, id LIMIT @most;
+
+-- HoldOrgOfEmail keeps the organization from being deleted until the
+-- transaction ends, and answers none where it went.
+-- name: HoldOrgOfEmail :execrows
+SELECT 1 FROM orgs WHERE grn = @org_grn::text FOR KEY SHARE;
+
+-- name: HoldOrgOfDomain :exec
+SELECT 1 FROM orgs o JOIN email_domains d ON d.org_grn = o.grn
+WHERE d.id = @id FOR KEY SHARE OF o;
 
 -- name: LockHeld :one
 SELECT e.received_at, e.sender_known, e.spam, e.content_sealed, e.key_version
@@ -860,5 +869,5 @@ INSERT INTO org_changes (org_grn, event, kind, item, actor_kind)
 VALUES (@org_grn::text, @event::text, 'organization', @name::text, 'garam');
 
 -- name: InsertDomainRow :exec
-INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-VALUES (@owner_grn, @org_grn::text, 'event', @link, 'email_domain', @of_id::uuid);
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice)
+VALUES (@owner_grn, @org_grn::text, 'event', @link, 'email_domain', @of_id::uuid, @notice::text);

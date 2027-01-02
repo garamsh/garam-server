@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
@@ -27,12 +28,17 @@ func (s *Inbox) Drop(ctx context.Context) error {
 }
 
 // Due implements agentemail.Holding.
-func (s *Inbox) Due(ctx context.Context, skip []uuid.UUID, most int) ([]agentemail.HeldEmail, error) {
+func (s *Inbox) Due(ctx context.Context, skip agentemail.Skipped, most int) ([]agentemail.HeldEmail, error) {
 	const op = "read what held email is due to be released"
-	// Not nil: a null array would leave nothing in.
-	params := db.HeldDueParams{Skip: make([]pgtype.UUID, 0, len(skip)), Most: int32(most)}
-	for _, one := range skip {
+	// Neither is nil: a null array would leave nothing in.
+	params := db.HeldDueParams{
+		Skip: make([]pgtype.UUID, 0, len(skip.Of)), SkipOrgs: make([]string, 0, len(skip.Orgs)), Most: int32(most),
+	}
+	for _, one := range skip.Of {
 		params.Skip = append(params.Skip, id(one))
+	}
+	for _, org := range skip.Orgs {
+		params.SkipOrgs = append(params.SkipOrgs, org.String())
 	}
 	rows, err := db.New(s.pool).HeldDue(ctx, params)
 	if err != nil {
@@ -53,10 +59,19 @@ func (s *Inbox) Due(ctx context.Context, skip []uuid.UUID, most int) ([]agentema
 	return out, nil
 }
 
-// Release implements agentemail.Holding.
+// Release implements agentemail.Holding. It takes the organization's row
+// first: a deletion of the organization holds that row and then deletes
+// its email, so that neither waits for the other in a ring.
 func (s *Inbox) Release(ctx context.Context, one agentemail.HeldEmail) error {
 	err := s.keys.WithSpaceKeys(ctx, "release a held email", func(tx pgx.Tx, keys seal.Keys) error {
 		m := mailbox{q: db.New(tx), tx: tx, keys: keys, org: one.Org, bot: one.Bot}
+		if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '5s'`); err != nil {
+			return err
+		}
+		// An organization that went took its email with it.
+		if n, err := m.q.HoldOrgOfEmail(ctx, one.Org.String()); err != nil || n == 0 {
+			return err
+		}
 		if err := m.q.HoldMailboxes(ctx, one.Org.String()); err != nil {
 			return err
 		}
@@ -69,6 +84,10 @@ func (s *Inbox) Release(ctx context.Context, one agentemail.HeldEmail) error {
 		}
 		return m.release(ctx, one.ID, row)
 	})
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == lockNotAvailable {
+		return agentemail.ErrOrgBusy
+	}
 	return pgxerr.Classify(err, "release a held email", nil, nil)
 }
 

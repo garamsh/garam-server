@@ -1,6 +1,7 @@
 -- What the administrators were told of a domain is dropped.
 DELETE FROM inbox_rows WHERE of_type = 'email_domain';
 SET LOCAL lock_timeout = '5s';
+DROP INDEX emails_held;
 ALTER TABLE inbox_rows DROP CONSTRAINT inbox_rows_of_check;
 ALTER TABLE inbox_rows ADD CONSTRAINT inbox_rows_of_check CHECK (
         (kind = 'task' AND of_type IN ('move', 'comment') AND task_id IS NOT NULL AND company IS NULL

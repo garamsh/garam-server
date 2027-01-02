@@ -156,7 +156,11 @@ now answers.
   again, each is put in its thread and Inboxes as if it came then, the
   first received first and organizations in turn, and spam without an
   Inbox row. Where the connection ended, or the name was connected anew
-  since it came, it is deleted with its attachments.
+  since it came, it is deleted with its attachments. It
+  came while email was on, so a bot whose email was turned off since
+  gets it too, and its responsible person is told. An organization not
+  had in five seconds, or whose keys are not reached, waits for the next
+  pass.
 
 ### Keeping
 

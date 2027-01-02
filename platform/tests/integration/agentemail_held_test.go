@@ -1,10 +1,14 @@
 package integration_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/golang-migrate/migrate/v4"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +18,7 @@ import (
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // stopDomain is the world's domain as two looks without its value leave
@@ -117,6 +122,12 @@ func TestAgentEmailHeld_TellsAdministratorsOfAStopAndAnEnd(t *testing.T) {
 	w.sweep(8 * 24 * time.Hour)
 	require.Equal(t, agentemail.StateEnded, w.state(w.domain))
 	assert.Equal(t, 2, told())
+	rows, err := w.pool.Query(t.Context(),
+		`SELECT notice FROM inbox_rows WHERE of_type = 'email_domain' AND owner_grn = $1`, w.ada.String())
+	require.NoError(t, err)
+	notices, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"email_domain_stopped", "email_domain_ended"}, notices)
 	assert.Equal(t, 1, logged("email.domain_ended"))
 
 	var row uuid.UUID
@@ -136,4 +147,138 @@ func TestAgentEmailHeld_TellsAdministratorsOfAStopAndAnEnd(t *testing.T) {
 	require.NoError(t, w.pool.QueryRow(t.Context(),
 		`SELECT done_at IS NOT NULL FROM inbox_rows WHERE id = $1`, row).Scan(&marked))
 	assert.False(t, marked)
+}
+
+// heldWorld is a world with an email of each id held for a domain that
+// has gone on.
+func heldWorld(t *testing.T, ids ...string) (*takeWorld, []string) {
+	t.Helper()
+	w := newTakeWorld(t)
+	w.stopDomain()
+	var taken []string
+	for _, id := range ids {
+		taken = append(taken, w.deliver(rawEmail(id, "s", "t")))
+		w.take()
+	}
+	execSQL(t, w.pool, `UPDATE email_domains SET state = 'connected'`)
+	return w, taken
+}
+
+// Two servers that release at once put each email in once.
+func TestAgentEmailHeld_TwoPassesPutEachInOnce(t *testing.T) {
+	w, _ := heldWorld(t, "a", "b", "c", "d", "e", "f", "g", "h")
+	held := &agentemail.Held{Repo: w.inbox, Clear: w.inbox.ClearObjects}
+	failed := make(chan error, 2)
+	for range 2 {
+		go func() { failed <- held.Pass(t.Context()) }()
+	}
+	require.NoError(t, <-failed)
+	require.NoError(t, <-failed)
+	assert.Zero(t, w.count(`emails WHERE held`))
+	assert.Equal(t, 8, w.count(`email_threads`))
+	assert.Equal(t, 8, w.rowsOf(w.ada))
+	assert.Equal(t, 8, w.rowsOf(w.cluster))
+}
+
+func TestAgentEmailHeld_OneThatDoesNotOpenKeepsNoOtherWaiting(t *testing.T) {
+	w, taken := heldWorld(t, "one", "two")
+	execSQL(t, w.pool, `UPDATE emails SET content_sealed = substring(content_sealed FOR 5)
+		|| decode(repeat('00', octet_length(content_sealed) - 5), 'hex') WHERE source_id = $1`, taken[0])
+	held := &agentemail.Held{Repo: w.inbox, Clear: w.inbox.ClearObjects}
+	require.Error(t, held.Pass(t.Context()))
+	assert.Equal(t, 1, w.count(`emails WHERE held`))
+	assert.Equal(t, 1, w.count(`emails WHERE NOT held`))
+	assert.Equal(t, 1, w.rowsOf(w.ada))
+}
+
+func TestAgentEmailHeld_TellsNobodyWhoWasSuspended(t *testing.T) {
+	w, _ := heldWorld(t, "one")
+	execSQL(t, w.pool, `UPDATE org_members SET suspended_at = now() WHERE user_grn = $1`, w.ada.String())
+	w.passHeld()
+	assert.Zero(t, w.rowsOf(w.ada))
+	assert.Equal(t, 1, w.rowsOf(w.cluster))
+}
+
+// A release waits only so long for its organization's mailboxes.
+func TestAgentEmailHeld_WaitsOnlySoLongForItsMailboxes(t *testing.T) {
+	w, _ := heldWorld(t, "one")
+	other, err := w.pool.Begin(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = other.Rollback(context.Background()) })
+	_, err = other.Exec(t.Context(),
+		`SELECT pg_advisory_xact_lock(hashtextextended('email mailboxes ' || $1::text, 0))`, w.a.String())
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	due, err := w.inbox.Due(ctx, agentemail.Skipped{}, 1)
+	require.NoError(t, err)
+	require.Len(t, due, 1)
+
+	assert.ErrorIs(t, w.inbox.Release(ctx, due[0]), agentemail.ErrOrgBusy)
+	left, err := w.inbox.Due(ctx, agentemail.Skipped{Orgs: []grn.GRN{w.a}}, 1)
+	require.NoError(t, err)
+	assert.Empty(t, left)
+}
+
+// A deletion of the organization holds its row and then its email's: a
+// release, and a change of a domain, wait for the organization before
+// they hold either.
+func TestAgentEmailHeld_TakesTheOrganizationBeforeWhatGoesWithIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		held string
+		does func(*takeWorld) error
+	}{
+		"a release": {held: `SELECT 1 FROM emails WHERE held FOR UPDATE NOWAIT`, does: func(w *takeWorld) error {
+			due, err := w.inbox.Due(w.t.Context(), agentemail.Skipped{}, 1)
+			if err != nil || len(due) != 1 {
+				return errors.Join(err, errors.New("nothing due"))
+			}
+			return w.inbox.Release(w.t.Context(), due[0])
+		}},
+		"a change of a domain": {held: `SELECT 1 FROM email_domains FOR UPDATE NOWAIT`, does: func(w *takeWorld) error {
+			return w.service.Disconnect(w.t.Context(), w.a, w.domain.ID)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, _ := heldWorld(t, "one")
+			deletion, err := w.pool.Begin(t.Context())
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = deletion.Rollback(context.Background()) })
+			_, err = deletion.Exec(t.Context(), `SELECT 1 FROM orgs WHERE grn = $1 FOR UPDATE`, w.a.String())
+			require.NoError(t, err)
+			done := make(chan error, 1)
+			go func() { done <- c.does(w) }()
+			require.Eventually(t, func() bool {
+				return w.count(`pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()
+					AND query LIKE '%FOR KEY SHARE%'`) > 0
+			}, 4*time.Second, 20*time.Millisecond)
+
+			_, err = deletion.Exec(t.Context(), c.held)
+			assert.NoError(t, err, "the deletion gets what goes with the organization")
+
+			require.NoError(t, deletion.Rollback(t.Context()))
+			require.NoError(t, <-done)
+		})
+	}
+}
+
+func TestAgentEmailHeld_ItsMigrationGoesDownAndUp(t *testing.T) {
+	url := isolatedSchema(t, pool(t), "migrate_email_domain_told")
+	m, err := migrate.New("file://"+migrationsDir(t), url)
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = m.Close() })
+	if err := m.Migrate(313); !errors.Is(err, migrate.ErrNoChange) {
+		require.NoError(t, err)
+	}
+	p := connect(t, url, nil)
+	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ('grn:acme', 'acme', now(), now())`)
+	execSQL(t, p, `INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice) VALUES
+		('grn:x', 'grn:acme', 'event', 'd', 'email_domain', gen_random_uuid(), 'email_domain_ended'),
+		('grn:x', 'grn:acme', 'event', 'd', 'email_stop', gen_random_uuid(), NULL)`)
+	assert.Equal(t, 1, countRows(t, p,
+		`SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'emails_held'`))
+
+	require.NoError(t, m.Steps(-1))
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM inbox_rows`))
+	require.NoError(t, m.Steps(1))
 }

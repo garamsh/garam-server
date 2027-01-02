@@ -1891,14 +1891,15 @@ SELECT id, org_grn, bot_grn FROM (
     JOIN email_addresses a ON a.org_grn = e.org_grn AND a.id = e.address_id
     JOIN email_domains d ON d.id = a.domain_id
     WHERE e.held AND d.state IN ('connected', 'doubted') AND e.received_at >= d.created_at
-        AND e.id <> ALL($1::uuid[])
+        AND e.id <> ALL($1::uuid[]) AND e.org_grn <> ALL($2::text[])
 ) due
-ORDER BY turn, received_at, id LIMIT $2
+ORDER BY turn, received_at, id LIMIT $3
 `
 
 type HeldDueParams struct {
-	Skip []pgtype.UUID
-	Most int32
+	Skip     []pgtype.UUID
+	SkipOrgs []string
+	Most     int32
 }
 
 type HeldDueRow struct {
@@ -1910,7 +1911,7 @@ type HeldDueRow struct {
 // HeldDue is the held email whose domain has gone on, the first received
 // first, each organization's first before any's second.
 func (q *Queries) HeldDue(ctx context.Context, arg HeldDueParams) ([]HeldDueRow, error) {
-	rows, err := q.db.Query(ctx, heldDue, arg.Skip, arg.Most)
+	rows, err := q.db.Query(ctx, heldDue, arg.Skip, arg.SkipOrgs, arg.Most)
 	if err != nil {
 		return nil, err
 	}
@@ -1992,6 +1993,30 @@ SELECT pg_advisory_xact_lock(hashtextextended('email domain ' || $1::text, 0))
 func (q *Queries) HoldName(ctx context.Context, name string) error {
 	_, err := q.db.Exec(ctx, holdName, name)
 	return err
+}
+
+const holdOrgOfDomain = `-- name: HoldOrgOfDomain :exec
+SELECT 1 FROM orgs o JOIN email_domains d ON d.org_grn = o.grn
+WHERE d.id = $1 FOR KEY SHARE OF o
+`
+
+func (q *Queries) HoldOrgOfDomain(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, holdOrgOfDomain, id)
+	return err
+}
+
+const holdOrgOfEmail = `-- name: HoldOrgOfEmail :execrows
+SELECT 1 FROM orgs WHERE grn = $1::text FOR KEY SHARE
+`
+
+// HoldOrgOfEmail keeps the organization from being deleted until the
+// transaction ends, and answers none where it went.
+func (q *Queries) HoldOrgOfEmail(ctx context.Context, orgGrn string) (int64, error) {
+	result, err := q.db.Exec(ctx, holdOrgOfEmail, orgGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const holdSending = `-- name: HoldSending :exec
@@ -2202,8 +2227,8 @@ func (q *Queries) InsertDomain(ctx context.Context, arg InsertDomainParams) erro
 }
 
 const insertDomainRow = `-- name: InsertDomainRow :exec
-INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-VALUES ($1, $2::text, 'event', $3, 'email_domain', $4::uuid)
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice)
+VALUES ($1, $2::text, 'event', $3, 'email_domain', $4::uuid, $5::text)
 `
 
 type InsertDomainRowParams struct {
@@ -2211,6 +2236,7 @@ type InsertDomainRowParams struct {
 	OrgGrn   string
 	Link     string
 	OfID     pgtype.UUID
+	Notice   string
 }
 
 func (q *Queries) InsertDomainRow(ctx context.Context, arg InsertDomainRowParams) error {
@@ -2219,6 +2245,7 @@ func (q *Queries) InsertDomainRow(ctx context.Context, arg InsertDomainRowParams
 		arg.OrgGrn,
 		arg.Link,
 		arg.OfID,
+		arg.Notice,
 	)
 	return err
 }
