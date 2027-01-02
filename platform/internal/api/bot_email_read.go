@@ -87,7 +87,7 @@ func (s *Server) GetBotEmailThread(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	one, messages, short, err := s.emailReading.Thread(r.Context(), o, bot, id, page.Filter())
+	one, messages, after, err := s.emailReading.Thread(r.Context(), o, bot, id, page.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
@@ -96,13 +96,11 @@ func (s *Server) GetBotEmailThread(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	messages, next := listfilter.Cut(messages, page, func(m agentemail.Message) listfilter.Cursor {
-		return listfilter.At(m.At, m.ID.String())
-	})
-	// A page that stopped short for its size has more after it.
-	if short && len(messages) > 0 {
-		last := messages[len(messages)-1]
-		token := listfilter.At(last.At, last.ID.String()).Token()
+	// The store says where the next page begins: an email that went as
+	// the page was read leaves it short with more behind it.
+	var next *string
+	if after != nil {
+		token := after.Token()
 		next = &token
 	}
 	out := apigen.EmailThreadDetail{
@@ -114,10 +112,22 @@ func (s *Server) GetBotEmailThread(w http.ResponseWriter, r *http.Request, orgSl
 	writeJSON(w, http.StatusOK, out)
 }
 
-// emailThreadReader holds a read of a bot's threads to a person who
-// reads its email, or to its own token in a run whose every asker does
-// (ADR-0476 decision 20). To anybody else there is no thread.
+// emailThreadReader holds a read of a bot's threads to who
+// mayReadBotEmail admits. To anybody else there is no thread.
 func (s *Server) emailThreadReader(r *http.Request, o, bot grn.GRN) error {
+	if err := s.mayReadBotEmail(r, o, bot, agentemail.ErrNoThread); err != nil {
+		return err
+	}
+	if s.emailReading == nil {
+		return errorx.New(errorx.KindUnavailable, "email is not read here")
+	}
+	return nil
+}
+
+// mayReadBotEmail holds a request to the session of a person who reads
+// the bot's email, or to the bot's own token in a run whose every asker
+// does (ADR-0476 decision 20). Anybody else is answered none.
+func (s *Server) mayReadBotEmail(r *http.Request, o, bot grn.GRN, none error) error {
 	var readers []grn.GRN
 	if delegatedPresented(r) {
 		u, err := s.delegated(r)
@@ -125,13 +135,13 @@ func (s *Server) emailThreadReader(r *http.Request, o, bot grn.GRN) error {
 			return err
 		}
 		if u.GRN != bot {
-			return agentemail.ErrNoThread
+			return none
 		}
 		if err := identity.RequireScope(u.Scope, org.ActionEmailRead); err != nil {
 			return err
 		}
 		if u.BotRun == "" || s.runs == nil {
-			return agentemail.ErrNoThread
+			return none
 		}
 		if s.emailRecipients == nil {
 			return agentemail.ErrUnconfigured
@@ -149,7 +159,7 @@ func (s *Server) emailThreadReader(r *http.Request, o, bot grn.GRN) error {
 			return err
 		}
 		if !allowed {
-			return agentemail.ErrNoThread
+			return none
 		}
 		askers, err := s.runs.Askers(r.Context(), u.BotRun)
 		if err != nil {
@@ -158,7 +168,7 @@ func (s *Server) emailThreadReader(r *http.Request, o, bot grn.GRN) error {
 		for _, asker := range askers {
 			person, err := grn.Parse(asker)
 			if err != nil {
-				return agentemail.ErrNoThread
+				return none
 			}
 			readers = append(readers, person)
 		}
@@ -174,10 +184,7 @@ func (s *Server) emailThreadReader(r *http.Request, o, bot grn.GRN) error {
 		return err
 	}
 	if !may {
-		return agentemail.ErrNoThread
-	}
-	if s.emailReading == nil {
-		return errorx.New(errorx.KindUnavailable, "email is not read here")
+		return none
 	}
 	return nil
 }
