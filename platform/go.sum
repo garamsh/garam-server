@@ -164,8 +164,8 @@ github.com/fsnotify/fsnotify v1.9.0 h1:2Ml+OJNzbYCTzsxtv8vKSFD9PbJjmhYF14k/jKC7S
 github.com/fsnotify/fsnotify v1.9.0/go.mod h1:8jBTzvmWwFyi3Pb8djgCCO5IBqzKJ/Jwo8TRcHyHii0=
 github.com/fxamacker/cbor/v2 v2.9.1 h1:2rWm8B193Ll4VdjsJY28jxs70IdDsHRWgQYAI80+rMQ=
 github.com/fxamacker/cbor/v2 v2.9.1/go.mod h1:vM4b+DJCtHn+zz7h3FFp/hDAI9WNWCsZj23V5ytsSxQ=
-github.com/garamsh/garam/api v0.0.0-20270102022551-0bb2470dd55e h1:EyAhAgI1w9vLjB5WHC1GeSpkTxMmwK1T/uWCZMgyg88=
-github.com/garamsh/garam/api v0.0.0-20270102022551-0bb2470dd55e/go.mod h1:ZvTl4d0ltOYTk4haqfEziIP/8f9oO9qlkTvEyagF3/4=
+github.com/garamsh/garam/api v0.0.0-20270102031610-d1146eb2d479 h1:qinvbLKDfpeQgU2EOS2MuHCysPt1CEh5LlQyXPlRKyw=
+github.com/garamsh/garam/api v0.0.0-20270102031610-d1146eb2d479/go.mod h1:ZvTl4d0ltOYTk4haqfEziIP/8f9oO9qlkTvEyagF3/4=
 github.com/garamsh/garam/bot/api v0.24.1-0.20270101114224-89e7f2aa0550 h1:z9e5LK0aEQDdidNiZnJzFEnLJNC4Xtn9p1Rbxl2UbYU=
 github.com/garamsh/garam/bot/api v0.24.1-0.20270101114224-89e7f2aa0550/go.mod h1:RckE5gDXNJ5Ybg/fwW3OY2p4GILej2HM4zaWVFU2hEY=
 github.com/garamsh/garam/garam-cli v0.0.0-20270101233418-7df580cb0c95 h1:gSklegRyIgRGI5NIUg/Xbtc4/ylOah7eB5Y4LYjKdhs=
