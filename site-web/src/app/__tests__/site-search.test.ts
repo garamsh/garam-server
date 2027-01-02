@@ -211,6 +211,14 @@ describe("sitemap.xml", () => {
     expect(urls()).toContain(at("/download"));
   });
 
+  it("lists both other versions while the privacy page has them", () => {
+    vi.useFakeTimers({ now: new Date("2027-01-05T12:00:00+09:00") });
+
+    expect(urls()).toContain(at("/privacy/upcoming"));
+    expect(urls()).toContain(at("/privacy/previous"));
+    expect(urls()).not.toContain(at("/terms/upcoming"));
+  });
+
   it("leaves the help page out where it is not served", () => {
     env.GARAM_HELP_PAGE = false;
 

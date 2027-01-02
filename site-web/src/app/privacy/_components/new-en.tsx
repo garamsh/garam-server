@@ -6,16 +6,19 @@ import {
   List,
   Part,
 } from "../../_components/legal-page";
-import { EFFECTIVE_DATE } from "../../_components/legal-dates";
+import { EditionBanner } from "./edition-banner";
+import { EditionHistory } from "./edition-history";
+import { standingOf } from "./editions";
+import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
 
 /**
  * What garam keeps about a person and an organization: what the server
  * stores (no email address, no model key), what runs
  * it, and what deleting an account erases (garam ADR-0420, ADR-0421).
- * The Korean page at `/privacy/ko` says the same.
+ * This is the text of `PRIVACY_EFFECTIVE_DATE`. The Korean page says the
+ * same.
  */
-export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
-  const upcoming = at === "/upcoming";
+export function NewPrivacy({ at }: { at: string }) {
   return (
     <LegalPage
       lang="en"
@@ -23,16 +26,7 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
       other={{ href: `/privacy/ko${at}`, label: "한국어", lang: "ko" }}
       home="Back to the home page"
     >
-      {upcoming ? (
-        <p>
-          Takes effect: {EFFECTIVE_DATE}.{" "}
-          <Link className="underline" href="/privacy">
-            See the current version
-          </Link>
-        </p>
-      ) : (
-        <p>Effective: {EFFECTIVE_DATE}</p>
-      )}
+      <EditionBanner lang="en" day={PRIVACY_EFFECTIVE_DATE} />
       <p>
         garam is run by garam (가람), a sole proprietorship in Korea. This page
         says what garam keeps about you, why, and how it is deleted. It covers
@@ -72,6 +66,15 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             Organizations and bots.
           </li>
           <li>To send mail: what is listed under Email.</li>
+          <li>
+            To let your PC and phone talk with each other, if you use it: each
+            device&rsquo;s name, kind and public keys; your list of devices and
+            its approvals, as your devices signed them; which device sends to
+            which, when and how much; what they send, encrypted on the sending
+            device, and garam&rsquo;s server has no key that opens it; when a
+            device was last connected; and, where a phone app asks for notices,
+            its push token and language.
+          </li>
         </List>
         <p>
           For its legitimate interest in protecting accounts and running the
@@ -82,8 +85,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             To stop guessing at accounts and floods of requests: asking for a
             confirmation code keeps a hash of the address and your IP address;
             trying a password keeps a hash of the name and your IP address;
-            trying to sign up keeps your IP address; a browser that has signed
-            in keeps a hash of a random value in a cookie.
+            trying to sign up keeps your IP address; a browser or phone app that
+            has signed in keeps a hash of a random value held in a cookie or in
+            the app.
           </li>
           <li>
             To run the service and fix problems: a server log line for each
@@ -109,6 +113,19 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           your nickname. Where Google gives no name, your nickname is
           &ldquo;User&rdquo; until you change it. Your photo is not read.
         </p>
+        <p>
+          If you choose to sign in with Apple, garam receives your Apple account
+          ID and email address (which may be Apple&rsquo;s private relay
+          address) from Apple, and your name the first time you allow it, to
+          make and perform its contract with you (Article 15(1)4).
+        </p>
+        <p>
+          It keeps an ID made from your Apple account ID, to know you again, and
+          your name, as your nickname. Where it receives no name, your nickname
+          is &ldquo;User&rdquo; until you change it. If you withdraw your
+          consent or delete your Apple Account, Apple tells garam, and garam
+          ends the sign-ins made with Apple.
+        </p>
       </Part>
 
       <Part title="Email">
@@ -119,9 +136,13 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           address.
         </p>
         <p>
-          When you sign in with Google, garam also keeps a hash of the email
-          address Google verified, so that an invitation sent to another address
-          can&rsquo;t be accepted by your account.
+          When you sign in with Google or Apple, garam also keeps a hash of the
+          email address they verified, so that an invitation sent to another
+          address can&rsquo;t be accepted by your account, to tell someone who
+          has proven that address how the accounts with it sign in, and to check
+          that an account is yours when you add a way to sign in. An Apple
+          private relay address is kept as a hash too, and is not used to judge
+          invitations.
         </p>
         <p>
           If mail to an address bounces for good, or it is marked as spam, garam
@@ -181,8 +202,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             are kept 90 days.
           </li>
           <li>
-            Sign-ins: on the web, 7 days from signing in. In the desktop app,
-            until it is unused for 90 days; on the command line, for 30 days.
+            Sign-ins: on the web, 7 days from signing in. In the desktop and
+            phone apps, until unused for 90 days; on the command line, for 30
+            days.
           </li>
           <li>
             A confirmation code request, with its address hash and IP address:
@@ -190,7 +212,7 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             IP address of a try at signing up: 10 minutes. All are deleted
             within 10 minutes after that.
           </li>
-          <li>A browser that has signed in: 180 days.</li>
+          <li>A browser or phone app that has signed in: 180 days.</li>
           <li>The gateway&rsquo;s access log: 7 days.</li>
           <li>
             Server logs: no set number of days. They are removed by size, the
@@ -206,6 +228,20 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             picture stops being shown right away and is removed from the store
             within a day. It is deleted with your account. It is removed from
             its backup copy up to 30 days after that.
+          </li>
+          <li>
+            Your devices: the list, with its record of removed devices, until
+            you delete your account or begin a new list. Something sent to a
+            device: until that device has taken it, 7 days at most (what cannot
+            wait, 2 minutes), and what says who sent it to whom and when, 30
+            days after it ends. The latest state of a PC: until the next one
+            replaces it or the device is removed. A push token: until the phone
+            stops asking for notices, the device is removed, or Apple or Google
+            answers that it no longer knows the token. The token a phone reads
+            what its notices are about with works for 30 days: garam keeps only
+            a hash of it, one for each phone, never the token itself, and
+            deletes the hash when a new token takes its place, when you sign out
+            on that phone or when the device is removed.
           </li>
           <li>Backups: see below.</li>
         </List>
@@ -227,7 +263,8 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             After 7 days garam permanently deletes your name, profile photo,
             settings, sign-in details, your bots&rsquo; registrations, your
             chats with bots (also in organizations you have left), your notices,
-            and the copies of personal documents you shared.
+            the copies of personal documents you shared, and your device list
+            with what your devices sent each other.
           </li>
           <li>
             Documents, comments and tasks you wrote for an organization, and
@@ -311,7 +348,15 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             garam&rsquo;s mail.
           </li>
           <li>
-            If you choose to sign in with Google, Google handles that sign-in.
+            If you choose to sign in with Google or Apple, the one you choose
+            handles that sign-in.
+          </li>
+          <li>
+            Apple (iPhone) and Google (Android): where the phone app asks for
+            notices, they deliver them to the phone. garam sends them the push
+            token and one fixed sentence, and nothing of a chat. On Android the
+            Firebase messaging in the app also sends Google an installation
+            identifier and the like (see below).
           </li>
         </List>
       </Part>
@@ -374,6 +419,88 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             its web traffic goes this way then.
           </li>
         </List>
+        <p>
+          If you receive garam&rsquo;s notices on a phone, they pass through
+          Apple (iPhone) or Google (Android), and this is transferred abroad:
+        </p>
+        <List>
+          <li>
+            Basis: Personal Information Protection Act, Article 28-8(1)3
+            (outsourced processing or storage abroad needed to perform the
+            contract).
+          </li>
+          <li>
+            What: the push token and one fixed sentence (&ldquo;새 메시지&rdquo;
+            or &ldquo;New message&rdquo;). On Android the Firebase messaging in
+            the app also sends Google: a Firebase installation identifier (a
+            value made for each installation), the app&rsquo;s version, the
+            operating system&rsquo;s version, the device&rsquo;s name, model,
+            brand and form factor, where the app was installed from, and the
+            Firebase libraries it uses with their versions.
+          </li>
+          <li>
+            To whom: Apple Inc. (
+            <a
+              className="underline"
+              href="https://www.apple.com/legal/privacy/contact/"
+            >
+              privacy contact
+            </a>
+            ) and Google LLC (
+            <a
+              className="underline"
+              href="https://firebase.google.com/support/troubleshooter/contact"
+            >
+              Firebase support
+            </a>
+            ).
+          </li>
+          <li>
+            Countries: Apple says it generally stores information in the United
+            States and that its affiliates around the world may process it (
+            <a
+              className="underline"
+              href="https://www.apple.com/legal/privacy/en-ww/"
+            >
+              privacy policy
+            </a>
+            ). Google says it may process it wherever Google or its
+            sub-processors have facilities. The countries with Google data
+            centres are the United States, Belgium, Chile, Denmark, Finland,
+            Germany, Ireland, Japan, Malaysia, the Netherlands, Norway,
+            Singapore, Taiwan and the United Kingdom (those with a centre in
+            operation, checked on 2026-12-28) (
+            <a
+              className="underline"
+              href="https://firebase.google.com/support/privacy"
+            >
+              privacy at Firebase
+            </a>
+            ,{" "}
+            <a
+              className="underline"
+              href="https://datacenters.google/locations/"
+            >
+              data centres
+            </a>
+            ).
+          </li>
+          <li>When and how: over the network, each time a notice is sent.</li>
+          <li>
+            Why and how long: to deliver notices. An unused Android registration
+            token expires after 270 days. A notice that cannot be delivered is
+            dropped after a day. A Firebase installation identifier whose
+            deletion is asked for is removed within 180 days. Google also
+            deletes one that has been unused for 270 days, and does not say how
+            long it then takes to leave its systems. Apple does not say how long
+            it keeps a push token, nor Google how long it keeps the app&rsquo;s
+            version and the device details (checked on 2026-12-28).
+          </li>
+          <li>
+            To refuse: do not allow garam&rsquo;s notices on your phone. All but
+            the notices stays usable.
+          </li>
+        </List>
       </Part>
 
       <Part title="Cookies">
@@ -422,6 +549,17 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           You can block or delete cookies in your browser&rsquo;s settings.
           Without them you cannot stay signed in. The console also keeps screen
           settings and unsent writing in your browser&rsquo;s own storage.
+        </p>
+        <p>
+          The phone app keeps your sign-in details and the key they are bound to
+          in the phone&rsquo;s secure storage, and signing out deletes them. A
+          value that knows a phone that has signed in stays after signing out,
+          and is deleted when the app is opened for the first time after being
+          installed again. The screen lock setting is kept on the phone too. If
+          your devices talk with each other, it also keeps the keys for that and
+          a copy of your device list, and signing out or asking to delete your
+          account deletes them. The camera is used only to read a QR code, and
+          what it sees is neither kept nor sent.
         </p>
       </Part>
 
@@ -483,27 +621,20 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
 
       <Part title="History">
         <List>
-          <li>
-            {EFFECTIVE_DATE}:{" "}
-            {upcoming ? "the version to come." : "the current version."}
-          </li>
-          <li>
-            {upcoming ? "Until then: " : "Before that: "}
-            <Link
-              className="underline"
-              href={upcoming ? "/privacy" : "/privacy/previous"}
-            >
-              {upcoming
-                ? "see the current version"
-                : "see the previous version"}
-            </Link>
-          </li>
+          <EditionHistory lang="en" day={PRIVACY_EFFECTIVE_DATE} />
         </List>
       </Part>
 
       <p>
         The{" "}
-        <Link className="underline" href={`/terms${at}`}>
+        <Link
+          className="underline"
+          href={
+            standingOf(PRIVACY_EFFECTIVE_DATE) === "upcoming"
+              ? "/terms/upcoming"
+              : "/terms"
+          }
+        >
           terms
         </Link>{" "}
         say how garam may be used.

@@ -51,7 +51,7 @@ func (s *Store) Inbox(ctx context.Context, org grn.GRN, l task.InboxListing) (ta
 			return err
 		}
 		var linked []task.InboxGroup
-		if !o.held.on || o.held.links {
+		if !unstarted(l) && (!o.held.on || o.held.links) {
 			if linked, err = linkGroups(ctx, o.q, o.org.String(), runs, l, afterAt); err != nil {
 				return err
 			}
@@ -199,11 +199,19 @@ func mergeGroups(tasks, linked []task.InboxGroup, l task.InboxListing) []task.In
 	return out
 }
 
+// unstarted reports whether l asks for the rows that started no run,
+// which tasks alone have.
+func unstarted(l task.InboxListing) bool { return l.Started != nil && !*l.Started }
+
+func started(l task.InboxListing) pgtype.Bool {
+	return pgtype.Bool{Bool: l.Started != nil && *l.Started, Valid: l.Started != nil}
+}
+
 // inboxTasks reads a page of the tasks l.Who has rows of, and the latest
 // rows of each.
 func (o ofOrg) inboxTasks(ctx context.Context, l task.InboxListing, afterAt pgtype.Timestamptz, afterID pgtype.UUID) ([]db.ListInboxLatestRow, []task.InboxGroup, error) {
 	found, err := o.q.ListInboxTasks(ctx, db.ListInboxTasksParams{
-		Who: l.Who, OrgGrn: o.org.String(), Done: l.Done, Unread: l.Unread,
+		Who: l.Who, OrgGrn: o.org.String(), Done: l.Done, Unread: l.Unread, Started: started(l),
 		AfterAt: afterAt, AfterID: afterID, Most: int32(l.Max), Held: o.held.on, Among: o.held.among,
 	})
 	if err != nil {
@@ -216,7 +224,8 @@ func (o ofOrg) inboxTasks(ctx context.Context, l task.InboxListing, afterAt pgty
 		of[i] = f.TaskID
 	}
 	rows, err := o.q.ListInboxLatest(ctx, db.ListInboxLatestParams{
-		Who: l.Who, OrgGrn: o.org.String(), Tasks: of, Done: l.Done, Unread: l.Unread, Most: int64(l.PerTask),
+		Who: l.Who, OrgGrn: o.org.String(), Tasks: of, Done: l.Done, Unread: l.Unread, Started: started(l),
+		Most: int64(l.PerTask),
 	})
 	return rows, groups, pgxerr.Classify(err, "list the Inbox", nil, nil)
 }
@@ -228,7 +237,7 @@ func (o ofOrg) inboxOfTask(ctx context.Context, l task.InboxListing, afterAt pgt
 		return nil, nil, nil
 	}
 	found, err := o.q.ListInboxOfTask(ctx, db.ListInboxOfTaskParams{
-		Who: l.Who, OrgGrn: o.org.String(), TaskID: uid(id), Done: l.Done, Unread: l.Unread,
+		Who: l.Who, OrgGrn: o.org.String(), TaskID: uid(id), Done: l.Done, Unread: l.Unread, Started: started(l),
 		AfterAt: afterAt, AfterID: afterID, Most: int32(l.Max), Held: o.held.on, Among: o.held.among,
 	})
 	if err != nil || len(found) == 0 {
@@ -306,6 +315,7 @@ func (r taskReads) fill(ctx context.Context, groups []task.InboxGroup, rows []db
 			out := task.InboxRow{
 				ID: uuid.UUID(row.ID.Bytes).String(), At: row.At.Time, OfType: row.OfType,
 				OfID: uuid.UUID(row.OfID.Bytes).String(), Read: row.ReadAt.Valid, Done: row.DoneAt.Valid,
+				Unstarted: !row.Started,
 			}
 			if row.Later.Valid {
 				out.Later = &row.Later.Time
