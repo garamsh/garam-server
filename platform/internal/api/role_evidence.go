@@ -77,6 +77,7 @@ var heldPerThing = []string{
 	"iam:document.comment", "iam:document.errand", "iam:document.manage",
 	"iam:document.read", "iam:document.write",
 	"iam:email.send",
+	"iam:email.read",
 	"iam:task.errand", "iam:task.read", "iam:task.write",
 }
 
