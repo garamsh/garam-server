@@ -14,10 +14,13 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// What a process names in its poll to be handed given work, the end of
-// its waits, and what automations began.
+// What a process names in its poll to be handed given work, calls from
+// Slack, the end of its waits, and what automations began. One that names
+// calls deletes the conversations it is told to forget (ADR-0478 decision
+// 13).
 const (
 	takesGiven      = "given"
+	takesSlack      = "slack"
 	takesWait       = "wait"
 	takesAutomation = "automation"
 )
@@ -39,6 +42,9 @@ func (s *Server) givenTo(bot grn.GRN, holder string, takes *[]string) []chat.Giv
 	at := grn.Org(bot.Organization)
 	if slices.Contains(*takes, takesGiven) {
 		out = append(out, s.given.Of(at, bot, holder, s.mayGive))
+	}
+	if slices.Contains(*takes, takesSlack) {
+		out = append(out, s.given.CallsOf(at, bot, holder, s.mayGive))
 	}
 	if slices.Contains(*takes, takesWait) {
 		out = append(out, s.given.WaitsOf(at, bot, holder, s.mayGive))

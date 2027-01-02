@@ -190,7 +190,8 @@ func (s *Server) callBotConnectionTool(w http.ResponseWriter, r *http.Request, o
 		why = *body.Why
 	}
 	switch {
-	case body.RequestId == uuid.Nil:
+	// The run's own ID is the key of what the bot says last in it.
+	case body.RequestId == uuid.Nil || body.RequestId == of.id:
 		return connection.Shown{}, errCallID
 	case !callNamePattern.MatchString(body.Connection) || !callNamePattern.MatchString(body.Tool):
 		return connection.Shown{}, errCallName

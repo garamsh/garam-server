@@ -239,7 +239,7 @@ func (s *Store) start(
 		if i < 0 {
 			return botrun.ErrState
 		}
-		g := botrunpg.Given{Org: t.org(), Bot: bot, Task: id, Askers: w.work[i].Askers, Depth: w.work[i].Depth}
+		g := botrunpg.Given{Kind: botrun.KindGiven, Org: t.org(), Bot: bot, Task: id, Askers: w.work[i].Askers, Depth: w.work[i].Depth}
 		for _, row := range ids {
 			g.Rows = append(g.Rows, row.Bytes)
 		}

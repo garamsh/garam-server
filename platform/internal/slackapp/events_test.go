@@ -106,7 +106,10 @@ func (r *rows) EndLinks(_ context.Context, _, eventID string, people []string, _
 // noWords keeps nothing.
 type noWords struct{}
 
-func (noWords) Hear(context.Context, slackapp.Heard) (bool, error)                       { return false, nil }
+func (noWords) Hear(context.Context, slackapp.Heard) (slackapp.Hearing, error) {
+	return slackapp.HeardNothing, nil
+}
+func (noWords) Tell(context.Context, slackapp.Notice) error                              { return nil }
 func (noWords) PassBy(context.Context, slackapp.Workspace, string, string, string) error { return nil }
 func (noWords) Gone(context.Context, slackapp.Workspace, string, string) error           { return nil }
 func (noWords) SweepWords(context.Context, time.Time) error                              { return nil }

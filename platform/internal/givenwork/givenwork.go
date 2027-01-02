@@ -23,7 +23,7 @@ import (
 
 // Turns are the turns of given work, as they are kept.
 type Turns interface {
-	Claim(ctx context.Context, bot grn.GRN, holder string, lease, waited time.Duration, l botrun.Limits) (botrun.Handed, error)
+	Claim(ctx context.Context, bot grn.GRN, kind botrun.Kind, holder string, lease, waited time.Duration, l botrun.Limits) (botrun.Handed, error)
 	TakeBack(ctx context.Context, bot grn.GRN, turn, claim string) error
 	EndLeft(ctx context.Context, bot grn.GRN, kind botrun.Kind) error
 	BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, may func(askers []string) (bool, error)) (botrun.GivenStanding, error)
@@ -75,10 +75,23 @@ func mayGive(decisions policydecision.Service, probe bool) May {
 	}
 }
 
+// Calls are the calls from Slack that wait for the bots, as they are kept,
+// each a run of its own.
+type Calls interface {
+	Waiting(ctx context.Context, org, bot grn.GRN) ([]botrun.Candidate, error)
+	Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate, l botrun.Limits) error
+	// Refuse closes the rows of a caller who may not give the bot work.
+	Refuse(ctx context.Context, rows []string) error
+	// Answer ends the turn that bot answered with said, and is
+	// botrun.ErrNotFound where the turn is of no call.
+	Answer(ctx context.Context, bot grn.GRN, turn, claim, said string) error
+}
+
 // Service hands the bots their given work.
 type Service struct {
 	turns       Turns
 	work        Work
+	calls       Calls
 	automations Automations
 	chats       Chats
 	limits      botrun.Limits
@@ -91,9 +104,35 @@ func New(turns Turns, work Work, limits botrun.Limits) *Service {
 	return &Service{turns: turns, work: work, limits: limits}
 }
 
+// WithCalls has the service start the bots on the calls from Slack. A
+// service without them starts none.
+func (s *Service) WithCalls(c Calls) *Service {
+	s.calls = c
+	return s
+}
+
 // Of is the given work of one bot's poll, as [chat.PollTurn] takes it.
 func (s *Service) Of(org, bot grn.GRN, holder string, may May) chat.Given {
-	return &poll{s: s, org: org, bot: bot, holder: holder, may: may}
+	return &poll{s: s, org: org, bot: bot, holder: holder, may: may, kind: botrun.KindGiven, from: s.work, refuse: s.work.PutOff}
+}
+
+// CallsOf is the calls from Slack of one bot's poll.
+func (s *Service) CallsOf(org, bot grn.GRN, holder string, may May) chat.Given {
+	if s.calls == nil {
+		return nothing{}
+	}
+	return &poll{s: s, org: org, bot: bot, holder: holder, may: may, kind: botrun.KindSlack, from: s.calls, refuse: s.calls.Refuse}
+}
+
+// nothing is work there never is.
+type nothing struct{}
+
+// Left implements chat.Given.
+func (nothing) Left(context.Context) error { return nil }
+
+// Next implements chat.Given.
+func (nothing) Next(context.Context, time.Duration) (chat.Turn, error) {
+	return chat.Turn{}, chat.ErrNoTurn
 }
 
 // Begin keeps that bot began on the turn it holds under claim, where
@@ -104,9 +143,15 @@ func (s *Service) Begin(ctx context.Context, org, bot grn.GRN, turn, claim strin
 	})
 }
 
-// Answered ends the turn that bot answered. It is
-// botrun.ErrNotFound where the turn is none of given work.
-func (s *Service) Answered(ctx context.Context, bot grn.GRN, turn, claim string) error {
+// Answered ends the turn that bot answered with said, which goes to whoever
+// called it from Slack and else to nobody. It is botrun.ErrNotFound where
+// the turn is none of given work.
+func (s *Service) Answered(ctx context.Context, bot grn.GRN, turn, claim, said string) error {
+	if s.calls != nil {
+		if err := s.calls.Answer(ctx, bot, turn, claim, said); !errorx.IsKind(err, errorx.KindNotFound) {
+			return err
+		}
+	}
 	return s.turns.CompleteTurn(ctx, bot, turn, claim)
 }
 
@@ -128,17 +173,25 @@ func (s *Service) allowed(ctx context.Context, org, bot grn.GRN, who []string, m
 	return true, nil
 }
 
-// poll is the given work of one bot's poll.
+// poll is the given work of one kind of one bot's poll.
 type poll struct {
 	s        *Service
 	org, bot grn.GRN
 	holder   string
 	may      May
+	kind     botrun.Kind
+	// from is what waits, and refuse what becomes of the rows of it whose
+	// askers may not give the bot work.
+	from interface {
+		Waiting(ctx context.Context, org, bot grn.GRN) ([]botrun.Candidate, error)
+		Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate, l botrun.Limits) error
+	}
+	refuse func(ctx context.Context, rows []string) error
 }
 
 // Left implements chat.Given.
 func (p *poll) Left(ctx context.Context) error {
-	return p.s.turns.EndLeft(ctx, p.bot, botrun.KindGiven)
+	return p.s.turns.EndLeft(ctx, p.bot, p.kind)
 }
 
 // Next implements chat.Given. With waited it hands out only a turn that
@@ -166,7 +219,7 @@ func (p *poll) Next(ctx context.Context, waited time.Duration) (chat.Turn, error
 	if waited > 0 {
 		return chat.Turn{}, chat.ErrNoTurn
 	}
-	found, err := p.s.work.Waiting(ctx, p.org, p.bot)
+	found, err := p.from.Waiting(ctx, p.org, p.bot)
 	if err != nil {
 		return chat.Turn{}, err
 	}
@@ -180,12 +233,12 @@ func (p *poll) Next(ctx context.Context, waited time.Duration) (chat.Turn, error
 			continue
 		}
 		if !allowed {
-			if err := p.s.work.PutOff(ctx, c.Rows); err != nil {
+			if err := p.refuse(ctx, c.Rows); err != nil {
 				return chat.Turn{}, err
 			}
 			continue
 		}
-		switch err := p.s.work.Start(ctx, p.org, p.bot, c, p.s.limits); {
+		switch err := p.from.Start(ctx, p.org, p.bot, c, p.s.limits); {
 		case errorx.IsKind(err, errorx.KindOf(botrun.ErrTooMany)):
 			if err := p.s.work.PutOff(ctx, c.Rows); err != nil {
 				return chat.Turn{}, err
@@ -228,7 +281,7 @@ func (p *poll) leave(ctx context.Context, c botrun.Candidate, cause error) error
 	if ctx.Err() != nil {
 		return cause
 	}
-	slog.WarnContext(ctx, "start a bot on a task", "bot", p.bot.String(), "task", c.Task, "error", cause)
+	slog.WarnContext(ctx, "start a bot on given work", "bot", p.bot.String(), "kind", string(p.kind), "task", c.Task, "error", cause)
 	return p.s.work.PutOff(ctx, c.Rows)
 }
 
@@ -236,7 +289,7 @@ func (p *poll) leave(ctx context.Context, c botrun.Candidate, cause error) error
 // takes back one that may not.
 func (p *poll) claim(ctx context.Context, waited time.Duration) (chat.Turn, bool, error) {
 	for {
-		h, err := p.s.turns.Claim(ctx, p.bot, p.holder, chat.TurnLease, waited, p.s.limits)
+		h, err := p.s.turns.Claim(ctx, p.bot, p.kind, p.holder, chat.TurnLease, waited, p.s.limits)
 		if errorx.IsKind(err, errorx.KindNotFound) || errorx.IsKind(err, errorx.KindOf(botrun.ErrTooMany)) {
 			return chat.Turn{}, false, nil
 		}
@@ -250,7 +303,7 @@ func (p *poll) claim(ctx context.Context, waited time.Duration) (chat.Turn, bool
 			return chat.Turn{}, false, errors.Join(err, p.s.turns.TakeBack(context.WithoutCancel(ctx), p.bot, h.Turn, h.Claim))
 		}
 		if allowed {
-			return turnOf(h), true, nil
+			return turnOf(p.kind, h), true, nil
 		}
 		if err := p.s.turns.TakeBack(ctx, p.bot, h.Turn, h.Claim); err != nil {
 			return chat.Turn{}, false, err
@@ -260,7 +313,15 @@ func (p *poll) claim(ctx context.Context, waited time.Duration) (chat.Turn, bool
 
 // turnOf is the turn as the poll answers it. Its body is garam's one
 // line: how much came and on what, and no word of anybody's.
-func turnOf(h botrun.Handed) chat.Turn {
+func turnOf(kind botrun.Kind, h botrun.Handed) chat.Turn {
+	out := chat.Turn{
+		ID: h.Turn, Cursor: h.Claim, Attempt: h.Attempt, Kind: string(kind), On: h.On, Run: h.Run,
+		Context: h.Conversation, Continued: h.Continued, SentAt: h.At, Traceparent: h.Traceparent,
+	}
+	if kind == botrun.KindSlack {
+		out.Body = "[garam] In your Inbox: 1 call from Slack. Everybody in that channel reads your answer."
+		return out
+	}
 	var came []string
 	for _, k := range []struct {
 		n    int
@@ -273,9 +334,6 @@ func turnOf(h botrun.Handed) chat.Turn {
 			came = append(came, fmt.Sprintf("%d %ss", k.n, k.noun))
 		}
 	}
-	return chat.Turn{
-		ID: h.Turn, Cursor: h.Claim, Attempt: h.Attempt, Kind: chat.KindGiven, On: h.On, Run: h.Run,
-		Context: h.Conversation, Continued: h.Continued, SentAt: h.At, Traceparent: h.Traceparent,
-		Body: "[garam] In your Inbox: " + strings.Join(came, " and ") + " on the task " + h.Task + ".",
-	}
+	out.Body = "[garam] In your Inbox: " + strings.Join(came, " and ") + " on the task " + h.Task + "."
+	return out
 }

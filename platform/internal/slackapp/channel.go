@@ -268,7 +268,7 @@ func (c *Channels) askFacts(ctx context.Context, w Workspace, channel string) (F
 	var answer struct {
 		Channel slackChannel `json:"channel"`
 	}
-	refused, err := c.ask(ctx, w, c.cfg.Methods.Info, url.Values{"channel": {channel}}, &answer)
+	refused, err := c.Ask(ctx, w, c.cfg.Methods.Info, url.Values{"channel": {channel}}, &answer)
 	switch {
 	case err != nil:
 		return Facts{}, err
@@ -352,7 +352,7 @@ func (c *Channels) askList(ctx context.Context, w Workspace, form url.Values) ([
 				Cursor string `json:"next_cursor"`
 			} `json:"response_metadata"`
 		}
-		refused, err := c.ask(ctx, w, c.cfg.Methods.List, form, &answer)
+		refused, err := c.Ask(ctx, w, c.cfg.Methods.List, form, &answer)
 		if err != nil {
 			return nil, err
 		}
@@ -500,9 +500,9 @@ func (c *Channels) unanswered(ctx context.Context, w Workspace, err error) {
 	}
 }
 
-// ask asks one of Slack's methods as the app in w, and answers the code it
+// Ask asks one of Slack's methods as the app in w, and answers the code it
 // refused with, empty where it answered out.
-func (c *Channels) ask(ctx context.Context, w Workspace, method string, form url.Values, out any) (string, error) {
+func (c *Channels) Ask(ctx context.Context, w Workspace, method string, form url.Values, out any) (string, error) {
 	token, err := c.cfg.Token(ctx, w)
 	if err != nil {
 		return "", err

@@ -42,14 +42,32 @@ type Heard struct {
 	Callee func(bots []ChannelBot, was grn.GRN) (grn.GRN, bool)
 }
 
+// Hearing is what became of a message that was heard.
+type Hearing int
+
+const (
+	// HeardNothing is that it is not kept: it came before, is too old, is
+	// gone, or calls nobody in a thread that no call is in.
+	HeardNothing Hearing = iota
+	// HeardKept is that it is kept.
+	HeardKept
+	// HeardNobody is that it calls none of the channel's bots, and
+	// HeardNoBot that the channel has none.
+	HeardNobody
+	HeardNoBot
+)
+
 // WordStore keeps what members write to bots and beside that, for as long as
 // this package says.
 type WordStore interface {
-	// Hear keeps a message, and its call where it calls a bot, in one
-	// transaction, and answers whether it did. It keeps none of a channel
-	// that no bot was given, of a thread in which no bot was called, and
-	// none that it had or that is gone.
-	Hear(ctx context.Context, h Heard) (bool, error)
+	// Hear keeps a message, and where it calls a bot its call and the row of
+	// the bot's Inbox that starts it, in one transaction. It keeps none of a
+	// channel that no bot was given, of a thread in which no bot was called,
+	// and none that it had or that is gone.
+	Hear(ctx context.Context, h Heard) (Hearing, error)
+	// Tell has somebody be told something alone, unless they were told
+	// something in that channel in the last NoticeEvery.
+	Tell(ctx context.Context, n Notice) error
 	// PassBy counts a message of somebody else in a thread in which a bot
 	// was called, once for eventID.
 	PassBy(ctx context.Context, w Workspace, eventID, channel, thread string) error

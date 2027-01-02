@@ -36,68 +36,96 @@ func NewWords(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Words {
 const wordsBatch = 200
 
 // Hear implements slackapp.WordStore.
-func (s *Words) Hear(ctx context.Context, h slackapp.Heard) (bool, error) {
+func (s *Words) Hear(ctx context.Context, h slackapp.Heard) (slackapp.Hearing, error) {
 	const op = "keep what was written in slack"
 	if time.Since(h.WrittenAt) >= slackapp.WordsKept {
-		return false, nil
+		return slackapp.HeardNothing, nil
 	}
-	kept := false
+	came := slackapp.HeardNothing
 	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) (err error) {
-		kept, err = hear(ctx, tx, keys, h)
+		came, err = hear(ctx, tx, keys, h)
 		return err
 	})
 	if err != nil {
-		return false, classified(err, op)
+		return slackapp.HeardNothing, classified(err, op)
 	}
-	return kept, nil
+	return came, nil
 }
 
 // hear is Hear in tx. What ends the workspace, the membership or the
 // channel meanwhile waits for it, and deletes what it kept.
-func hear(ctx context.Context, tx pgx.Tx, keys seal.Keys, h slackapp.Heard) (bool, error) {
+func hear(ctx context.Context, tx pgx.Tx, keys seal.Keys, h slackapp.Heard) (slackapp.Hearing, error) {
+	const nothing = slackapp.HeardNothing
 	q, org := db.New(tx), h.Workspace.Org.String()
 	channel, used, err := holdMessage(ctx, q, h.Workspace, h.Channel, h.TS)
-	if err != nil || !used {
-		return false, err
+	if err != nil {
+		return nothing, err
+	}
+	if !used {
+		if h.Callee != nil {
+			return slackapp.HeardNoBot, nil
+		}
+		return nothing, nil
 	}
 	if _, err := q.HoldMember(ctx, db.HoldMemberParams{OrgGrn: org, UserGrn: h.Member.String()}); err != nil {
-		return false, ignored(err)
+		return nothing, ignored(err)
 	}
 	if taken, err := q.MessageTaken(ctx, db.MessageTakenParams{ChannelID: channel, Ts: h.TS}); err != nil || taken {
-		return false, err
+		return nothing, err
 	}
 	thread, err := q.GetThread(ctx, db.GetThreadParams{ChannelID: channel, Thread: h.Thread})
 	if ignored(err) != nil {
-		return false, err
+		return nothing, err
 	}
 	var call pgtype.UUID
+	bot, called := "", false
 	if h.Callee != nil {
-		bot, called, err := calleeOf(ctx, q, channel, thread.BotGrn, h)
-		if err != nil {
-			return false, err
-		}
-		if called {
-			if thread.ID, err = q.CallInThread(ctx, db.CallInThreadParams{ChannelID: channel, Thread: h.Thread,
-				BotGrn: bot, CalledAt: stamp(h.WrittenAt)}); err != nil {
-				return false, err
-			}
-			if call, err = q.AddCall(ctx, db.AddCallParams{OrgGrn: org, UserGrn: h.Member.String(), BotGrn: bot,
-				TeamID: h.Workspace.Team, Channel: h.Channel, Ts: h.TS, CalledAt: stamp(h.WrittenAt)}); err != nil {
-				return false, err
-			}
+		if bot, called, err = calleeOf(ctx, q, channel, thread.BotGrn, h); err != nil {
+			return nothing, err
 		}
 	}
+	if called {
+		if thread.ID, err = q.CallInThread(ctx, db.CallInThreadParams{ChannelID: channel, Thread: h.Thread,
+			BotGrn: bot, CalledAt: stamp(h.WrittenAt)}); err != nil {
+			return nothing, err
+		}
+		if call, err = q.AddCall(ctx, db.AddCallParams{OrgGrn: org, UserGrn: h.Member.String(), BotGrn: bot,
+			TeamID: h.Workspace.Team, Channel: h.Channel, Ts: h.TS, CalledAt: stamp(h.WrittenAt)}); err != nil {
+			return nothing, err
+		}
+	}
+	came := slackapp.HeardKept
+	if h.Callee != nil && !called {
+		came = slackapp.HeardNobody
+	}
 	if !thread.ID.Valid {
-		return false, nil
+		if came == slackapp.HeardKept {
+			came = nothing
+		}
+		return came, nil
 	}
 	id := uuid.New()
 	said, err := sealedtext.Seal(ctx, keys, sealedtext.Place{Org: org, ID: id, Column: slackapp.ColumnSaid, Row: id.String()}, h.Said)
 	if err != nil {
-		return false, err
+		return nothing, err
 	}
-	return true, q.AddWords(ctx, db.AddWordsParams{ID: uid(id), OrgGrn: org, ChannelID: channel, ThreadID: thread.ID, Ts: h.TS,
+	if err := q.AddWords(ctx, db.AddWordsParams{ID: uid(id), OrgGrn: org, ChannelID: channel, ThreadID: thread.ID, Ts: h.TS,
 		UserGrn: h.Member.String(), CallID: call, Said: said.Sealed, KeyVersion: said.Version, LeftOut: h.LeftOut,
-		WrittenAt: stamp(h.WrittenAt), GoesAt: stamp(h.WrittenAt.Add(slackapp.WordsKept))})
+		WrittenAt: stamp(h.WrittenAt), GoesAt: stamp(h.WrittenAt.Add(slackapp.WordsKept))}); err != nil || !called {
+		return came, err
+	}
+	if err := q.PutInInbox(ctx, db.PutInInboxParams{BotGrn: bot, OrgGrn: org, ThreadID: thread.ID, CallID: call}); err != nil {
+		return nothing, err
+	}
+	return came, q.AddLine(ctx, db.AddLineParams{CallID: call, ThreadID: thread.ID})
+}
+
+// Tell implements slackapp.WordStore.
+func (s *Words) Tell(ctx context.Context, n slackapp.Notice) error {
+	err := db.New(s.pool).AddNotice(ctx, db.AddNoticeParams{TeamID: n.Workspace.Team, OrgGrn: n.Workspace.Org.String(),
+		Channel: n.Channel, SlackUser: n.User, Thread: pgtype.Text{String: n.Thread, Valid: n.Thread != ""}, Says: string(n.Says),
+		Every: pgtype.Interval{Microseconds: slackapp.NoticeEvery.Microseconds(), Valid: true}})
+	return classified(err, "keep a notice for somebody in slack")
 }
 
 // holdMessage holds the workspace, its channel and the channel's message of

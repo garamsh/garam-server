@@ -1603,12 +1603,15 @@ func (q *Queries) LockOrgsWithConnections(ctx context.Context) error {
 }
 
 const lockRunOfCall = `-- name: LockRunOfCall :one
-SELECT turn_id, kind, by_person, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
-WHERE id = $1 AND org_grn = $2 AND bot_grn = $3
+SELECT turn_id, kind, by_person,
+    (stop_at IS NOT NULL OR ended_at IS NOT NULL AND NOT ($1::boolean AND ended = 'done'))::boolean AS over
+FROM bot_runs
+WHERE id = $2 AND org_grn = $3 AND bot_grn = $4
 FOR SHARE
 `
 
 type LockRunOfCallParams struct {
+	Last   bool
 	ID     pgtype.UUID
 	OrgGrn string
 	BotGrn string
@@ -1624,7 +1627,12 @@ type LockRunOfCallRow struct {
 // The run of a call, held so that it is not told to stop while its call
 // is written.
 func (q *Queries) LockRunOfCall(ctx context.Context, arg LockRunOfCallParams) (LockRunOfCallRow, error) {
-	row := q.db.QueryRow(ctx, lockRunOfCall, arg.ID, arg.OrgGrn, arg.BotGrn)
+	row := q.db.QueryRow(ctx, lockRunOfCall,
+		arg.Last,
+		arg.ID,
+		arg.OrgGrn,
+		arg.BotGrn,
+	)
 	var i LockRunOfCallRow
 	err := row.Scan(
 		&i.TurnID,

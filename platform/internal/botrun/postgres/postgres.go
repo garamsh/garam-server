@@ -28,6 +28,8 @@ type Store struct {
 	// holds are the switches given work asks, in transactions of keys.
 	keys  SpaceKeys
 	holds Holds
+	// gives is what a call from Slack is given its words by.
+	gives Gives
 }
 
 var (

@@ -85,7 +85,7 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 		kind := machinegen.BotChatTurnKind(t.Kind)
 		turn.Kind, turn.Outside = &kind, &t.Outside
 	}
-	if t.Kind == chat.KindGiven {
+	if t.On != "" {
 		turn.On = &t.On
 	}
 	if t.Sender != "" {
@@ -178,7 +178,7 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 	// A turn nobody typed is answered with no words, which a person's
 	// turn may not be.
 	if s.given != nil {
-		switch err := s.given.Answered(r.Context(), bot, turn, claim); {
+		switch err := s.given.Answered(r.Context(), bot, turn, claim, submitted.Body); {
 		case err == nil:
 			writeJSON(w, http.StatusCreated, machinegen.BotChatReply{Id: turn, SentAt: time.Now().UTC()})
 			return

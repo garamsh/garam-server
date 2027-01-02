@@ -42,10 +42,10 @@ func (s *Calls) Bytes(ctx context.Context, org grn.GRN) (int64, error) {
 }
 
 // Run implements connection.CallStore.
-func (s *Calls) Run(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (connection.CallRun, error) {
+func (s *Calls) Run(ctx context.Context, org, bot grn.GRN, run uuid.UUID, last bool) (connection.CallRun, error) {
 	var out connection.CallRun
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
-		out, err = lockRun(ctx, db.New(tx), org, bot, run)
+		out, err = lockRun(ctx, db.New(tx), org, bot, run, last)
 		return err
 	})
 	if errors.Is(err, botrun.ErrOver) {
@@ -54,10 +54,10 @@ func (s *Calls) Run(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (conne
 	return out, pgxerr.Classify(err, "read the run of a call", nil, nil)
 }
 
-// lockRun answers a run that has neither ended nor been told to stop,
-// held until the transaction ends.
-func lockRun(ctx context.Context, q *db.Queries, org, bot grn.GRN, run uuid.UUID) (connection.CallRun, error) {
-	row, err := q.LockRunOfCall(ctx, db.LockRunOfCallParams{ID: uid(run), OrgGrn: org.String(), BotGrn: bot.String()})
+// lockRun answers a run that has neither ended, but by itself where last is
+// set, nor been told to stop, held until the transaction ends.
+func lockRun(ctx context.Context, q *db.Queries, org, bot grn.GRN, run uuid.UUID, last bool) (connection.CallRun, error) {
+	row, err := q.LockRunOfCall(ctx, db.LockRunOfCallParams{Last: last, ID: uid(run), OrgGrn: org.String(), BotGrn: bot.String()})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.Over) {
 		return connection.CallRun{}, botrun.ErrOver
 	}
@@ -128,7 +128,7 @@ func (s *Calls) Add(ctx context.Context, c connection.Call, answerer grn.GRN) (c
 		if err != nil {
 			return err
 		}
-		run, err := lockRun(ctx, q, c.Org, c.Bot, c.Run)
+		run, err := lockRun(ctx, q, c.Org, c.Bot, c.Run, c.Request == c.Run)
 		if err != nil {
 			return err
 		}

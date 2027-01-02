@@ -306,3 +306,196 @@ DELETE FROM slack_calls WHERE called_at < @before;
 -- name: DeleteOldThreads :exec
 DELETE FROM slack_threads t WHERE t.called_at < @before
   AND NOT EXISTS (SELECT 1 FROM slack_words w WHERE w.thread_id = t.id);
+
+-- name: PutInInbox :exec
+-- A call as a row of the bot's Inbox, which is what may start it.
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+VALUES (@bot_grn, @org_grn::text, 'slack', @bot_grn::text || '/slack-thread/' || @thread_id::uuid || '#call=' || @call_id::uuid,
+    'slack_call', @call_id);
+
+-- name: AddLine :exec
+-- garam's line about a call, looked at now.
+INSERT INTO slack_lines (call_id, channel_id, thread)
+SELECT @call_id, t.channel_id, t.thread FROM slack_threads t WHERE t.id = @thread_id
+ON CONFLICT (call_id) DO UPDATE SET next_at = now();
+
+-- name: WaitingCalls :many
+-- The calls of a bot that no run was started for, those never weighed
+-- first. One is over where nothing may start any more: its words are gone,
+-- the bot has the channel or the connection no more, who called is active
+-- no more, or its row was put away.
+SELECT i.id, c.id AS call_id, c.user_grn, w.thread_id,
+    (w.id IS NULL OR i.done_at IS NOT NULL
+        OR NOT EXISTS (SELECT 1 FROM slack_channel_bots b
+            JOIN slack_channels ch ON ch.id = b.channel_id
+            JOIN slack_workspaces s ON s.team_id = ch.team_id
+            JOIN connection_bots g ON g.org_grn = s.org_grn AND g.name = s.name AND g.bot_grn = b.bot_grn
+            WHERE b.channel_id = w.channel_id AND b.bot_grn = c.bot_grn)
+        OR NOT EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = c.org_grn AND p.grn = c.user_grn AND p.active))::boolean AS over
+FROM inbox_rows i
+JOIN slack_calls c ON c.id = i.of_id
+LEFT JOIN slack_words w ON w.call_id = c.id
+WHERE i.owner_grn = @bot_grn AND i.org_grn = @org_grn::text AND i.kind = 'slack' AND NOT i.started
+  AND (sqlc.narg('row_id')::uuid IS NULL AND (i.weigh_after IS NULL OR i.weigh_after <= now()) OR i.id = sqlc.narg('row_id')::uuid)
+ORDER BY i.weigh_after NULLS FIRST, i.seq
+LIMIT @most;
+
+-- name: HoldWaitingCall :one
+SELECT of_id FROM inbox_rows
+WHERE id = @id AND owner_grn = @bot_grn AND org_grn = @org_grn::text AND kind = 'slack' AND NOT started
+FOR UPDATE;
+
+-- name: HoldWords :one
+-- What a call said, which is deleted only after this transaction.
+SELECT id FROM slack_words WHERE call_id = @call_id FOR SHARE;
+
+-- name: RefuseCalls :exec
+-- Rows that start nothing any more, and what their line then says.
+WITH closed AS (
+    UPDATE inbox_rows SET started = true WHERE id = ANY (@ids::uuid[]) AND NOT started RETURNING of_id
+)
+UPDATE slack_lines l SET refused = true, next_at = now() FROM closed WHERE l.call_id = closed.of_id;
+
+-- name: HoldConversation :many
+-- The runs of the latest conversation the bot had in the thread, with who
+-- asked in each, where none of the words it was given is gone. One of those
+-- is held, so that what deletes another waits until this run is there to
+-- be stopped.
+WITH latest AS (
+    SELECT g.conversation FROM slack_words_given g JOIN slack_words w ON w.id = g.word_id JOIN bot_runs r ON r.id = g.run_id
+    WHERE w.thread_id = @thread_id AND g.bot_grn = @bot_grn
+    ORDER BY r.begun_at DESC
+    LIMIT 1
+    FOR SHARE OF g
+)
+SELECT r.conversation::text AS conversation, r.outside,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers
+FROM bot_runs r JOIN latest l ON r.conversation = l.conversation::text
+WHERE r.bot_grn = @bot_grn AND (coalesce(r.ended, '') <> 'not_begun' OR r.outside);
+
+-- name: GiveWords :execrows
+-- What a run of a call is given: everything kept of its thread, where the
+-- call's own words are.
+INSERT INTO slack_words_given (word_id, conversation, org_grn, bot_grn, run_id)
+SELECT w.id, r.conversation::uuid, r.org_grn, r.bot_grn, r.id
+FROM bot_runs r
+JOIN bot_run_rows o ON o.run_id = r.id
+JOIN inbox_rows i ON i.id = o.row_id
+JOIN slack_words called ON called.call_id = i.of_id
+JOIN slack_words w ON w.thread_id = called.thread_id
+WHERE r.id = @run_id AND r.kind = 'slack'
+FOR KEY SHARE OF w, called
+ON CONFLICT (word_id, conversation) DO UPDATE SET run_id = excluded.run_id;
+
+-- name: CallOfRun :one
+-- The call of a run, and the thread it is answered in.
+SELECT l.call_id, l.channel_id, l.thread FROM bot_run_rows o
+JOIN inbox_rows i ON i.id = o.row_id
+JOIN slack_lines l ON l.call_id = i.of_id
+WHERE o.run_id = @run_id;
+
+-- name: KeepAnswer :exec
+INSERT INTO slack_answers (call_id, org_grn, bot_grn, run_id, channel_id, thread, said, key_version)
+VALUES (@call_id, @org_grn, @bot_grn, @run_id, @channel_id, @thread, @said, @key_version)
+ON CONFLICT (call_id) DO UPDATE SET run_id = excluded.run_id, said = excluded.said, key_version = excluded.key_version,
+    said_at = now(), next_at = now();
+
+-- name: EndAnswer :exec
+-- What came of the bot's last words, where they are no call of the
+-- connection: empty where they are.
+UPDATE slack_lines SET answer = sqlc.narg('answer'), next_at = now() WHERE call_id = @call_id;
+
+-- name: DropAnswer :exec
+DELETE FROM slack_answers WHERE call_id = @call_id AND run_id = @run_id;
+
+-- name: ClaimAnswer :one
+-- The next answer to hand over, which no other replica takes meanwhile.
+UPDATE slack_answers a SET next_at = now() + @lease::interval
+FROM (
+    SELECT n.call_id FROM slack_answers n WHERE n.next_at <= now() ORDER BY n.next_at LIMIT 1 FOR UPDATE SKIP LOCKED
+) next, slack_channels c, slack_workspaces w
+WHERE a.call_id = next.call_id AND c.id = a.channel_id AND w.team_id = c.team_id
+RETURNING a.call_id, a.org_grn, a.bot_grn, a.run_id, a.channel_id, a.thread, a.said, a.key_version, a.said_at, w.name AS connection;
+
+-- name: ClaimLines :many
+-- The next lines to look at, and how the work of their calls stands.
+WITH next AS (
+    SELECT n.call_id FROM slack_lines n WHERE n.next_at <= now() ORDER BY n.next_at LIMIT @most FOR UPDATE SKIP LOCKED
+), held AS (
+    UPDATE slack_lines l SET next_at = now() + @lease::interval FROM next WHERE l.call_id = next.call_id
+    RETURNING l.call_id, l.channel_id, l.thread, l.refused, l.answer, l.says, l.ts
+)
+SELECT h.call_id, h.channel_id, h.thread, h.refused, coalesce(h.answer, '')::text AS answer, h.says, coalesce(h.ts, '')::text AS ts,
+    ch.channel, w.team_id, w.org_grn, w.name, w.bot_user, w.installed_at,
+    c.called_at,
+    EXISTS (SELECT 1 FROM slack_words s WHERE s.call_id = h.call_id)::boolean AS words,
+    EXISTS (SELECT 1 FROM slack_answers a WHERE a.call_id = h.call_id)::boolean AS answering,
+    (run.id IS NOT NULL)::boolean AS has_run,
+    coalesce(run.ended, '')::text AS ended, coalesce(run.begun, false)::boolean AS begun,
+    coalesce(made.state, '')::text AS made, (made.ended_at IS NOT NULL)::boolean AS made_over
+FROM held h
+JOIN slack_calls c ON c.id = h.call_id
+JOIN slack_channels ch ON ch.id = h.channel_id
+JOIN slack_workspaces w ON w.team_id = ch.team_id
+LEFT JOIN inbox_rows i ON i.of_type = 'slack_call' AND i.of_id = h.call_id
+LEFT JOIN LATERAL (
+    SELECT r.id, r.ended, (t.begun_at IS NOT NULL) AS begun FROM bot_run_rows o
+    JOIN bot_runs r ON r.id = o.run_id
+    LEFT JOIN bot_chat_turns t ON t.id = r.turn_id
+    WHERE o.row_id = i.id AND r.restarted_at IS NULL
+    ORDER BY (r.ended_at IS NULL) DESC, r.begun_at DESC
+    LIMIT 1
+) run ON true
+LEFT JOIN connection_calls made ON made.org_grn = c.org_grn AND made.bot_grn = c.bot_grn AND made.request_id = run.id;
+
+-- name: KeepLine :exec
+UPDATE slack_lines SET says = @says, ts = sqlc.narg('ts'), next_at = now() + @after::interval WHERE call_id = @call_id;
+
+-- name: EndLine :exec
+DELETE FROM slack_lines WHERE call_id = @call_id;
+
+-- name: AddNotice :exec
+-- What somebody in a channel is told alone, once in ten minutes.
+INSERT INTO slack_notices (team_id, channel, slack_user, thread, says)
+SELECT w.team_id, @channel, @slack_user, sqlc.narg('thread'), @says FROM slack_workspaces w
+WHERE w.team_id = @team_id AND w.org_grn = @org_grn
+ON CONFLICT (team_id, channel, slack_user) DO UPDATE SET thread = excluded.thread, says = excluded.says, at = now(), sent = false
+WHERE slack_notices.at <= now() - @every::interval;
+
+-- name: TakeNotices :many
+-- The notices to send, each once: one that is taken is not sent again.
+UPDATE slack_notices n SET sent = true
+FROM (
+    SELECT o.team_id, o.channel, o.slack_user FROM slack_notices o WHERE NOT o.sent ORDER BY o.at LIMIT @most FOR UPDATE SKIP LOCKED
+) next, slack_workspaces w
+WHERE n.team_id = next.team_id AND n.channel = next.channel AND n.slack_user = next.slack_user AND w.team_id = n.team_id
+RETURNING n.channel, n.slack_user, coalesce(n.thread, '')::text AS thread, n.says,
+    w.team_id, w.org_grn, w.name, w.bot_user, w.installed_at;
+
+-- name: ForgetNotices :exec
+DELETE FROM slack_notices WHERE at <= now() - @every::interval;
+
+-- name: WordsOfRun :many
+-- What the bot was given in the run of a call, the earliest first.
+SELECT w.id, w.org_grn, w.user_grn, w.call_id, w.said, w.key_version, w.left_out, w.written_at
+FROM slack_words_given g JOIN slack_words w ON w.id = g.word_id
+WHERE g.run_id = @run_id
+ORDER BY w.written_at, w.id;
+
+-- name: WordsOfCall :many
+-- What who called said there.
+SELECT id, org_grn, user_grn, call_id, said, key_version, left_out, written_at FROM slack_words WHERE call_id = @call_id;
+
+-- name: ListCallable :many
+-- The names of the bots that answer a call in the channel now.
+SELECT coalesce(r.name, p.name, o.name, '')::text AS name
+FROM slack_channel_bots b
+JOIN slack_channels c ON c.id = b.channel_id
+JOIN slack_workspaces w ON w.team_id = c.team_id
+JOIN connection_bots g ON g.org_grn = w.org_grn AND g.name = w.name AND g.bot_grn = b.bot_grn
+LEFT JOIN registered_bots r ON r.grn = b.bot_grn AND r.org_grn = w.org_grn AND r.state = 'active'
+LEFT JOIN placed_bots p ON p.grn = b.bot_grn AND p.org_grn = w.org_grn
+LEFT JOIN bots o ON o.grn = b.bot_grn AND o.org_grn = w.org_grn
+WHERE c.team_id = @team_id AND c.channel = @channel
+  AND NOT EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = b.bot_grn)
+ORDER BY 1, b.bot_grn;

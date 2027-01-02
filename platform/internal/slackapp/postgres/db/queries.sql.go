@@ -42,6 +42,55 @@ func (q *Queries) AddCall(ctx context.Context, arg AddCallParams) (pgtype.UUID, 
 	return id, err
 }
 
+const addLine = `-- name: AddLine :exec
+INSERT INTO slack_lines (call_id, channel_id, thread)
+SELECT $1, t.channel_id, t.thread FROM slack_threads t WHERE t.id = $2
+ON CONFLICT (call_id) DO UPDATE SET next_at = now()
+`
+
+type AddLineParams struct {
+	CallID   pgtype.UUID
+	ThreadID pgtype.UUID
+}
+
+// garam's line about a call, looked at now.
+func (q *Queries) AddLine(ctx context.Context, arg AddLineParams) error {
+	_, err := q.db.Exec(ctx, addLine, arg.CallID, arg.ThreadID)
+	return err
+}
+
+const addNotice = `-- name: AddNotice :exec
+INSERT INTO slack_notices (team_id, channel, slack_user, thread, says)
+SELECT w.team_id, $1, $2, $3, $4 FROM slack_workspaces w
+WHERE w.team_id = $5 AND w.org_grn = $6
+ON CONFLICT (team_id, channel, slack_user) DO UPDATE SET thread = excluded.thread, says = excluded.says, at = now(), sent = false
+WHERE slack_notices.at <= now() - $7::interval
+`
+
+type AddNoticeParams struct {
+	Channel   string
+	SlackUser string
+	Thread    pgtype.Text
+	Says      string
+	TeamID    string
+	OrgGrn    string
+	Every     pgtype.Interval
+}
+
+// What somebody in a channel is told alone, once in ten minutes.
+func (q *Queries) AddNotice(ctx context.Context, arg AddNoticeParams) error {
+	_, err := q.db.Exec(ctx, addNotice,
+		arg.Channel,
+		arg.SlackUser,
+		arg.Thread,
+		arg.Says,
+		arg.TeamID,
+		arg.OrgGrn,
+		arg.Every,
+	)
+	return err
+}
+
 const addPicture = `-- name: AddPicture :exec
 INSERT INTO slack_pictures (id, team_id, look) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
 `
@@ -178,6 +227,171 @@ func (q *Queries) CallInThread(ctx context.Context, arg CallInThreadParams) (pgt
 	return id, err
 }
 
+const callOfRun = `-- name: CallOfRun :one
+SELECT l.call_id, l.channel_id, l.thread FROM bot_run_rows o
+JOIN inbox_rows i ON i.id = o.row_id
+JOIN slack_lines l ON l.call_id = i.of_id
+WHERE o.run_id = $1
+`
+
+type CallOfRunRow struct {
+	CallID    pgtype.UUID
+	ChannelID pgtype.UUID
+	Thread    string
+}
+
+// The call of a run, and the thread it is answered in.
+func (q *Queries) CallOfRun(ctx context.Context, runID pgtype.UUID) (CallOfRunRow, error) {
+	row := q.db.QueryRow(ctx, callOfRun, runID)
+	var i CallOfRunRow
+	err := row.Scan(&i.CallID, &i.ChannelID, &i.Thread)
+	return i, err
+}
+
+const claimAnswer = `-- name: ClaimAnswer :one
+UPDATE slack_answers a SET next_at = now() + $1::interval
+FROM (
+    SELECT n.call_id FROM slack_answers n WHERE n.next_at <= now() ORDER BY n.next_at LIMIT 1 FOR UPDATE SKIP LOCKED
+) next, slack_channels c, slack_workspaces w
+WHERE a.call_id = next.call_id AND c.id = a.channel_id AND w.team_id = c.team_id
+RETURNING a.call_id, a.org_grn, a.bot_grn, a.run_id, a.channel_id, a.thread, a.said, a.key_version, a.said_at, w.name AS connection
+`
+
+type ClaimAnswerRow struct {
+	CallID     pgtype.UUID
+	OrgGrn     string
+	BotGrn     string
+	RunID      pgtype.UUID
+	ChannelID  pgtype.UUID
+	Thread     string
+	Said       []byte
+	KeyVersion int32
+	SaidAt     pgtype.Timestamptz
+	Connection string
+}
+
+// The next answer to hand over, which no other replica takes meanwhile.
+func (q *Queries) ClaimAnswer(ctx context.Context, lease pgtype.Interval) (ClaimAnswerRow, error) {
+	row := q.db.QueryRow(ctx, claimAnswer, lease)
+	var i ClaimAnswerRow
+	err := row.Scan(
+		&i.CallID,
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.RunID,
+		&i.ChannelID,
+		&i.Thread,
+		&i.Said,
+		&i.KeyVersion,
+		&i.SaidAt,
+		&i.Connection,
+	)
+	return i, err
+}
+
+const claimLines = `-- name: ClaimLines :many
+WITH next AS (
+    SELECT n.call_id FROM slack_lines n WHERE n.next_at <= now() ORDER BY n.next_at LIMIT $1 FOR UPDATE SKIP LOCKED
+), held AS (
+    UPDATE slack_lines l SET next_at = now() + $2::interval FROM next WHERE l.call_id = next.call_id
+    RETURNING l.call_id, l.channel_id, l.thread, l.refused, l.answer, l.says, l.ts
+)
+SELECT h.call_id, h.channel_id, h.thread, h.refused, coalesce(h.answer, '')::text AS answer, h.says, coalesce(h.ts, '')::text AS ts,
+    ch.channel, w.team_id, w.org_grn, w.name, w.bot_user, w.installed_at,
+    c.called_at,
+    EXISTS (SELECT 1 FROM slack_words s WHERE s.call_id = h.call_id)::boolean AS words,
+    EXISTS (SELECT 1 FROM slack_answers a WHERE a.call_id = h.call_id)::boolean AS answering,
+    (run.id IS NOT NULL)::boolean AS has_run,
+    coalesce(run.ended, '')::text AS ended, coalesce(run.begun, false)::boolean AS begun,
+    coalesce(made.state, '')::text AS made, (made.ended_at IS NOT NULL)::boolean AS made_over
+FROM held h
+JOIN slack_calls c ON c.id = h.call_id
+JOIN slack_channels ch ON ch.id = h.channel_id
+JOIN slack_workspaces w ON w.team_id = ch.team_id
+LEFT JOIN inbox_rows i ON i.of_type = 'slack_call' AND i.of_id = h.call_id
+LEFT JOIN LATERAL (
+    SELECT r.id, r.ended, (t.begun_at IS NOT NULL) AS begun FROM bot_run_rows o
+    JOIN bot_runs r ON r.id = o.run_id
+    LEFT JOIN bot_chat_turns t ON t.id = r.turn_id
+    WHERE o.row_id = i.id AND r.restarted_at IS NULL
+    ORDER BY (r.ended_at IS NULL) DESC, r.begun_at DESC
+    LIMIT 1
+) run ON true
+LEFT JOIN connection_calls made ON made.org_grn = c.org_grn AND made.bot_grn = c.bot_grn AND made.request_id = run.id
+`
+
+type ClaimLinesParams struct {
+	Most  int32
+	Lease pgtype.Interval
+}
+
+type ClaimLinesRow struct {
+	CallID      pgtype.UUID
+	ChannelID   pgtype.UUID
+	Thread      string
+	Refused     bool
+	Answer      string
+	Says        string
+	Ts          string
+	Channel     string
+	TeamID      string
+	OrgGrn      string
+	Name        string
+	BotUser     string
+	InstalledAt pgtype.Timestamptz
+	CalledAt    pgtype.Timestamptz
+	Words       bool
+	Answering   bool
+	HasRun      bool
+	Ended       string
+	Begun       bool
+	Made        string
+	MadeOver    bool
+}
+
+// The next lines to look at, and how the work of their calls stands.
+func (q *Queries) ClaimLines(ctx context.Context, arg ClaimLinesParams) ([]ClaimLinesRow, error) {
+	rows, err := q.db.Query(ctx, claimLines, arg.Most, arg.Lease)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ClaimLinesRow
+	for rows.Next() {
+		var i ClaimLinesRow
+		if err := rows.Scan(
+			&i.CallID,
+			&i.ChannelID,
+			&i.Thread,
+			&i.Refused,
+			&i.Answer,
+			&i.Says,
+			&i.Ts,
+			&i.Channel,
+			&i.TeamID,
+			&i.OrgGrn,
+			&i.Name,
+			&i.BotUser,
+			&i.InstalledAt,
+			&i.CalledAt,
+			&i.Words,
+			&i.Answering,
+			&i.HasRun,
+			&i.Ended,
+			&i.Begun,
+			&i.Made,
+			&i.MadeOver,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countNotGiven = `-- name: CountNotGiven :execrows
 UPDATE slack_threads t SET not_given = t.not_given + 1
 FROM slack_channels c
@@ -268,6 +482,45 @@ type DeleteWordsParams struct {
 
 func (q *Queries) DeleteWords(ctx context.Context, arg DeleteWordsParams) error {
 	_, err := q.db.Exec(ctx, deleteWords, arg.ChannelID, arg.Ts)
+	return err
+}
+
+const dropAnswer = `-- name: DropAnswer :exec
+DELETE FROM slack_answers WHERE call_id = $1 AND run_id = $2
+`
+
+type DropAnswerParams struct {
+	CallID pgtype.UUID
+	RunID  pgtype.UUID
+}
+
+func (q *Queries) DropAnswer(ctx context.Context, arg DropAnswerParams) error {
+	_, err := q.db.Exec(ctx, dropAnswer, arg.CallID, arg.RunID)
+	return err
+}
+
+const endAnswer = `-- name: EndAnswer :exec
+UPDATE slack_lines SET answer = $1, next_at = now() WHERE call_id = $2
+`
+
+type EndAnswerParams struct {
+	Answer pgtype.Text
+	CallID pgtype.UUID
+}
+
+// What came of the bot's last words, where they are no call of the
+// connection: empty where they are.
+func (q *Queries) EndAnswer(ctx context.Context, arg EndAnswerParams) error {
+	_, err := q.db.Exec(ctx, endAnswer, arg.Answer, arg.CallID)
+	return err
+}
+
+const endLine = `-- name: EndLine :exec
+DELETE FROM slack_lines WHERE call_id = $1
+`
+
+func (q *Queries) EndLine(ctx context.Context, callID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, endLine, callID)
 	return err
 }
 
@@ -403,6 +656,15 @@ WHERE p.team_id = old.team_id AND p.slack_user = old.slack_user
 // One somebody holds is left to the next.
 func (q *Queries) ForgetNames(ctx context.Context, before pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, forgetNames, before)
+	return err
+}
+
+const forgetNotices = `-- name: ForgetNotices :exec
+DELETE FROM slack_notices WHERE at <= now() - $1::interval
+`
+
+func (q *Queries) ForgetNotices(ctx context.Context, every pgtype.Interval) error {
+	_, err := q.db.Exec(ctx, forgetNotices, every)
 	return err
 }
 
@@ -684,6 +946,29 @@ func (q *Queries) GiveChannel(ctx context.Context, arg GiveChannelParams) error 
 	return err
 }
 
+const giveWords = `-- name: GiveWords :execrows
+INSERT INTO slack_words_given (word_id, conversation, org_grn, bot_grn, run_id)
+SELECT w.id, r.conversation::uuid, r.org_grn, r.bot_grn, r.id
+FROM bot_runs r
+JOIN bot_run_rows o ON o.run_id = r.id
+JOIN inbox_rows i ON i.id = o.row_id
+JOIN slack_words called ON called.call_id = i.of_id
+JOIN slack_words w ON w.thread_id = called.thread_id
+WHERE r.id = $1 AND r.kind = 'slack'
+FOR KEY SHARE OF w, called
+ON CONFLICT (word_id, conversation) DO UPDATE SET run_id = excluded.run_id
+`
+
+// What a run of a call is given: everything kept of its thread, where the
+// call's own words are.
+func (q *Queries) GiveWords(ctx context.Context, runID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, giveWords, runID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const holdBack = `-- name: HoldBack :exec
 UPDATE slack_channels SET next_post_at = greatest(next_post_at, clock_timestamp() + $1::interval) WHERE id = $2
 `
@@ -716,6 +1001,55 @@ func (q *Queries) HoldCalledChannel(ctx context.Context, arg HoldCalledChannelPa
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const holdConversation = `-- name: HoldConversation :many
+WITH latest AS (
+    SELECT g.conversation FROM slack_words_given g JOIN slack_words w ON w.id = g.word_id JOIN bot_runs r ON r.id = g.run_id
+    WHERE w.thread_id = $1 AND g.bot_grn = $2
+    ORDER BY r.begun_at DESC
+    LIMIT 1
+    FOR SHARE OF g
+)
+SELECT r.conversation::text AS conversation, r.outside,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers
+FROM bot_runs r JOIN latest l ON r.conversation = l.conversation::text
+WHERE r.bot_grn = $2 AND (coalesce(r.ended, '') <> 'not_begun' OR r.outside)
+`
+
+type HoldConversationParams struct {
+	ThreadID pgtype.UUID
+	BotGrn   string
+}
+
+type HoldConversationRow struct {
+	Conversation string
+	Outside      bool
+	Askers       []string
+}
+
+// The runs of the latest conversation the bot had in the thread, with who
+// asked in each, where none of the words it was given is gone. One of those
+// is held, so that what deletes another waits until this run is there to
+// be stopped.
+func (q *Queries) HoldConversation(ctx context.Context, arg HoldConversationParams) ([]HoldConversationRow, error) {
+	rows, err := q.db.Query(ctx, holdConversation, arg.ThreadID, arg.BotGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HoldConversationRow
+	for rows.Next() {
+		var i HoldConversationRow
+		if err := rows.Scan(&i.Conversation, &i.Outside, &i.Askers); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const holdGift = `-- name: HoldGift :one
@@ -758,6 +1092,37 @@ func (q *Queries) HoldMember(ctx context.Context, arg HoldMemberParams) (bool, e
 	return active, err
 }
 
+const holdWaitingCall = `-- name: HoldWaitingCall :one
+SELECT of_id FROM inbox_rows
+WHERE id = $1 AND owner_grn = $2 AND org_grn = $3::text AND kind = 'slack' AND NOT started
+FOR UPDATE
+`
+
+type HoldWaitingCallParams struct {
+	ID     pgtype.UUID
+	BotGrn string
+	OrgGrn string
+}
+
+func (q *Queries) HoldWaitingCall(ctx context.Context, arg HoldWaitingCallParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, holdWaitingCall, arg.ID, arg.BotGrn, arg.OrgGrn)
+	var of_id pgtype.UUID
+	err := row.Scan(&of_id)
+	return of_id, err
+}
+
+const holdWords = `-- name: HoldWords :one
+SELECT id FROM slack_words WHERE call_id = $1 FOR SHARE
+`
+
+// What a call said, which is deleted only after this transaction.
+func (q *Queries) HoldWords(ctx context.Context, callID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, holdWords, callID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const holdWorkspace = `-- name: HoldWorkspace :one
 SELECT installed_at FROM slack_workspaces WHERE team_id = $1 AND org_grn = $2 FOR SHARE
 `
@@ -772,6 +1137,38 @@ func (q *Queries) HoldWorkspace(ctx context.Context, arg HoldWorkspaceParams) (p
 	var installed_at pgtype.Timestamptz
 	err := row.Scan(&installed_at)
 	return installed_at, err
+}
+
+const keepAnswer = `-- name: KeepAnswer :exec
+INSERT INTO slack_answers (call_id, org_grn, bot_grn, run_id, channel_id, thread, said, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (call_id) DO UPDATE SET run_id = excluded.run_id, said = excluded.said, key_version = excluded.key_version,
+    said_at = now(), next_at = now()
+`
+
+type KeepAnswerParams struct {
+	CallID     pgtype.UUID
+	OrgGrn     string
+	BotGrn     string
+	RunID      pgtype.UUID
+	ChannelID  pgtype.UUID
+	Thread     string
+	Said       []byte
+	KeyVersion int32
+}
+
+func (q *Queries) KeepAnswer(ctx context.Context, arg KeepAnswerParams) error {
+	_, err := q.db.Exec(ctx, keepAnswer,
+		arg.CallID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.RunID,
+		arg.ChannelID,
+		arg.Thread,
+		arg.Said,
+		arg.KeyVersion,
+	)
+	return err
 }
 
 const keepChannels = `-- name: KeepChannels :exec
@@ -802,6 +1199,27 @@ func (q *Queries) KeepChannels(ctx context.Context, arg KeepChannelsParams) erro
 		arg.OtherCompany,
 		arg.AppIn,
 		arg.Names,
+	)
+	return err
+}
+
+const keepLine = `-- name: KeepLine :exec
+UPDATE slack_lines SET says = $1, ts = $2, next_at = now() + $3::interval WHERE call_id = $4
+`
+
+type KeepLineParams struct {
+	Says   string
+	Ts     pgtype.Text
+	After  pgtype.Interval
+	CallID pgtype.UUID
+}
+
+func (q *Queries) KeepLine(ctx context.Context, arg KeepLineParams) error {
+	_, err := q.db.Exec(ctx, keepLine,
+		arg.Says,
+		arg.Ts,
+		arg.After,
+		arg.CallID,
 	)
 	return err
 }
@@ -952,6 +1370,46 @@ func (q *Queries) ListBotsOfChannels(ctx context.Context, ids []pgtype.UUID) ([]
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCallable = `-- name: ListCallable :many
+SELECT coalesce(r.name, p.name, o.name, '')::text AS name
+FROM slack_channel_bots b
+JOIN slack_channels c ON c.id = b.channel_id
+JOIN slack_workspaces w ON w.team_id = c.team_id
+JOIN connection_bots g ON g.org_grn = w.org_grn AND g.name = w.name AND g.bot_grn = b.bot_grn
+LEFT JOIN registered_bots r ON r.grn = b.bot_grn AND r.org_grn = w.org_grn AND r.state = 'active'
+LEFT JOIN placed_bots p ON p.grn = b.bot_grn AND p.org_grn = w.org_grn
+LEFT JOIN bots o ON o.grn = b.bot_grn AND o.org_grn = w.org_grn
+WHERE c.team_id = $1 AND c.channel = $2
+  AND NOT EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = b.bot_grn)
+ORDER BY 1, b.bot_grn
+`
+
+type ListCallableParams struct {
+	TeamID  string
+	Channel string
+}
+
+// The names of the bots that answer a call in the channel now.
+func (q *Queries) ListCallable(ctx context.Context, arg ListCallableParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listCallable, arg.TeamID, arg.Channel)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1212,6 +1670,43 @@ func (q *Queries) PickUnnamed(ctx context.Context, arg PickUnnamedParams) error 
 	return err
 }
 
+const putInInbox = `-- name: PutInInbox :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+VALUES ($1, $2::text, 'slack', $1::text || '/slack-thread/' || $3::uuid || '#call=' || $4::uuid,
+    'slack_call', $4)
+`
+
+type PutInInboxParams struct {
+	BotGrn   string
+	OrgGrn   string
+	ThreadID pgtype.UUID
+	CallID   pgtype.UUID
+}
+
+// A call as a row of the bot's Inbox, which is what may start it.
+func (q *Queries) PutInInbox(ctx context.Context, arg PutInInboxParams) error {
+	_, err := q.db.Exec(ctx, putInInbox,
+		arg.BotGrn,
+		arg.OrgGrn,
+		arg.ThreadID,
+		arg.CallID,
+	)
+	return err
+}
+
+const refuseCalls = `-- name: RefuseCalls :exec
+WITH closed AS (
+    UPDATE inbox_rows SET started = true WHERE id = ANY ($1::uuid[]) AND NOT started RETURNING of_id
+)
+UPDATE slack_lines l SET refused = true, next_at = now() FROM closed WHERE l.call_id = closed.of_id
+`
+
+// Rows that start nothing any more, and what their line then says.
+func (q *Queries) RefuseCalls(ctx context.Context, ids []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, refuseCalls, ids)
+	return err
+}
+
 const spendTry = `-- name: SpendTry :one
 WITH found AS (
     SELECT was.id, was.nonce_hash FROM slack_link_tries was
@@ -1277,6 +1772,59 @@ func (q *Queries) TakeEvent(ctx context.Context, eventID string) (int64, error) 
 	return result.RowsAffected(), nil
 }
 
+const takeNotices = `-- name: TakeNotices :many
+UPDATE slack_notices n SET sent = true
+FROM (
+    SELECT o.team_id, o.channel, o.slack_user FROM slack_notices o WHERE NOT o.sent ORDER BY o.at LIMIT $1 FOR UPDATE SKIP LOCKED
+) next, slack_workspaces w
+WHERE n.team_id = next.team_id AND n.channel = next.channel AND n.slack_user = next.slack_user AND w.team_id = n.team_id
+RETURNING n.channel, n.slack_user, coalesce(n.thread, '')::text AS thread, n.says,
+    w.team_id, w.org_grn, w.name, w.bot_user, w.installed_at
+`
+
+type TakeNoticesRow struct {
+	Channel     string
+	SlackUser   string
+	Thread      string
+	Says        string
+	TeamID      string
+	OrgGrn      string
+	Name        string
+	BotUser     string
+	InstalledAt pgtype.Timestamptz
+}
+
+// The notices to send, each once: one that is taken is not sent again.
+func (q *Queries) TakeNotices(ctx context.Context, most int32) ([]TakeNoticesRow, error) {
+	rows, err := q.db.Query(ctx, takeNotices, most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TakeNoticesRow
+	for rows.Next() {
+		var i TakeNoticesRow
+		if err := rows.Scan(
+			&i.Channel,
+			&i.SlackUser,
+			&i.Thread,
+			&i.Says,
+			&i.TeamID,
+			&i.OrgGrn,
+			&i.Name,
+			&i.BotUser,
+			&i.InstalledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const takeTurn = `-- name: TakeTurn :one
 UPDATE slack_channels SET next_post_at = greatest(next_post_at, clock_timestamp()) + interval '1 second'
 WHERE id = $1 AND (next_post_at IS NULL OR next_post_at < clock_timestamp() + $2::interval)
@@ -1309,4 +1857,165 @@ type UnlinkParams struct {
 func (q *Queries) Unlink(ctx context.Context, arg UnlinkParams) error {
 	_, err := q.db.Exec(ctx, unlink, arg.OrgGrn, arg.UserGrn)
 	return err
+}
+
+const waitingCalls = `-- name: WaitingCalls :many
+SELECT i.id, c.id AS call_id, c.user_grn, w.thread_id,
+    (w.id IS NULL OR i.done_at IS NOT NULL
+        OR NOT EXISTS (SELECT 1 FROM slack_channel_bots b
+            JOIN slack_channels ch ON ch.id = b.channel_id
+            JOIN slack_workspaces s ON s.team_id = ch.team_id
+            JOIN connection_bots g ON g.org_grn = s.org_grn AND g.name = s.name AND g.bot_grn = b.bot_grn
+            WHERE b.channel_id = w.channel_id AND b.bot_grn = c.bot_grn)
+        OR NOT EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = c.org_grn AND p.grn = c.user_grn AND p.active))::boolean AS over
+FROM inbox_rows i
+JOIN slack_calls c ON c.id = i.of_id
+LEFT JOIN slack_words w ON w.call_id = c.id
+WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.kind = 'slack' AND NOT i.started
+  AND ($3::uuid IS NULL AND (i.weigh_after IS NULL OR i.weigh_after <= now()) OR i.id = $3::uuid)
+ORDER BY i.weigh_after NULLS FIRST, i.seq
+LIMIT $4
+`
+
+type WaitingCallsParams struct {
+	BotGrn string
+	OrgGrn string
+	RowID  pgtype.UUID
+	Most   int32
+}
+
+type WaitingCallsRow struct {
+	ID       pgtype.UUID
+	CallID   pgtype.UUID
+	UserGrn  string
+	ThreadID pgtype.UUID
+	Over     bool
+}
+
+// The calls of a bot that no run was started for, those never weighed
+// first. One is over where nothing may start any more: its words are gone,
+// the bot has the channel or the connection no more, who called is active
+// no more, or its row was put away.
+func (q *Queries) WaitingCalls(ctx context.Context, arg WaitingCallsParams) ([]WaitingCallsRow, error) {
+	rows, err := q.db.Query(ctx, waitingCalls,
+		arg.BotGrn,
+		arg.OrgGrn,
+		arg.RowID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WaitingCallsRow
+	for rows.Next() {
+		var i WaitingCallsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CallID,
+			&i.UserGrn,
+			&i.ThreadID,
+			&i.Over,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const wordsOfCall = `-- name: WordsOfCall :many
+SELECT id, org_grn, user_grn, call_id, said, key_version, left_out, written_at FROM slack_words WHERE call_id = $1
+`
+
+type WordsOfCallRow struct {
+	ID         pgtype.UUID
+	OrgGrn     string
+	UserGrn    string
+	CallID     pgtype.UUID
+	Said       []byte
+	KeyVersion int32
+	LeftOut    bool
+	WrittenAt  pgtype.Timestamptz
+}
+
+// What who called said there.
+func (q *Queries) WordsOfCall(ctx context.Context, callID pgtype.UUID) ([]WordsOfCallRow, error) {
+	rows, err := q.db.Query(ctx, wordsOfCall, callID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WordsOfCallRow
+	for rows.Next() {
+		var i WordsOfCallRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.UserGrn,
+			&i.CallID,
+			&i.Said,
+			&i.KeyVersion,
+			&i.LeftOut,
+			&i.WrittenAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const wordsOfRun = `-- name: WordsOfRun :many
+SELECT w.id, w.org_grn, w.user_grn, w.call_id, w.said, w.key_version, w.left_out, w.written_at
+FROM slack_words_given g JOIN slack_words w ON w.id = g.word_id
+WHERE g.run_id = $1
+ORDER BY w.written_at, w.id
+`
+
+type WordsOfRunRow struct {
+	ID         pgtype.UUID
+	OrgGrn     string
+	UserGrn    string
+	CallID     pgtype.UUID
+	Said       []byte
+	KeyVersion int32
+	LeftOut    bool
+	WrittenAt  pgtype.Timestamptz
+}
+
+// What the bot was given in the run of a call, the earliest first.
+func (q *Queries) WordsOfRun(ctx context.Context, runID pgtype.UUID) ([]WordsOfRunRow, error) {
+	rows, err := q.db.Query(ctx, wordsOfRun, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WordsOfRunRow
+	for rows.Next() {
+		var i WordsOfRunRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.UserGrn,
+			&i.CallID,
+			&i.Said,
+			&i.KeyVersion,
+			&i.LeftOut,
+			&i.WrittenAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -66,7 +66,7 @@ const (
 type Turn struct {
 	ID string
 	// Kind is empty for a person's turn, and On the link of what given
-	// work is on.
+	// work, or a call from Slack, is on.
 	Kind, On string
 	// Cursor is what the bot's next poll names to acknowledge the turn.
 	Cursor  string

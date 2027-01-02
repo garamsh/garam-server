@@ -18,6 +18,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	slackcall "github.com/garamsh/garam-server/platform/internal/slackapp/call"
 	"github.com/garamsh/garam-server/platform/internal/staffaccess"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
@@ -144,6 +145,12 @@ func baseTables() []Table {
 			Name: "slack_words", From: "slack_words t", Lock: "t", Stays: true, NeverPlain: true,
 			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.id::text",
 			Columns: []Column{{"said", slackapp.ColumnSaid, AsGiven}}, Scope: &seal.Messages,
+		},
+		// What bots answered there, until it is posted.
+		{
+			Name: "slack_answers", From: "slack_answers t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.call_id", Key: "t.call_id", Sub: "0", Row: "t.call_id::text",
+			Columns: []Column{{"said", slackcall.ColumnAnswer, AsGiven}}, Scope: &seal.Messages,
 		},
 		ofTask("task_moves", "id", task.ColumnMove),
 		ofTask("task_questions", "id", task.ColumnQuestion),

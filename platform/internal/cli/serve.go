@@ -83,6 +83,8 @@ import (
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	slackcall "github.com/garamsh/garam-server/platform/internal/slackapp/call"
+	slackcallpg "github.com/garamsh/garam-server/platform/internal/slackapp/call/postgres"
 	slackpost "github.com/garamsh/garam-server/platform/internal/slackapp/post"
 	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
@@ -383,6 +385,10 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	asks := appconn.NewAsks(connections, calls,
 		appconn.PolicyRules{Policy: decisions})
+	connectionCalls := appconn.NewCalls(asks, botrunpg.New(pool))
+	if slackChannels != nil {
+		writeInSlack(ctx, slackcallpg.New(pool, documents, switchHolds(pool)), slackChannels, connectionCalls, obs.logger)
+	}
 	publicSkills, err := skillCatalog()
 	if err != nil {
 		return err
@@ -548,7 +554,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithConnections(connections).
 		WithSlackLinks(slackLinks).WithSlackChannels(slackChannels).
 		WithConnectionAsks(asks).
-		WithConnectionCalls(appconn.NewCalls(asks, botrunpg.New(pool))).
+		WithConnectionCalls(connectionCalls).
 		// No domain connects where no mail service is set.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), connecting).
 		WithAccounts(accountpg.New(pool, documents).WithServices(erasures)).
@@ -797,6 +803,18 @@ func connectionService(ctx context.Context, pool *pgxpool.Pool, sealer ca.Sealer
 		return nil, nil, errorx.Wrap(err, string(envConnectionProvidersFile))
 	}
 	return service, channels, nil
+}
+
+// writeInSlack writes what the calls from Slack are answered in their
+// threads until ctx is done: the bots' last words and garam's own lines.
+func writeInSlack(ctx context.Context, store *slackcallpg.Work, channels *slackapp.Channels, calls *appconn.Calls, logger *slog.Logger) {
+	warn := func(what string) func(error) {
+		return func(err error) { logger.Warn(what, slog.String("error", err.Error())) }
+	}
+	go slackcall.NewAnswers(store, calls, slackpost.ToolPost, logger).
+		Run(ctx, slackcall.AnswersEvery, warn("posting a bot's answer to a Slack call failed"))
+	go slackcall.NewLines(store, channels, slackcall.SlackLineMethods, logger).
+		Run(ctx, slackcall.LinesEvery, warn("writing garam's lines in Slack failed"))
 }
 
 // slackToken is the app's own token in w.

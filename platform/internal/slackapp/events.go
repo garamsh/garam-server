@@ -220,28 +220,55 @@ func (s *Service) keep(ctx context.Context, eventID string, e Event, w Workspace
 		if !ok {
 			return CameToNothing, nil
 		}
-		cameTo := CameToWords
+		cameTo, several := CameToWords, false
 		if sort == MemberCall {
 			cameTo = CameToMemberCall
 			h.Callee = func(bots []ChannelBot, was grn.GRN) (grn.GRN, bool) {
 				found := callee(e.Text, w.BotUser, bots, was)
+				several = len(found.Fits) > 0
 				return found.Bot, !found.Bot.IsZero()
 			}
 		}
-		_, err := s.words.Hear(ctx, h)
-		return cameTo, err
+		came, err := s.words.Hear(ctx, h)
+		if err != nil {
+			return "", err
+		}
+		switch came {
+		case HeardNoBot:
+			return cameTo, s.tell(ctx, w, e, NoticeNone)
+		case HeardNobody:
+			if several {
+				return cameTo, s.tell(ctx, w, e, NoticeTwo)
+			}
+			return cameTo, s.tell(ctx, w, e, NoticeName)
+		case HeardNothing, HeardKept:
+		}
+		return cameTo, nil
 	case OtherCall:
 		// The same message comes once as a mention and once as the
 		// channel's, and is counted as the latter.
 		if e.Type != "message" {
 			return CameToOtherCall, nil
 		}
-		return CameToOtherCall, s.words.PassBy(ctx, w, eventID, e.Channel, e.thread())
+		if err := s.words.PassBy(ctx, w, eventID, e.Channel, e.thread()); err != nil {
+			return "", err
+		}
+		// Where another company may read, and to who is of another, nothing
+		// is said.
+		if e.SharedOutside == nil || *e.SharedOutside || e.Team != w.Team {
+			return CameToOtherCall, nil
+		}
+		return CameToOtherCall, s.tell(ctx, w, e, NoticeLink)
 	case OtherWords:
 		return CameToWords, s.words.PassBy(ctx, w, eventID, e.Channel, e.thread())
 	case Nothing:
 	}
 	return CameToNothing, nil
+}
+
+// tell has who wrote e be told says alone, in the thread they wrote it in.
+func (s *Service) tell(ctx context.Context, w Workspace, e Event, says NoticeSays) error {
+	return s.words.Tell(ctx, Notice{Workspace: w, Channel: e.Channel, User: e.User, Thread: e.ThreadTS, Says: says})
 }
 
 func cameToIf(did bool, what string) string {

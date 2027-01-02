@@ -224,13 +224,14 @@ SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
     EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn) AS asked,
     (r.ended IS NOT NULL AND r.ended IN ('cut_off', 'set_aside') AND r.restarted_at IS NULL
-        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id)
+        AND EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id WHERE w.run_id = r.id
+            AND (i.of_type <> 'slack_call' OR EXISTS (SELECT 1 FROM slack_words s WHERE s.call_id = i.of_id)))
         AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS restartable
 FROM bot_runs r
 WHERE r.org_grn = @org_grn AND r.bot_grn = @bot_grn
     AND (r.ended_at IS NULL OR r.ended_at > now() - @kept::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
     AND (r.ended_at IS NULL
-        OR @configures::boolean AND r.kind IN ('given', 'automation', 'wait')
+        OR @configures::boolean AND r.kind IN ('given', 'automation', 'wait', 'slack')
         OR EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn))
     AND (sqlc.narg('state')::text IS NULL OR coalesce(r.ended, 'running') = sqlc.narg('state')::text)
     AND (sqlc.narg('before_at')::timestamptz IS NULL
@@ -244,13 +245,14 @@ SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
     EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn) AS asked,
     (r.ended IS NOT NULL AND r.ended IN ('cut_off', 'set_aside') AND r.restarted_at IS NULL
-        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id)
+        AND EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id WHERE w.run_id = r.id
+            AND (i.of_type <> 'slack_call' OR EXISTS (SELECT 1 FROM slack_words s WHERE s.call_id = i.of_id)))
         AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS restartable
 FROM bot_runs r
 WHERE r.id = @id AND r.org_grn = @org_grn AND r.bot_grn = @bot_grn
     AND (r.ended_at IS NULL OR r.ended_at > now() - @kept::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
     AND (r.ended_at IS NULL
-        OR @configures::boolean AND r.kind IN ('given', 'automation', 'wait')
+        OR @configures::boolean AND r.kind IN ('given', 'automation', 'wait', 'slack')
         OR EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn));
 
 -- name: RunToStop :one
@@ -342,14 +344,14 @@ WHERE id IN (SELECT row_id FROM bot_run_rows WHERE run_id = @id);
 -- A turn of no message, which the chat's queries pass over. Its place
 -- in the order of messages is past them all.
 INSERT INTO bot_chat_turns (org_grn, bot_grn, kind, message_seq)
-VALUES (@org_grn, @bot_grn, 'given', 9223372036854775807)
+VALUES (@org_grn, @bot_grn, @kind, 9223372036854775807)
 RETURNING id;
 
 -- name: NewGivenRun :one
 -- No row for a bot that is placed on no instance any more.
 INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id, task_id, conversation, depth, outside, task_version)
-SELECT p.org_grn, p.grn, 'given', p.instance_grn, @turn_id::uuid, @task_id::uuid, @conversation::text, @depth::integer, false,
-    (SELECT t.version FROM tasks t WHERE t.org_grn = p.org_grn AND t.id = @task_id::uuid)
+SELECT p.org_grn, p.grn, @kind, p.instance_grn, @turn_id::uuid, sqlc.narg('task_id')::uuid, @conversation::text, @depth::integer, false,
+    (SELECT t.version FROM tasks t WHERE t.org_grn = p.org_grn AND t.id = sqlc.narg('task_id')::uuid)
 FROM placed_bots p WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND p.id = grn_id(@bot_grn)
 RETURNING id;
 
@@ -446,13 +448,13 @@ SELECT pg_advisory_xact_lock(hashtextextended('bot_starts ' || @org_grn::text, 0
 -- so that nobody its owner passes over uses up the bot's starts. A marked
 -- one was read from, and counts.
 SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
-WHERE org_grn = @org_grn AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
+WHERE org_grn = @org_grn AND kind IN ('given', 'automation', 'wait', 'slack') AND begun_at > now() - interval '1 hour'
   AND split_from IS NULL
   AND (ended IS DISTINCT FROM 'not_chosen' OR outside);
 
 -- name: StartsOfBot :one
 SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
-WHERE bot_grn = @bot_grn AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
+WHERE bot_grn = @bot_grn AND kind IN ('given', 'automation', 'wait', 'slack') AND begun_at > now() - interval '1 hour'
   AND split_from IS NULL
   AND (ended IS DISTINCT FROM 'not_chosen' OR outside);
 
@@ -460,7 +462,7 @@ WHERE bot_grn = @bot_grn AND kind IN ('given', 'automation', 'wait') AND begun_a
 SELECT count(*) AS many, coalesce(min(r.begun_at), now())::timestamptz AS oldest
 FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
 WHERE r.bot_grn = @bot_grn AND a.who_grn = @who_grn
-  AND r.kind IN ('given', 'automation', 'wait') AND r.begun_at > now() - interval '1 hour'
+  AND r.kind IN ('given', 'automation', 'wait', 'slack') AND r.begun_at > now() - interval '1 hour'
   AND r.split_from IS NULL;
 
 -- name: ClaimGivenTurn :one
@@ -470,7 +472,7 @@ UPDATE bot_chat_turns t SET
     claim_id = @claim_id, claim_holder = @holder, claim_expires_at = now() + @lease::interval, attempts = t.attempts + 1
 WHERE t.id = (
     SELECT r.id FROM bot_chat_turns r
-    WHERE r.bot_grn = @bot_grn AND r.kind = 'given' AND r.completed_at IS NULL AND r.stopped_at IS NULL
+    WHERE r.bot_grn = @bot_grn AND r.kind = @kind::text AND r.completed_at IS NULL AND r.stopped_at IS NULL
       AND r.begun_at IS NULL AND r.attempts < @max_attempts
       AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
       AND r.created_at <= now() - @waited::interval
@@ -502,17 +504,21 @@ WHERE a.run_id = (
 )
 ORDER BY a.who_grn;
 
--- name: TaskMovedOn :one
+-- name: MovedOn :one
 -- Whether the task of a run carries a mark, or stands otherwise than
--- when the run was made: written, ended, given to another or gone.
-SELECT (t.id IS NULL OR t.outside IS NOT FALSE OR t.version IS DISTINCT FROM r.task_version)::boolean
+-- when the run was made: written, ended, given to another or gone. What a
+-- call from Slack said is there, or it was deleted since.
+SELECT (CASE WHEN r.kind = 'slack' THEN NOT EXISTS (
+        SELECT 1 FROM bot_run_rows o JOIN inbox_rows i ON i.id = o.row_id JOIN slack_words w ON w.call_id = i.of_id
+        WHERE o.run_id = r.id)
+    ELSE t.id IS NULL OR t.outside IS NOT FALSE OR t.version IS DISTINCT FROM r.task_version END)::boolean
 FROM bot_runs r LEFT JOIN tasks t ON t.org_grn = r.org_grn AND t.id = r.task_id
 WHERE r.id = @id;
 
 -- name: HasUnbegunTurn :one
 SELECT EXISTS (
     SELECT 1 FROM bot_chat_turns
-    WHERE bot_grn = @bot_grn AND kind = 'given' AND completed_at IS NULL AND begun_at IS NULL
+    WHERE bot_grn = @bot_grn AND kind = @kind::text AND completed_at IS NULL AND begun_at IS NULL
 )::boolean;
 
 -- name: LockUnbegunByThemselves :many
@@ -545,7 +551,7 @@ UPDATE inbox_rows SET started = false WHERE id IN (
 DELETE FROM bot_runs WHERE turn_id = @turn_id::uuid;
 
 -- name: DeleteGivenTurn :exec
-DELETE FROM bot_chat_turns WHERE id = @id AND kind = 'given' AND begun_at IS NULL;
+DELETE FROM bot_chat_turns WHERE id = @id AND kind IN ('given', 'slack') AND begun_at IS NULL;
 
 -- name: LockGivenTurn :one
 -- Any turn of the bot that was handed out, a person's among them, which
@@ -642,7 +648,10 @@ FROM bot_chat_turns WHERE id = @id
 FOR UPDATE;
 
 -- name: RunHasRows :one
-SELECT EXISTS (SELECT 1 FROM bot_run_rows WHERE run_id = @id);
+-- Whether it can start on its rows again. What a call from Slack said may
+-- be deleted since.
+SELECT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id WHERE w.run_id = @id
+    AND (i.of_type <> 'slack_call' OR EXISTS (SELECT 1 FROM slack_words s WHERE s.call_id = i.of_id)));
 
 -- name: RunRows :many
 SELECT row_id FROM bot_run_rows WHERE run_id = @run_id ORDER BY row_id;
