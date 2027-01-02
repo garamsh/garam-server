@@ -103,6 +103,9 @@ a reader was added or that another now answers.
   comes, unseen. Seven days end the connection. Another organization's
   value in its place stops it at one look and hands the name over at the
   second. The next begins with rows of its own.
+- A stop and an end that garam decides write a line of the access log
+  and an Inbox row of each administrator, in the change's transaction.
+  The row is a notice, in no list of tasks.
 - **A connecting holds its place while the service and the DNS are
   asked.** A row of `email_connects` is written first and counts against
   the limits; a second connecting of the name by the organization is
@@ -166,7 +169,16 @@ a reader was added or that another now answers.
   virus check did not answer, that is kept apart, and what such an email
   holds beside its text goes to no bot.
 - Spam is deleted 30 days after it came, with its attachments.
-- Not built: releasing or deleting what is held.
+- `serve api` does what is due of the held email every minute, whether
+  or not it still receives. Once its domain is connected or in doubt
+  again, each is put in its thread and Inboxes as if it came then, the
+  first received first and organizations in turn, and spam without an
+  Inbox row. Where the connection ended, or the name was connected anew
+  since it came, it is deleted with its attachments. It
+  came while email was on, so a bot whose email was turned off since
+  gets it too, and its responsible person is told. An organization not
+  had in five seconds, or whose keys are not reached, waits for the next
+  pass.
 
 ### Keeping
 

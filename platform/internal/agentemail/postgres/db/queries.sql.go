@@ -744,6 +744,20 @@ func (q *Queries) DomainName(ctx context.Context, id pgtype.UUID) (string, error
 	return name, err
 }
 
+const dropHeld = `-- name: DropHeld :exec
+DELETE FROM emails e USING email_addresses a, email_domains d
+WHERE e.held AND a.org_grn = e.org_grn AND a.id = e.address_id AND d.id = a.domain_id
+    AND (d.state = 'ended' OR e.received_at < d.created_at)
+`
+
+// DropHeld deletes the held email whose connection ended: its domain's
+// row is ended, or the address is now on a connecting made after the
+// email came.
+func (q *Queries) DropHeld(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropHeld)
+	return err
+}
+
 const dueDeletions = `-- name: DueDeletions :many
 SELECT object, due_from FROM email_object_deletions
 WHERE due_from <= now() AND (due_from, object) > ($1::timestamptz, $2::text)
@@ -1869,6 +1883,53 @@ func (q *Queries) HeldByOther(ctx context.Context, arg HeldByOtherParams) (bool,
 	return exists, err
 }
 
+const heldDue = `-- name: HeldDue :many
+SELECT id, org_grn, bot_grn FROM (
+    SELECT e.id, e.org_grn, e.bot_grn, e.received_at,
+        row_number() OVER (PARTITION BY e.org_grn ORDER BY e.received_at, e.id) AS turn
+    FROM emails e
+    JOIN email_addresses a ON a.org_grn = e.org_grn AND a.id = e.address_id
+    JOIN email_domains d ON d.id = a.domain_id
+    WHERE e.held AND d.state IN ('connected', 'doubted') AND e.received_at >= d.created_at
+        AND e.id <> ALL($1::uuid[]) AND e.org_grn <> ALL($2::text[])
+) due
+ORDER BY turn, received_at, id LIMIT $3
+`
+
+type HeldDueParams struct {
+	Skip     []pgtype.UUID
+	SkipOrgs []string
+	Most     int32
+}
+
+type HeldDueRow struct {
+	ID     pgtype.UUID
+	OrgGrn string
+	BotGrn string
+}
+
+// HeldDue is the held email whose domain has gone on, the first received
+// first, each organization's first before any's second.
+func (q *Queries) HeldDue(ctx context.Context, arg HeldDueParams) ([]HeldDueRow, error) {
+	rows, err := q.db.Query(ctx, heldDue, arg.Skip, arg.SkipOrgs, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HeldDueRow
+	for rows.Next() {
+		var i HeldDueRow
+		if err := rows.Scan(&i.ID, &i.OrgGrn, &i.BotGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdAddress = `-- name: HoldAddress :exec
 INSERT INTO email_address_holders (address_id, org_grn, bot_grn, held_from) VALUES ($1, $2, $3, $4)
 ON CONFLICT (address_id) WHERE held_until IS NULL DO NOTHING
@@ -1932,6 +1993,30 @@ SELECT pg_advisory_xact_lock(hashtextextended('email domain ' || $1::text, 0))
 func (q *Queries) HoldName(ctx context.Context, name string) error {
 	_, err := q.db.Exec(ctx, holdName, name)
 	return err
+}
+
+const holdOrgOfDomain = `-- name: HoldOrgOfDomain :exec
+SELECT 1 FROM orgs o JOIN email_domains d ON d.org_grn = o.grn
+WHERE d.id = $1 FOR KEY SHARE OF o
+`
+
+func (q *Queries) HoldOrgOfDomain(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, holdOrgOfDomain, id)
+	return err
+}
+
+const holdOrgOfEmail = `-- name: HoldOrgOfEmail :execrows
+SELECT 1 FROM orgs WHERE grn = $1::text FOR KEY SHARE
+`
+
+// HoldOrgOfEmail keeps the organization from being deleted until the
+// transaction ends, and answers none where it went.
+func (q *Queries) HoldOrgOfEmail(ctx context.Context, orgGrn string) (int64, error) {
+	result, err := q.db.Exec(ctx, holdOrgOfEmail, orgGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const holdSending = `-- name: HoldSending :exec
@@ -2137,6 +2222,30 @@ func (q *Queries) InsertDomain(ctx context.Context, arg InsertDomainParams) erro
 		arg.NextLookAt,
 		arg.MadeAtService,
 		arg.ConnectedBy,
+	)
+	return err
+}
+
+const insertDomainRow = `-- name: InsertDomainRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice)
+VALUES ($1, $2::text, 'event', $3, 'email_domain', $4::uuid, $5::text)
+`
+
+type InsertDomainRowParams struct {
+	OwnerGrn string
+	OrgGrn   string
+	Link     string
+	OfID     pgtype.UUID
+	Notice   string
+}
+
+func (q *Queries) InsertDomainRow(ctx context.Context, arg InsertDomainRowParams) error {
+	_, err := q.db.Exec(ctx, insertDomainRow,
+		arg.OwnerGrn,
+		arg.OrgGrn,
+		arg.Link,
+		arg.OfID,
+		arg.Notice,
 	)
 	return err
 }
@@ -2738,6 +2847,42 @@ func (q *Queries) LockDomain(ctx context.Context, id pgtype.UUID) (EmailDomain, 
 	return i, err
 }
 
+const lockHeld = `-- name: LockHeld :one
+SELECT e.received_at, e.sender_known, e.spam, e.content_sealed, e.key_version
+FROM emails e
+JOIN email_addresses a ON a.org_grn = e.org_grn AND a.id = e.address_id
+JOIN email_domains d ON d.id = a.domain_id
+WHERE e.org_grn = $1 AND e.id = $2 AND e.held
+    AND d.state IN ('connected', 'doubted') AND e.received_at >= d.created_at
+FOR UPDATE OF e
+`
+
+type LockHeldParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type LockHeldRow struct {
+	ReceivedAt    pgtype.Timestamptz
+	SenderKnown   bool
+	Spam          bool
+	ContentSealed []byte
+	KeyVersion    int32
+}
+
+func (q *Queries) LockHeld(ctx context.Context, arg LockHeldParams) (LockHeldRow, error) {
+	row := q.db.QueryRow(ctx, lockHeld, arg.OrgGrn, arg.ID)
+	var i LockHeldRow
+	err := row.Scan(
+		&i.ReceivedAt,
+		&i.SenderKnown,
+		&i.Spam,
+		&i.ContentSealed,
+		&i.KeyVersion,
+	)
+	return i, err
+}
+
 const madeByGaram = `-- name: MadeByGaram :one
 SELECT EXISTS (SELECT 1 FROM email_domains WHERE name = $1 AND made_at_service)
 `
@@ -3284,6 +3429,24 @@ func (q *Queries) ReceivedSince(ctx context.Context, arg ReceivedSinceParams) (R
 	return i, err
 }
 
+const recordDomainChange = `-- name: RecordDomainChange :exec
+INSERT INTO org_changes (org_grn, event, kind, item, actor_kind)
+VALUES ($1::text, $2::text, 'organization', $3::text, 'garam')
+`
+
+type RecordDomainChangeParams struct {
+	OrgGrn string
+	Event  string
+	Name   string
+}
+
+// RecordDomainChange is the access log's line of a domain garam stopped
+// or ended, in the change's transaction.
+func (q *Queries) RecordDomainChange(ctx context.Context, arg RecordDomainChangeParams) error {
+	_, err := q.db.Exec(ctx, recordDomainChange, arg.OrgGrn, arg.Event, arg.Name)
+	return err
+}
+
 const recordEmailChange = `-- name: RecordEmailChange :exec
 INSERT INTO org_changes (org_grn, kind, item, before, after)
 VALUES ($1::text, 'organization', $2::text, $3::jsonb, $4::jsonb)
@@ -3343,6 +3506,21 @@ func (q *Queries) RegistrationOf(ctx context.Context, arg RegistrationOfParams) 
 	var i RegistrationOfRow
 	err := row.Scan(&i.OwnerGrn, &i.State)
 	return i, err
+}
+
+const releaseEmail = `-- name: ReleaseEmail :exec
+UPDATE emails SET held = false, thread_id = $1 WHERE org_grn = $2 AND id = $3
+`
+
+type ReleaseEmailParams struct {
+	ThreadID pgtype.UUID
+	OrgGrn   string
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ReleaseEmail(ctx context.Context, arg ReleaseEmailParams) error {
+	_, err := q.db.Exec(ctx, releaseEmail, arg.ThreadID, arg.OrgGrn, arg.ID)
+	return err
 }
 
 const renew = `-- name: Renew :exec
