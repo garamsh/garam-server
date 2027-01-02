@@ -3636,3 +3636,7 @@ ADRs:
 - [0502](./adr/0502-which-guardrail-says-who-may-give-a-bot-work-is-read-from-its-text.md)
   — no GRN of a bot's guardrail is kept: which one says who may give it
   work is read from its text; supersedes 0475 in part; accepted, built
+- [0504](./adr/0504-a-tasks-helpers-are-in-its-sealed-head-and-each-helper-bot-has-runs-of-its-own.md)
+  — a task's helpers are kept in its sealed head and are parties of it,
+  a join and a leave are moves, and a write that leaves a bot nothing to
+  do stops its runs; amends 0470; accepted, built

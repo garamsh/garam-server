@@ -2,7 +2,9 @@
 
 > Status: accepted, not built; adds a table to those of
 > [ADR-0467](./0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
-> decisions 1, 4 and 6
+> decisions 1, 4 and 6; amended by
+> [ADR-0504](./0504-a-tasks-helpers-are-in-its-sealed-head-and-each-helper-bot-has-runs-of-its-own.md)
+> in decision 1 (the parts)
 > Date: 2026-12-28
 
 garam's ADR-0475 decision 3 says that a task's history says who changed

@@ -1108,6 +1108,17 @@ page nothing narrows, and that what a page says is sealed
   routes under `/v1/me/errands`, tasks and the Inbox go on, and nothing
   is deleted. A page's title stays on the access log's lines and among a
   seat's rights, each shown only to who may read the page.
+- **A task has up to five helpers beside its assignee** (garam ADR-0521,
+  [ADR-0504](./adr/0504-a-tasks-helpers-are-in-its-sealed-head-and-each-helper-bot-has-runs-of-its-own.md)).
+  `createTask` and `setTaskHelpers` name them, and who may give the task
+  on writes them; a helper takes themself off. They are in the sealed
+  head and are parties of the task: they read, comment, write progress
+  and ask the assignee, and make no other move. Each join and leave is a
+  move, and who joins is told. A helper bot is started by joining, by a
+  comment, by a question to it and by the answer to its own, in a run of
+  its own with its own rights. A write that ends the task, gives it on,
+  deletes it or takes a bot off stops that bot's runs, and giving it on
+  starts no helper again. The organization's data file names them.
 - **Links are previewed as they are now** (garam ADR-0475 decision 14).
   `POST /v1/orgs/{org}/links/preview` answers a page of the
   organization to who may read it and a task to who is in it, and
