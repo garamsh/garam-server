@@ -8,6 +8,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/directmessage"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
@@ -136,6 +137,13 @@ func baseTables() []Table {
 			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.id::text",
 			Columns: []Column{{"asked", connection.ColumnCallAsked, AsGiven}, {"answered", connection.ColumnCallAnswered, AsGiven}},
 			Scope:   &seal.Messages,
+		},
+		// Messages between two of an organization, which were never in
+		// plaintext and are bound to both ends.
+		{
+			Name: "direct_messages", From: "direct_messages t", Lock: "t", Stays: true, NeverPlain: true, Message: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.sender_grn || ' ' || t.recipient_grn",
+			Columns: []Column{{"body_sealed", directmessage.ColumnBody, AsGiven}}, Scope: &seal.Messages,
 		},
 		ofTask("task_moves", "id", task.ColumnMove),
 		ofTask("task_questions", "id", task.ColumnQuestion),

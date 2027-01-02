@@ -44,6 +44,7 @@ var unrecordedOperations = map[string]string{
 	"takeTeamMail":                      "what a bot or a person says or takes, not the organization's setting",
 	"replyTeamMail":                     "what a bot or a person says or takes, not the organization's setting",
 	"takeBackSeatMail":                  "what a bot or a person says or takes, not the organization's setting",
+	"sendDirectMessage":                 "what a bot or a person says or takes, not the organization's setting",
 	"sendSeatMail":                      "what a bot or a person says or takes, not the organization's setting",
 	"sendRegisteredBotMail":             "what a bot or a person says or takes, not the organization's setting",
 	"takeRegisteredBotMail":             "what a bot or a person says or takes, not the organization's setting",
