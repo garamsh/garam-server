@@ -2988,7 +2988,8 @@ ADRs:
   platform writes with no writer; every route that names a page asks
   the policy service on it, and a list keeps the pages allowed
   `document.read`; a member's role holds `document.read` alone; the
-  listed group is an `Iam::Listing`; builds 0356 decision 9; accepted
+  listed group is an `Iam::Listing`; builds 0356 decision 9; accepted,
+  superseded in part by 0507
 - [0379](./adr/0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md)
   — the storage layer alone seals and opens what a page says, each
   value bound to its owner, page, column, row and key version; a space
@@ -3640,3 +3641,10 @@ ADRs:
   — a request that a PC show its approval code travels as a notification
   and is kept nowhere; one table holds that a PC with remote use off is
   there and when a PC was asked within the hour; accepted, built
+- [0507](./adr/0507-a-page-with-a-scope-of-its-own-hangs-from-the-organization-in-the-policy-tree-and-the-feed-shuts-a-page-before-it-moves-it-and-opens-it-last.md)
+  — a page with a scope of its own hangs from the organization in the
+  policy tree, and one that follows from the page above it; only who
+  manages a narrowed folder opens a page past it, and who wrote a page
+  that follows keeps it; the feed puts restrictions on first and takes
+  them off last; supersedes 0373 in part; accepted, the order of the
+  feed built
