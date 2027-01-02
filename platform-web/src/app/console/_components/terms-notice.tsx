@@ -22,13 +22,13 @@ const FIRST_SCREEN = /^\/console\/(chat|orgs(\/[^/]+(\/chat)?)?)$/;
 export function TermsNotice({
   place,
   notice,
-  text,
+  texts,
   links,
   close,
 }: {
   place: "menu" | "top";
   notice: string;
-  text: string;
+  texts: string[];
   links: { href: string; label: string }[];
   close: string;
 }) {
@@ -47,7 +47,9 @@ export function TermsNotice({
       <div
         className={`min-w-0 flex-1 break-keep ${place === "top" ? "text-sm" : ""}`}
       >
-        <p>{text}</p>
+        {texts.map((text) => (
+          <p key={text}>{text}</p>
+        ))}
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-2">
           {links.map((link) => (
             <a

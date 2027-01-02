@@ -191,6 +191,9 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
       // An installation is named by its app's slug, and each of its
       // instances by the identifier garam minted (ADR-0192).
       { segment: "services", children: true },
+      // A mail domain is named by the identifier garam minted, not by
+      // its name, which one that ended may share (ADR-0476).
+      { segment: "mail-domains" },
     ],
   },
   {

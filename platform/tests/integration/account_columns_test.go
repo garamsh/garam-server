@@ -8,6 +8,7 @@ package integration_test
 // columnsErased are of the person alone: their rows go, or the column
 // is emptied.
 const columnsErased = `
+bot_automations: maker_grn words
 bot_chat_cards: person_grn sealed
 bot_chat_contexts: person_grn
 bot_chat_steps: step_id parent_id state words output
@@ -100,6 +101,8 @@ bot_answerers: person_grn
 // record they are in, and nothing beside the GRN says whose it is.
 const columnsKept = `
 emails: content_sealed
+email_sends: content_sealed asked_by
+email_send_attachments: what_sealed
 audit_account_events: subject_grn
 audit_bot_reach_changes: actor_grn
 audit_change_events: subject_grn
@@ -196,13 +199,15 @@ org_skills: changed_by
 slack_calls: user_grn bot_grn
 slack_threads: bot_grn
 slack_words_given: bot_grn
+staff_grants: allowed_by ended_by reason
+staff_reads: staff_grn staff_name
 store_files: owner_grn name data
 store_order_messages: author_grn body body_sealed
 store_orders: placed_by_grn for_grn title request result request_sealed result_sealed
 team_mail: team_name body body_sealed
 task_answers: by_grn said
 task_changes: by_grn asked_for
-task_comments: by_grn said
+task_comments: by_grn said asked_for
 task_errand_answers: said
 task_errand_events: owner_grn bot_grn let_readers
 task_errand_questions: owner_grn said
@@ -241,11 +246,12 @@ bot_activations: bot_grn request_id generation audience_grn grant_id
     operation_ref ended_reason
 bot_assignments: bot_grn assignee_grn
 bot_availability: bot_id status reason reported
+bot_automations: org_grn bot_grn every at_time time_zone off_because
 bot_chat_cards: org_grn bot_grn kind state revision question_id
 bot_chat_contexts: org_grn bot_grn
 bot_chat_gone_turns: bot_grn
 bot_chat_forgets: org_grn bot_grn
-bot_chat_turns: org_grn bot_grn traceparent claim_holder
+bot_chat_turns: org_grn bot_grn traceparent claim_holder kind
 bot_declaration_changes: instance_grn op declaration_id traceparent
 bot_declaration_heads: instance_grn
 bot_declaration_ids: id
@@ -267,7 +273,7 @@ bot_model_usage: instance_grn source event_id org_grn bot_id route model
 bot_recoveries: bot_grn request_id operation_ref body_sha256
 bot_reports: instance_grn report
 bot_run_places: instance_grn bot_grn
-bot_runs: org_grn bot_grn kind instance_grn ended
+bot_runs: org_grn bot_grn kind instance_grn ended conversation
 bot_work_settings: org_grn bot_grn
 bot_seat_mail: id seat_grn
 bot_seat_moves: seat_grn org_grn what request_id
@@ -396,6 +402,9 @@ slack_words: org_grn ts
 slack_words_given: org_grn
 slack_words_gone: ts
 slack_workspaces: team_id org_grn name bot_user
+staff_grant_scopes: thing_grn opens
+staff_grants: org_grn
+staff_reads: org_grn item_grn kind
 store_files: role media_type
 store_order_messages: side kind
 store_orders: maker_org_grn product_name for_kind state deleted_maker
@@ -434,6 +443,11 @@ emails: org_grn bot_grn source_id message_digest
 email_attachments: org_grn file_key_sealed
 email_object_deletions: object org_grn
 email_take_failures: source_id org_grn bot_grn
+email_sends: org_grn bot_grn state why request_digest service_id
+email_send_attachments: org_grn file_key_sealed
+email_send_addresses: org_grn bot_grn address_digest returned report
+email_returns: org_grn address_digest kind
+email_sending_states: org_grn
 email_connects: org_grn name
 email_org_states: org_grn digest_key_sealed
 email_addresses: org_grn kind name_sealed name_digest

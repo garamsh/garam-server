@@ -52,15 +52,29 @@ func answer(query []byte, h how, overTCP bool) []byte {
 	return packed
 }
 
+// listen takes one port for both: one free for UDP may be taken for
+// TCP, and then another is tried.
+func listen(t *testing.T) (net.PacketConn, net.Listener) {
+	t.Helper()
+	for range 100 {
+		udp, err := net.ListenPacket("udp", "127.0.0.1:0")
+		require.NoError(t, err)
+		tcp, err := net.Listen("tcp", udp.LocalAddr().String())
+		if err != nil {
+			_ = udp.Close()
+			continue
+		}
+		t.Cleanup(func() { _, _ = udp.Close(), tcp.Close() })
+		return udp, tcp
+	}
+	require.FailNow(t, "no port is free for both")
+	return nil, nil
+}
+
 // serve runs a name server on this host and answers its address.
 func serve(t *testing.T, h how) string {
 	t.Helper()
-	udp, err := net.ListenPacket("udp", "127.0.0.1:0")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = udp.Close() })
-	tcp, err := net.Listen("tcp", udp.LocalAddr().String())
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = tcp.Close() })
+	udp, tcp := listen(t)
 	go func() {
 		data := make([]byte, 512)
 		for {

@@ -197,6 +197,7 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
 | `GARAM_ORG_EXPORTS` | no | off: the routes of a company's data answer 409 `org_export_unconfigured`, and the console shows nothing of it. What was prepared before is deleted at its time either way. The chart sets it from `api.orgExports`. Turn it on once what the page says is true: email (garam-server#618) is in the file |
 | `GARAM_REMOTE_DEVICES` | no | off: the routes of a person's remote devices do not exist ([remote-devices.md](./remote-devices.md)). `true` serves them to everyone, `false` to none, and the GRNs of accounts with commas between them to those alone; anything else stops the start. The chart sets it from `api.remoteDevices` |
+| `GARAM_STAFF_READERS` | no | off: no account is garam's staff, and the routes they read by and those of an owner's grants do not exist. The GRNs of the accounts with commas between them, and anything else stops the start, as does `GARAM_SEAL_WORDS` off or a row in plaintext. The chart sets it from `api.staffReaders`. Nobody is named before §Garam staff access is gone through |
 | `GARAM_REMOTE_PUSH_APNS_KEY_FILE`, `_KEY_ID`, `_TEAM_ID`, `_TOPIC`, `_ENVIRONMENT` | no | off: no iPhone is woken. All five or none: otherwise, or where one does not hold, the server logs an error and starts with no iPhone woken. The key file is owner-only, the environment `production` or `development`, and the api pods reach Apple's push service. The chart's `api.remotePush.apns` reads the key, its ID and the team's from one Secret (ADR-0450) |
 | `GARAM_REMOTE_PUSH_FCM_CREDENTIALS_FILE`, `_CREDENTIALS_TYPE`, `_PROJECT_ID` | no | off: no Android phone is woken. All three or none, and otherwise as for APNs: an error and no Android phone woken. The type is `external_account` or `service_account`, the file of that one and owner-only, and the api pods reach googleapis.com. The chart's `api.remotePush.fcm`, which takes a `tokenAudience` with an `external_account` (ADR-0450) |
 | `GARAM_DEFAULT_BOT_ENGINE` | no | `claude-code`: the engine a new bot is made with where its maker names none; a DNS label, refused at start otherwise. The chart sets it from `api.defaultBotEngine` (ADR-0437) |
@@ -288,6 +289,9 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_CA_KEY_FILE` | yes | refused at start (`platform/internal/ca/sealer.go:80-95`) |
 | `GARAM_BOT_ACCESS_TOKEN_LIFETIME` | no | 1h; bounded 20m to 24h by `platform/internal/bot` |
 | `GARAM_INSTANCE_REGISTRATION_LIMIT` | no | 10 registrations per client address a minute; `0` or anything but a positive whole number is refused at start (`cli.go`, `instanceRegistrationLimit`) |
+| `GARAM_GIVEN_WORK_PER_ORG` | no | 600 starts of given work an hour, over the bots of an organization; anything but a positive whole number is refused at start (`cli.go`, `givenLimits`) |
+| `GARAM_GIVEN_WORK_PER_BOT` | no | 60 starts of given work an hour, for one bot; anything but a positive whole number is refused at start (`cli.go`, `givenLimits`) |
+| `GARAM_GIVEN_WORK_PER_ASKER` | no | 20 starts of given work an hour, between one who asks and one bot; anything but a positive whole number is refused at start (`cli.go`, `givenLimits`) |
 | `GARAM_MACHINE_ISSUER` | yes | refused at start; `message.ParseIssuer` (`platform/internal/message/signing.go:53-62`) |
 | `GARAM_TRANSIT_ADDR` | yes, but in development | as for `serve api`: the root key what is written to a bot is sealed under; without it none of the other `GARAM_TRANSIT_*` may be set (`cowork.go`, `coworkKeys`; ADR-0379) |
 | `GARAM_TRANSIT_COWORK_KEY`, `GARAM_TRANSIT_CA_FILE` | with the address | refused at start; the first is the Transit key `serve api` names, `cowork-root` |
@@ -589,6 +593,8 @@ has one: both compare it, so a file of another environment is refused.
      every app connection goes, since one that ended after the backup
      would be good again. Everybody signs in and connects their apps
      again.
+   - What owners allowed Garam staff to read is ended, for the same
+     reason. An owner who still wants it allows it again.
    - The records of all this are kept, so the next restore knows of
      them.
 
@@ -1159,8 +1165,8 @@ WHERE what IN ('accepted', 'terms_accepted') AND at >= '<when the setting was on
 Write the terms of each such seat once more as they are, and its owner
 accepts them; a member's own application is made anew.
 
-The rows written before stay in plaintext until the release that moves
-them. To go back to a release that does not know migration 000294, set it
+The rows written before stay in plaintext: no release moves them, and they
+are deleted or written anew before garam's first full release. To go back to a release that does not know migration 000294, set it
 off and deploy, scale both processes to 0, run `garam cowork unseal --words` to
 its end, and go on from step 3 below: 000279 and 000293 refuse while such
 a row is sealed. `helm rollback` comes after that, never before. An older
@@ -1348,27 +1354,45 @@ set, which the chart does from `api.botEmail.receive`:
   `garam_email_unfit_announcements_total`, which counts announcements
   that do not fit the topic, bucket or prefix that are set.
 
-**The rest is decided, not built**
-([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
-[agent-email.md](./agent-email.md)). All of it is optional: with none of
-it set no bot has email. For sending, `serve api` will need:
+**Sending is built**, and `serve api` sends once these are set, which the
+chart does from `api.botEmail.send`:
 
-- **A credential for sending by SMTP**, apart from the one for
-  invitations. The deployment says how many addresses the service lets
-  it write to in a day.
-- **A resolver** that answers CNAME and MX records too and keeps no
-  answer longer than 10 minutes.
+| Variable | What it is |
+|---|---|
+| `GARAM_EMAIL_OUT_SMTP_HOST`, `GARAM_EMAIL_OUT_SMTP_PORT` | where bots' email is handed over; the port is 587 |
+| `GARAM_EMAIL_OUT_SMTP_USERNAME`, `GARAM_EMAIL_OUT_SMTP_PASSWORD_FILE` | its credential |
+| `GARAM_EMAIL_OUT_TAG_HEADER`, `GARAM_EMAIL_OUT_DIVISION_HEADER`, `GARAM_EMAIL_OUT_HEADERS` | the headers the service reads a send's ID, its organization and its settings from |
+| `GARAM_EMAIL_OUT_EVENT_TOPICS` | the SNS topics whose signature an announcement of a bounce or a report has to bear, comma separated |
+| `GARAM_EMAIL_SEND_DAILY` | required: what the service lets the deployment send in a day |
+| `GARAM_EMAIL_SEND_BOT_DAILY`, `GARAM_EMAIL_SEND_ORG_DAILY` | a bot's and an organization's: 50 and 200 |
+| `GARAM_EMAIL_STOP_RETURNS`, `GARAM_EMAIL_STOP_REPORTS` | the bounces and reports that stop an organization: 5 and 2 |
+
+- **Its credential sends and does nothing else**, and is not the one of
+  invitations. The invitations' credential is limited to a From on
+  garam's own domain, so that it cannot write as a company.
 - **A mail service that keeps each organization's standing apart**, where
   it has such a division, and whose own list of closed addresses for the
   whole account is off.
-- **An alarm on reports of spam**, which are counted one by one.
+- **Its events** are announced to `POST /mail/sns` by a topic that
+  is named above. Without one, nothing is taken back and nothing stops
+  by itself.
+- **Alarms** on `garam_email_sends{state="unclear"}`, on `waiting` that
+  only grows, and on `garam_email_returns_total`.
 
 ## Garam staff access
 
-Decided, not built ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
-An operator sets `GARAM_STAFF_READERS`, the accounts that are staff, only
-where each of these holds. With none set the routes do not exist and the
-console shows no such page.
+Garam's staff read what an organization's owner allows them, until the
+day the owner said, by the routes of
+[organizations.md](./organizations.md) ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
+An operator sets `GARAM_STAFF_READERS`, the GRNs of the accounts that are
+staff with commas between them, only where each of these holds. The chart
+sets it from `api.staffReaders`. With none set neither the routes staff
+read by nor an owner's exist, and no screen has any of it.
+
+Who is taken off the setting is refused once every api runs with the new
+one. Where it has to be sooner, their sessions are ended. A member of
+staff is told before they are named that a line of what they read, with
+the name they went by, outlives their account.
 
 - [ ] Only the server's own identity may have the root key open
       something. No person's identity and no other program's may.
@@ -1393,8 +1417,13 @@ console shows no such page.
 - [ ] Who went through this list, and when, is written down. It is gone
       through again when one of these changes.
 
-`garam cowork unseal` is refused while the setting is there. Downloading
-the company's data does not wait for this list.
+With the setting the api does not start unless `GARAM_SEAL_WORDS` is
+`true` and no row is in plaintext, and `garam cowork unseal` is refused,
+in any of its forms. That command reads the setting where it runs, so it
+runs with the api's. No command of `garam` prints what an organization
+wrote, and only `bootstrap-owner` and `account-deletion restore` give
+anybody an owner. Downloading the company's data does not wait for this
+list.
 
 ## Not established
 

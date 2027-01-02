@@ -12,6 +12,7 @@ mod error;
 mod queue;
 mod read;
 mod trial;
+mod undo;
 mod write;
 
 pub use access::{Access, Accessed, MAX_AUTOMATIC_COUNT, Position, Search, WhoKind};
@@ -21,6 +22,7 @@ pub use denial::{
 };
 pub use error::Error;
 pub use queue::Counts;
-pub use read::{Kind, Page, RETENTION_DAYS, Record, Trialled};
+pub use read::{Kind, Page, RETENTION_DAYS, Record, Tied, Trialled};
 pub use trial::{MAX_LIVE_TRIALS, Trial, Tried};
+pub use undo::{Later, Reverse, Undoable, reverse_of, undoable};
 pub use write::{NAME_MAX, Origin, Outcome, Write, Written, record_write};

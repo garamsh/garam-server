@@ -110,6 +110,13 @@
 //	                       company's data (default false, ADR-0479).
 //	                       What was prepared is deleted at its time
 //	                       either way
+//	GARAM_STAFF_READERS    the GRNs, with commas between them, of the
+//	                       accounts that are garam's staff, who read what
+//	                       an owner allowed (optional for serve api, and
+//	                       read by garam cowork; ADR-0479). Unset, they
+//	                       have no route and no owner is offered it. serve
+//	                       api does not start with it while a row is in
+//	                       plaintext, and garam cowork unseal is refused
 //	GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE  hex-encoded key the
 //	                       organizations' plugin registry credentials
 //	                       are sealed under, readable by its owner alone
@@ -250,6 +257,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -353,6 +361,9 @@ const (
 	envBotAccessTokenLifetime    envName = "GARAM_BOT_ACCESS_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
 	envConnectionCallLimit       envName = "GARAM_CONNECTION_CALL_LIMIT"
+	envGivenOrgLimit             envName = "GARAM_GIVEN_WORK_PER_ORG"
+	envGivenBotLimit             envName = "GARAM_GIVEN_WORK_PER_BOT"
+	envGivenAskerLimit           envName = "GARAM_GIVEN_WORK_PER_ASKER"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"
 	envPluginRegistryKeyFile     envName = "GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE"
 	envConnectionProvidersFile   envName = "GARAM_CONNECTION_PROVIDERS_FILE"
@@ -384,12 +395,28 @@ const (
 	envEmailInAddressHourly      envName = "GARAM_EMAIL_IN_ADDRESS_HOURLY"
 	envEmailInOrgHourly          envName = "GARAM_EMAIL_IN_ORG_HOURLY"
 	envEmailStoragePercent       envName = "GARAM_EMAIL_STORAGE_PERCENT"
+	envEmailOutSMTPHost          envName = "GARAM_EMAIL_OUT_SMTP_HOST"
+	envEmailOutSMTPPort          envName = "GARAM_EMAIL_OUT_SMTP_PORT"
+	envEmailOutSMTPUsername      envName = "GARAM_EMAIL_OUT_SMTP_USERNAME"
+	envEmailOutSMTPPasswordFile  envName = "GARAM_EMAIL_OUT_SMTP_PASSWORD_FILE"
+	envEmailOutHeaders           envName = "GARAM_EMAIL_OUT_HEADERS"
+	envEmailOutTagHeader         envName = "GARAM_EMAIL_OUT_TAG_HEADER"
+	envEmailOutEventTopics       envName = "GARAM_EMAIL_OUT_EVENT_TOPICS"
+	envEmailStopReturns          envName = "GARAM_EMAIL_STOP_RETURNS"
+	envEmailStopReports          envName = "GARAM_EMAIL_STOP_REPORTS"
+	envEmailOutDivisionHeader    envName = "GARAM_EMAIL_OUT_DIVISION_HEADER"
+	envEmailSendBotDaily         envName = "GARAM_EMAIL_SEND_BOT_DAILY"
+	envEmailSendOrgDaily         envName = "GARAM_EMAIL_SEND_ORG_DAILY"
+	envEmailSendDaily            envName = "GARAM_EMAIL_SEND_DAILY"
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
 	envOrgExports                envName = "GARAM_ORG_EXPORTS"
 	// envRemoteDevices serves the routes of a person's devices
 	// (ADR-0447), to everyone or to the accounts it names.
 	envRemoteDevices envName = "GARAM_REMOTE_DEVICES"
+	// envStaffReaders names the accounts that are garam's staff (ADR-0479
+	// decision 9).
+	envStaffReaders envName = "GARAM_STAFF_READERS"
 	// envPhotoUploads takes a person's new photo (ADR-0457).
 	envPhotoUploads            envName = "GARAM_PHOTO_UPLOADS"
 	envDefaultBotEngine        envName = "GARAM_DEFAULT_BOT_ENGINE"
@@ -492,6 +519,29 @@ func instanceRegistrationLimit() (int, error) {
 			string(envInstanceRegistrationLimit)+" is a positive whole number of registrations per minute")
 	}
 	return limit, nil
+}
+
+// givenLimits reads how much given work begins in an hour, over an
+// organization's bots, over one bot, and between one who asks and one
+// bot; one unset is zero, which is the default.
+func givenLimits() (botrun.Limits, error) {
+	var l botrun.Limits
+	for _, v := range []struct {
+		env envName
+		to  *int
+	}{{envGivenOrgLimit, &l.Org}, {envGivenBotLimit, &l.Bot}, {envGivenAskerLimit, &l.Asker}} {
+		raw := envOr(v.env, "")
+		if raw == "" {
+			continue
+		}
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return botrun.Limits{}, errorx.New(errorx.KindInvalidArgument,
+				string(v.env)+" is a positive whole number of starts an hour")
+		}
+		*v.to = n
+	}
+	return l, nil
 }
 
 // connectionCallLimit reads how many calls a minute one bot makes of

@@ -386,7 +386,7 @@ func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGr
 			page.Messages[i] = chat.Message{
 				ID: uuidString(r.ID), Sender: r.SenderGrn, Recipient: r.RecipientGrn, ToGroup: r.ToGroup,
 				Body: said.Text, RepliedTo: uuidString(r.RepliedTo), SentAt: r.SentAt.Time, Quoted: quoted,
-				Card: r.CardID, RequestID: r.RequestID, Failure: chat.FailureOf(r.Failure, r.FailureAlone),
+				Card: r.CardID, Automation: r.AutomationID, RequestID: r.RequestID, Failure: chat.FailureOf(r.Failure, r.FailureAlone),
 			}
 		}
 		first, err := behind(ctx, q, keys, org.String(), again)
@@ -796,8 +796,32 @@ func (s *Store) ReleaseTurns(ctx context.Context, bot grn.GRN, holder string) er
 // does not open is ended with a notice and the next is handed out, since
 // the oldest one keeps every later one waiting.
 func (s *Store) ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (chat.Turn, error) {
+	return s.claimNext(ctx, bot, claiming{
+		holder: holder, kind: botrun.KindChat,
+		begin: func(tx pgx.Tx, _ *db.Queries, row db.ClaimChatTurnRow) (string, bool, error) {
+			run, err := botrunpg.BeginChat(ctx, tx, row.OrgGrn, bot, row.ID, row.SenderGrn)
+			return run, false, err
+		},
+	})
+}
+
+// claiming is a hand-out to holder of a turn of kind that waited at
+// least waited.
+type claiming struct {
+	holder string
+	kind   botrun.Kind
+	waited time.Duration
+	// first is asked before a turn is locked, where there is one, and an
+	// error of it ends the hand-out.
+	first func(tx pgx.Tx, keys seal.Keys) error
+	// begin makes the run of the turn, and answers it and its mark of
+	// outside words.
+	begin func(tx pgx.Tx, q *db.Queries, row db.ClaimChatTurnRow) (string, bool, error)
+}
+
+func (s *Store) claimNext(ctx context.Context, bot grn.GRN, c claiming) (chat.Turn, error) {
 	for {
-		turn, unread, err := s.claim(ctx, bot, holder)
+		turn, unread, err := s.claim(ctx, bot, c)
 		if err != nil {
 			return chat.Turn{}, err
 		}
@@ -823,15 +847,21 @@ func suggests(ctx context.Context, q *db.Queries, org, person, bot string) (bool
 	return on, nil
 }
 
-// claim hands holder the bot's oldest ready turn, or answers the
+// claim hands out the bot's oldest ready turn c asks for, or answers the
 // identifier of the one whose message does not open.
-func (s *Store) claim(ctx context.Context, bot grn.GRN, holder string) (chat.Turn, pgtype.UUID, error) {
+func (s *Store) claim(ctx context.Context, bot grn.GRN, c claiming) (chat.Turn, pgtype.UUID, error) {
 	var turn chat.Turn
 	var unread pgtype.UUID
 	err := s.sealingTx(ctx, "claim chat turn", func(tx pgx.Tx, q *db.Queries, keys seal.Keys) error {
+		if c.first != nil {
+			if err := c.first(tx, keys); err != nil {
+				return err
+			}
+		}
 		claim := uuid.New()
 		row, err := q.ClaimChatTurn(ctx, db.ClaimChatTurnParams{
-			ClaimID: pgtype.UUID{Bytes: claim, Valid: true}, Holder: pgtype.Text{String: holder, Valid: true},
+			Kind: string(c.kind), Waited: interval(c.waited),
+			ClaimID: pgtype.UUID{Bytes: claim, Valid: true}, Holder: pgtype.Text{String: c.holder, Valid: true},
 			Lease: interval(chat.TurnLease), BotGrn: bot.String(), MaxAttempts: chat.TurnAttempts,
 		})
 		if err != nil {
@@ -876,17 +906,20 @@ func (s *Store) claim(ctx context.Context, bot grn.GRN, holder string) (chat.Tur
 		if err != nil {
 			return err
 		}
-		run, err := botrunpg.BeginChat(ctx, tx, row.OrgGrn, bot, row.ID, row.SenderGrn)
+		run, marked, err := c.begin(tx, q, row)
 		if err != nil {
 			return err
 		}
 		turn = chat.Turn{
-			Run: run, Context: uuidString(named.ID), Continued: named.Continued,
+			Run: run, Outside: marked, Context: uuidString(named.ID), Continued: named.Continued,
 			ID: uuidString(row.ID), Cursor: claim.String(), Attempt: int(row.Attempts),
 			Sender: row.SenderGrn, Message: uuidString(row.MessageID), Body: said.Text,
 			SentAt: row.SentAt.Time, Traceparent: row.Traceparent.String,
 			Quoted:  quoted,
 			Suggest: suggest,
+		}
+		if c.kind != botrun.KindChat {
+			turn.Kind = string(c.kind)
 		}
 		return nil
 	})

@@ -21,7 +21,7 @@ const ADA_READS_NO_BOT: &str = r#"forbid (
 
 /// Registers `bot` for `owner`, or for the organization with none, and
 /// links it `role`, for one it is given.
-async fn bot_of(pool: &PgPool, bot: Named, owner: Option<Named>, role: Option<Role>) {
+pub(super) async fn bot_of(pool: &PgPool, bot: Named, owner: Option<Named>, role: Option<Role>) {
     let engine = Engine::load().unwrap();
     let registered = EntityChange::upsert(
         &engine,

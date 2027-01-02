@@ -24,6 +24,9 @@ const leftOutHeader = "Garam-Outside-Left-Out"
 var (
 	errOutsideWords = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: "bot.outside_words"},
 		"it came from outside the organization and waits: a run nobody wrote the turn of is not given it, and a chat with a person may read it")
+	// errNotTheirs answers a run others asked in that asks for what is the
+	// bot's own, as though there were nothing.
+	errNotTheirs = errorx.New(errorx.KindNotFound, "nothing of the bot's own is there for who asked in its run")
 	errNoRuns    = errorx.New(errorx.KindUnavailable, "the runs of bots are not configured")
 	errRunUnread = errorx.New(errorx.KindInternal, "a bot's run is not served without WithOutsideWords")
 	errUnmarked  = errorx.New(errorx.KindInternal, "the route does not say whether outside words are in its answer")
@@ -129,6 +132,9 @@ func (s *Server) enterRun(r *http.Request, run botrun.Standing) error {
 		return errRunUnread
 	}
 	at.run = run
+	if bound, ok := asking.Bounded(r.Context()); ok && bound.Outsider && heldOperations[r.Pattern] == heldByOwner {
+		return errNotTheirs
+	}
 	outside.ByRun(r.Context(), run.ID)
 	switch botOperations[r.Pattern] {
 	case givesNone:

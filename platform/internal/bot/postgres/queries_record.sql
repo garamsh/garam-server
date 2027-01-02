@@ -436,13 +436,13 @@ WHERE operation_ref = $1 AND replaced_bot_grn IS NOT NULL AND admitted_at IS NOT
 SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'provisioningState', b.provisioning_state,
     'runtimeState', b.runtime_state, 'contactPublic', b.contact_public, 'createdAt', b.created_at, 'updatedAt', b.updated_at)) AS value
 FROM bots b
-WHERE b.org_grn = @org_grn AND b.grn > @after::text
+WHERE b.org_grn = @org_grn AND b.grn > @after::text AND (@only::text = '' OR b.grn = @only)
 ORDER BY b.grn LIMIT @most;
 
 -- name: ExportLooks :many
 SELECT l.grn AS key, json_build_object('id', l.grn, 'look', l.look) AS value
 FROM bot_looks l
-WHERE l.org_grn = @org_grn AND l.grn > @after::text
+WHERE l.org_grn = @org_grn AND l.grn > @after::text AND (@only::text = '' OR l.grn = @only)
 ORDER BY l.grn LIMIT @most;
 
 -- An object is written as it was declared, what is null in it too, and
@@ -453,4 +453,5 @@ SELECT d.id AS key, json_build_object('id', d.id, 'cluster', d.instance_grn, 'ki
     d.instance_grn, d.object, d.object_sealed, d.key_version
 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
 WHERE i.org_grn = @org_grn::text AND d.id > @after::text
+  AND (@only::text = '' OR d.kind = 'Bot' AND NOT d.tombstoned AND @only = 'grn:' || grn_id(@org_grn) || '/iam/bot/' || d.id)
 ORDER BY d.id LIMIT @most;

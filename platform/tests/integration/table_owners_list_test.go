@@ -18,6 +18,12 @@ var tableOwners = map[string]map[string]companyData{
 		"email_thread_ids":       out(outBook),
 		"email_thread_parties":   out(outBook),
 		"email_object_deletions": out(outRunning),
+		"email_sends": in(partEmail).keeping("content_sealed").leaving(map[string]string{"key": "garam's own key, by which a send is placed", "request_digest": "a digest",
+			"asked_by": "who asked in its run, which no screen shows yet"}),
+		"email_send_attachments": in(partEmail).keeping("what_sealed").leaving(map[string]string{"send_key": "its send's key, by which the copy is placed", "file_key_sealed": "the key of a stored file"}),
+		"email_send_addresses":   out(outBook),
+		"email_returns":          out(outBook),
+		"email_sending_states":   in(partOrganization),
 		"email_take_failures":    out(outRunning),
 		"email_address_holders":  in(partOrganization),
 		"email_addresses":        in(partOrganization).keeping("name_sealed").leaving(map[string]string{"name_digest": "a digest"}),
@@ -106,6 +112,7 @@ var tableOwners = map[string]map[string]companyData{
 	"botrun": {
 		"bot_run_askers": out(outRunning),
 		"bot_run_places": out(outRunning),
+		"bot_run_rows":   out(outRunning),
 		"bot_runs":       out(outRunning),
 	},
 	"botwork": {
@@ -113,6 +120,7 @@ var tableOwners = map[string]map[string]companyData{
 		"bot_work_pcs":   out("what a bot on a member's computer keeps or does there"),
 	},
 	"chat": {
+		"bot_automations":     out(outChat),
 		"bot_chat_cards":      out(outChat),
 		"bot_chat_contexts":   out(outChat),
 		"bot_chat_forgets":    out(outChat),
@@ -296,6 +304,11 @@ var tableOwners = map[string]map[string]companyData{
 	},
 	"seal": {
 		"cowork_space_keys": out(outKey),
+	},
+	"staffaccess": {
+		"staff_grants":       in(partRecords).keeping("reason").leaving(map[string]string{"made_in": "the database's own number of the transaction it was made in"}),
+		"staff_grant_scopes": in(partRecords),
+		"staff_reads":        in(partRecords).leaving(map[string]string{"staff_grn": "an account of garam's own"}),
 	},
 	"seat": {
 		"bot_seat_mail":           out(outChat),

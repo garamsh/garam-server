@@ -43,6 +43,7 @@ async fn write(pool: &PgPool) -> Written {
             actor: None,
             askers: Vec::new(),
             part_of_change: None,
+            undoes: None,
         },
         &Write {
             org: ACME,
@@ -52,6 +53,7 @@ async fn write(pool: &PgPool) -> Written {
             from: None,
             to: Some(1),
             renamed: None,
+            active: None,
         },
     )
     .await
@@ -275,6 +277,7 @@ async fn a_denial_past_the_retention_is_unread_and_swept_and_a_write_of_the_same
             actor: None,
             askers: Vec::new(),
             part_of_change: None,
+            undoes: None,
         },
         &Write {
             org: ACME,
@@ -284,6 +287,7 @@ async fn a_denial_past_the_retention_is_unread_and_swept_and_a_write_of_the_same
             from: None,
             to: Some(1),
             renamed: None,
+            active: None,
         },
     )
     .await
@@ -759,6 +763,7 @@ async fn a_writes_record_names_the_bot_that_made_it(pool: PgPool) {
             actor: Some(BOT.into()),
             askers: Vec::new(),
             part_of_change: None,
+            undoes: None,
         },
         &Write {
             org: ACME,
@@ -768,6 +773,7 @@ async fn a_writes_record_names_the_bot_that_made_it(pool: PgPool) {
             from: None,
             to: Some(1),
             renamed: None,
+            active: None,
         },
     )
     .await

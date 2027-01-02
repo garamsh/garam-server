@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -24,6 +25,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/lapsing"
@@ -46,6 +48,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	"github.com/garamsh/garam-server/platform/internal/staffaccess"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -112,6 +115,10 @@ type Server struct {
 	accounts     account.Store
 	// orgExports is nil where the server keeps no files.
 	orgExports orgexport.Service
+	// staffGrants is nil where this garam offers its staff no access.
+	staffGrants staffaccess.Grants
+	// staffReading is nil where no account is staff.
+	staffReading *StaffReading
 	// photos is nil where the server keeps none.
 	photos photo.Service
 	// photoUploads takes new photos; false refuses one.
@@ -256,7 +263,10 @@ type Server struct {
 	// emailDomains connects domains at the mail service, nil where the
 	// deployment has none (ADR-0476).
 	emailRecipients *agentemail.Recipients
-	emailDomains    *agentemail.Service
+	// emailOutbound takes what bots send, nil where the deployment
+	// sends none.
+	emailOutbound *agentemail.Outbound
+	emailDomains  *agentemail.Service
 	// devices keeps device sign-ins (ADR-0120); nil answers the device
 	// grant unavailable.
 	devices authn.DeviceStore
@@ -267,8 +277,12 @@ type Server struct {
 	// answers their routes unavailable and keeps a registered bot's own
 	// credential accepted, as before there were runs.
 	runs botrun.Holder
+	// desk starts a registered bot on what was given to it.
+	desk *givenwork.Desk
 	// switches turn off what clusters' bots start by themselves.
 	switches botswitch.Store
+	// automations are what people have clusters' bots do at set times.
+	automations automation.Store
 	// feed holds a membership change's answer until the policy service
 	// has applied its role links (ADR-0146); nil waits for nothing.
 	feed policyfeed.Gate

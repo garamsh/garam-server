@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const automationTurnWaits = `-- name: AutomationTurnWaits :one
+SELECT EXISTS (
+    SELECT 1 FROM bot_chat_turns
+    WHERE bot_grn = $1 AND kind = 'automation' AND completed_at IS NULL AND begun_at IS NULL
+)::boolean
+`
+
+// Whether a turn of an automation waits for the bot to begin it.
+func (q *Queries) AutomationTurnWaits(ctx context.Context, botGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, automationTurnWaits, botGrn)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const cardAnsweredBy = `-- name: CardAnsweredBy :one
 SELECT k.id, k.org_grn, k.bot_grn, k.person_grn, k.kind, k.state, k.revision, k.sealed, k.key_version,
     k.asked_at, t.message_id AS turn_message_id, x.id AS conversation
@@ -61,11 +76,36 @@ func (q *Queries) CardAnsweredBy(ctx context.Context, arg CardAnsweredByParams) 
 	return i, err
 }
 
+const cardShows = `-- name: CardShows :one
+SELECT bot_grn, automation_id FROM bot_chat_cards
+WHERE org_grn = $1 AND person_grn = $2 AND id = $3
+`
+
+type CardShowsParams struct {
+	OrgGrn    string
+	PersonGrn string
+	ID        pgtype.UUID
+}
+
+type CardShowsRow struct {
+	BotGrn       string
+	AutomationID pgtype.UUID
+}
+
+// The bot of a card, and the automation it shows, which never change.
+func (q *Queries) CardShows(ctx context.Context, arg CardShowsParams) (CardShowsRow, error) {
+	row := q.db.QueryRow(ctx, cardShows, arg.OrgGrn, arg.PersonGrn, arg.ID)
+	var i CardShowsRow
+	err := row.Scan(&i.BotGrn, &i.AutomationID)
+	return i, err
+}
+
 const cardTurns = `-- name: CardTurns :many
 SELECT t.id, t.org_grn, t.message_id, m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
 WHERE t.bot_grn = $1 AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
 LIMIT 2
 `
 
@@ -79,7 +119,8 @@ type CardTurnsRow struct {
 // The chat turns the bot holds and has not answered: the ones a card may
 // be asked under, of which there is meant to be one. A turn is in hand
 // once handed out, past its lease too, as a report and a reply take it:
-// nothing renews the lease while the bot works.
+// nothing renews the lease while the bot works. An automation's that no
+// process began is in nobody's hands.
 func (q *Queries) CardTurns(ctx context.Context, botGrn string) ([]CardTurnsRow, error) {
 	rows, err := q.db.Query(ctx, cardTurns, botGrn)
 	if err != nil {
@@ -183,6 +224,30 @@ func (q *Queries) ChatContext(ctx context.Context, arg ChatContextParams) (ChatC
 	return i, err
 }
 
+const chatMarked = `-- name: ChatMarked :one
+SELECT EXISTS (
+    SELECT 1 FROM org_messages m
+    JOIN bot_chat_turns t ON t.message_id = m.id
+    JOIN bot_runs r ON r.turn_id = t.id
+    WHERE m.org_grn = $1 AND m.sender_grn = $2 AND m.recipient_grn = $3 AND r.outside
+)::boolean
+`
+
+type ChatMarkedParams struct {
+	OrgGrn    string
+	PersonGrn string
+	BotGrn    string
+}
+
+// Whether outside words came into a run of the person's conversation
+// with the bot.
+func (q *Queries) ChatMarked(ctx context.Context, arg ChatMarkedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, chatMarked, arg.OrgGrn, arg.PersonGrn, arg.BotGrn)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const chatSuggests = `-- name: ChatSuggests :one
 SELECT NOT EXISTS (
     SELECT 1 FROM org_chat_settings
@@ -282,9 +347,12 @@ LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.id = t.message_id AND t.id = (
     SELECT r.id FROM bot_chat_turns r
     WHERE r.bot_grn = $4
+      AND r.kind = $5::text
+      AND ($6::interval = interval '0' OR r.created_at <= now() - $6::interval)
+      AND r.begun_at IS NULL
       AND r.completed_at IS NULL
       AND r.stopped_at IS NULL
-      AND r.attempts < $5
+      AND r.attempts < $7
       AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
       -- The bot is still placed on a cluster of the turn's organization.
       AND EXISTS (
@@ -306,6 +374,8 @@ type ClaimChatTurnParams struct {
 	Holder      pgtype.Text
 	Lease       pgtype.Interval
 	BotGrn      string
+	Kind        string
+	Waited      pgtype.Interval
 	MaxAttempts int32
 }
 
@@ -334,13 +404,16 @@ type ClaimChatTurnRow struct {
 // committed, to holder, spending one of its attempts, with the message
 // it is. A turn whose message went is gone with it, one that spent its
 // attempts is not picked again, and none is handed to a bot whose
-// declaration went.
+// declaration went. An automation's goes once it waited so long, and not
+// again once the bot began on it.
 func (q *Queries) ClaimChatTurn(ctx context.Context, arg ClaimChatTurnParams) (ClaimChatTurnRow, error) {
 	row := q.db.QueryRow(ctx, claimChatTurn,
 		arg.ClaimID,
 		arg.Holder,
 		arg.Lease,
 		arg.BotGrn,
+		arg.Kind,
+		arg.Waited,
 		arg.MaxAttempts,
 	)
 	var i ClaimChatTurnRow
@@ -375,7 +448,7 @@ WITH target AS (
 )
 UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
-RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered
+RETURNING t.id, t.org_grn, (target.opening AND t.kind IN ('chat', 'automation') AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered
 `
 
 type CompleteChatTurnParams struct {
@@ -424,7 +497,8 @@ SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.body_se
        CASE WHEN m.sender_grn = $1 THEN COALESCE(m.request_id, '') ELSE '' END::text AS request_id,
        COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
        COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version,
-       COALESCE((SELECT k.id::text FROM bot_chat_cards k WHERE k.answer_message_id = m.id), '')::text AS card_id
+       COALESCE((SELECT k.id::text FROM bot_chat_cards k WHERE k.answer_message_id = m.id), '')::text AS card_id,
+       COALESCE((SELECT t.automation_id::text FROM bot_chat_turns t WHERE t.message_id = m.id AND t.kind = 'automation'), '')::text AS automation_id
 FROM org_messages m
 LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.org_grn = $2 AND ($3::bigint = 0 OR m.seq < $3) AND (
@@ -464,6 +538,7 @@ type ConversationMessagesRow struct {
 	QuotedSealed    []byte
 	QuotedVersion   int32
 	CardID          string
+	AutomationID    string
 }
 
 // The page is read newest first, one more than a page long, so the store
@@ -505,6 +580,7 @@ func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMess
 			&i.QuotedSealed,
 			&i.QuotedVersion,
 			&i.CardID,
+			&i.AutomationID,
 		); err != nil {
 			return nil, err
 		}
@@ -680,7 +756,7 @@ WITH target AS (
 )
 UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
-RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered
+RETURNING t.id, t.org_grn, (target.opening AND t.kind IN ('chat', 'automation') AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered
 `
 
 type EndChatTurnParams struct {
@@ -854,6 +930,17 @@ func (q *Queries) HasDirectChat(ctx context.Context, arg HasDirectChatParams) (b
 	return found, err
 }
 
+const holdBriefly = `-- name: HoldBriefly :exec
+SELECT set_config('lock_timeout', '2s', true)
+`
+
+// Has a lock that is not had soon refuse, so that what one organization
+// holds keeps no other waiting.
+func (q *Queries) HoldBriefly(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, holdBriefly)
+	return err
+}
+
 const holdChatTurn = `-- name: HoldChatTurn :exec
 SELECT 1 FROM bot_chat_turns WHERE bot_grn = $1 AND id = $2 FOR UPDATE
 `
@@ -922,22 +1009,50 @@ func (q *Queries) InGroup(ctx context.Context, arg InGroupParams) (bool, error) 
 	return found, err
 }
 
+const insertAutomationTurn = `-- name: InsertAutomationTurn :exec
+INSERT INTO bot_chat_turns (org_grn, bot_grn, kind, automation_id, message_id, message_seq)
+VALUES ($1, $2, 'automation', $3, $4, $5)
+`
+
+type InsertAutomationTurnParams struct {
+	OrgGrn       string
+	BotGrn       string
+	AutomationID pgtype.UUID
+	MessageID    pgtype.UUID
+	MessageSeq   int64
+}
+
+// The turn of an automation that came due, of the message its maker's
+// chat shows it by.
+func (q *Queries) InsertAutomationTurn(ctx context.Context, arg InsertAutomationTurnParams) error {
+	_, err := q.db.Exec(ctx, insertAutomationTurn,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.AutomationID,
+		arg.MessageID,
+		arg.MessageSeq,
+	)
+	return err
+}
+
 const insertCard = `-- name: InsertCard :exec
-INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version, question_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version, question_id, automation_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+    $11)
 `
 
 type InsertCardParams struct {
-	ID         pgtype.UUID
-	OrgGrn     string
-	BotGrn     string
-	PersonGrn  string
-	TurnID     pgtype.UUID
-	Kind       string
-	Revision   string
-	Sealed     []byte
-	KeyVersion int32
-	QuestionID pgtype.Text
+	ID           pgtype.UUID
+	OrgGrn       string
+	BotGrn       string
+	PersonGrn    string
+	TurnID       pgtype.UUID
+	Kind         string
+	Revision     string
+	Sealed       []byte
+	KeyVersion   int32
+	QuestionID   pgtype.Text
+	AutomationID pgtype.UUID
 }
 
 func (q *Queries) InsertCard(ctx context.Context, arg InsertCardParams) error {
@@ -952,6 +1067,7 @@ func (q *Queries) InsertCard(ctx context.Context, arg InsertCardParams) error {
 		arg.Sealed,
 		arg.KeyVersion,
 		arg.QuestionID,
+		arg.AutomationID,
 	)
 	return err
 }
@@ -1450,6 +1566,7 @@ const lockCardTurn = `-- name: LockCardTurn :one
 SELECT t.id FROM bot_chat_turns t
 WHERE t.bot_grn = $1 AND t.id = $2 AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
 FOR UPDATE OF t
 `
 
@@ -2350,8 +2467,8 @@ func (q *Queries) SetChatTurnReply(ctx context.Context, arg SetChatTurnReplyPara
 
 const spentChatTurns = `-- name: SpentChatTurns :many
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = $1 AND completed_at IS NULL AND stopped_at IS NULL
-  AND attempts >= $2 AND claim_expires_at <= now()
+WHERE bot_grn = $1 AND kind IN ('chat', 'automation') AND completed_at IS NULL AND stopped_at IS NULL
+  AND (begun_at IS NOT NULL OR attempts >= $2 AND claim_expires_at <= now())
 ORDER BY message_seq
 `
 
@@ -2361,7 +2478,9 @@ type SpentChatTurnsParams struct {
 }
 
 // The bot's turns that spent their attempts, their last hand-out lapsed
-// and none acknowledged: no poll hands them out again.
+// and none acknowledged: no poll hands them out again. An automation's
+// that began is not handed out again either. The bot's process polls
+// between its turns, so one that is not done as it polls was cut off.
 func (q *Queries) SpentChatTurns(ctx context.Context, arg SpentChatTurnsParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, spentChatTurns, arg.BotGrn, arg.MaxAttempts)
 	if err != nil {
@@ -2472,6 +2591,7 @@ SELECT DISTINCT m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
 WHERE t.bot_grn = $1 AND t.org_grn = $2 AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
 LIMIT 2
 `
 

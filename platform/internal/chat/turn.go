@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -64,6 +65,9 @@ const (
 // the bot is handed it: the person's instruction (ADR-0360).
 type Turn struct {
 	ID string
+	// Kind is empty for a person's turn, and On the link of what given
+	// work is on.
+	Kind, On string
 	// Cursor is what the bot's next poll names to acknowledge the turn.
 	Cursor  string
 	Attempt int
@@ -82,6 +86,8 @@ type Turn struct {
 	// Run is the run garam made for this hand-out (ADR-0475), which ends
 	// with the turn or as it is handed out again.
 	Run string
+	// Outside is that the run began with the mark of outside words.
+	Outside bool
 	// Context is garam's name of the conversation the sender has with
 	// the bot, which the bot's process continues (ADR-0403), and
 	// Continued whether the bot answered a turn of it before.
@@ -90,6 +96,22 @@ type Turn struct {
 	// Suggest asks the bot's process for what the sender might say next
 	// (ADR-0423).
 	Suggest bool
+}
+
+// The kinds of a turn nobody typed: given work, and an automation that
+// came due.
+const (
+	KindGiven          = "given"
+	KindAutomationTurn = "automation"
+)
+
+// Given hands a bot's poll what starts by itself, which nobody typed.
+type Given interface {
+	// Left ends, as the bot polls, what began and was cut off.
+	Left(ctx context.Context) error
+	// Next hands out the next such turn that waited at least waited, or
+	// answers ErrNoTurn. With no wait it may start one.
+	Next(ctx context.Context, waited time.Duration) (Turn, error)
 }
 
 // Reply is the chat message a bot's answer to a turn is.
@@ -196,7 +218,7 @@ func SweepOrphanedTurns(ctx context.Context, o Orphans, every time.Duration, war
 // wait for one, reading again on an arrival and every interval, and
 // answering ErrNoTurn when none arrives. A turn admit refuses is refused rather than given,
 // and one admit cannot decide is given back with its attempt.
-func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor string, wait, interval time.Duration, admit Admit) (Turn, error) {
+func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor string, wait, interval time.Duration, admit Admit, given ...Given) (Turn, error) {
 	if cursor != "" {
 		if err := turns.CompleteTurn(ctx, bot, cursor); err != nil {
 			return Turn{}, err
@@ -208,12 +230,21 @@ func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor stri
 	if err := turns.ReleaseTurns(ctx, bot, holder); err != nil {
 		return Turn{}, err
 	}
+	for _, g := range given {
+		if err := g.Left(ctx); err != nil {
+			return Turn{}, err
+		}
+	}
 	// It waits before it reads, so a turn written between the two is not
 	// lost.
 	arrived, stop := turns.Arrivals(bot)
 	defer stop()
 	deadline := time.Now().Add(wait)
 	for {
+		// A person's turn goes first, unless given work waited long.
+		if t, ok, err := nextGiven(ctx, given, botrun.WaitedLong); err != nil || ok {
+			return t, err
+		}
 		t, err := turns.ClaimTurn(ctx, bot, holder)
 		if err == nil {
 			allowed, err := admit(ctx, t)
@@ -233,6 +264,9 @@ func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor stri
 		if !errorx.IsKind(err, errorx.KindNotFound) {
 			return Turn{}, err
 		}
+		if t, ok, err := nextGiven(ctx, given, 0); err != nil || ok {
+			return t, err
+		}
 		left := time.Until(deadline)
 		if left <= 0 {
 			return Turn{}, ErrNoTurn
@@ -244,6 +278,18 @@ func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor stri
 		case <-time.After(min(left, spread(interval))):
 		}
 	}
+}
+
+// nextGiven is the next given turn of given, where there is one.
+func nextGiven(ctx context.Context, given []Given, waited time.Duration) (Turn, bool, error) {
+	for _, g := range given {
+		t, err := g.Next(ctx, waited)
+		if errorx.IsKind(err, errorx.KindNotFound) {
+			continue
+		}
+		return t, err == nil, err
+	}
+	return Turn{}, false, nil
 }
 
 // spread is up to a fifth less than interval, so that polls woken

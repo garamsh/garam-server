@@ -18,9 +18,11 @@ import (
 
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
@@ -160,7 +162,7 @@ type chatServed struct {
 	key    *dpoptest.Key
 }
 
-func serveChat(t *testing.T, g grn.GRN, decisions *decider) chatServed {
+func serveChat(t *testing.T, g grn.GRN, decisions *decider, with ...func(*machineapi.Server)) chatServed {
 	t.Helper()
 	key := dpoptest.NewKey(t)
 	bots := &connectionClusters{held: map[string]bot.HeldBotToken{
@@ -169,10 +171,14 @@ func serveChat(t *testing.T, g grn.GRN, decisions *decider) chatServed {
 	turns := &chatTurns{handed: map[string]bool{}, claimed: map[string]chat.Turn{}, replies: map[string]string{}, failures: map[string]chat.Failure{}}
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	told := &toldSuggestions{}
-	base, client := serveTLS(t, machineapi.NewServer(&botService{}, nil, &messageService{}, unwatched(t),
+	server := machineapi.NewServer(&botService{}, nil, &messageService{}, unwatched(t),
 		nil, nil, nil, nil, nil, stubKeyring{}).
 		WithInstances(nil, bots, proofs, operator.TokenEndpoint{}, mailboxOrigin).
-		WithChatTurns(turns).WithSuggestions(told).WithSendPolicy(decisions, nil, nil), connectedGRN)
+		WithChatTurns(turns).WithSuggestions(told).WithSendPolicy(decisions, nil, nil)
+	for _, w := range with {
+		w(server)
+	}
+	base, client := serveTLS(t, server, connectedGRN)
 	return chatServed{base: base, client: client, bots: bots, turns: turns, told: told, key: key}
 }
 
@@ -341,6 +347,31 @@ func TestReplyBotChat_KeepsOneAnswerPerTurnAndRefusesAnyOther(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, status, "an empty answer")
 	status, _ = c.call(t, chatOf(g, "/turns/turn-9/reply"), "", `{"body":"pong"}`)
 	assert.Equal(t, http.StatusNotFound, status, "a turn the bot was not handed")
+}
+
+// givenTurns answers turn-given as the one turn of given work.
+type givenTurns struct{ givenwork.Turns }
+
+func (givenTurns) CompleteTurn(_ context.Context, _ grn.GRN, turn, _ string) error {
+	if turn == "turn-given" {
+		return nil
+	}
+	return botrun.ErrNotFound
+}
+
+// A turn nobody typed is answered with no words, which a person's turn
+// may not be.
+func TestReplyBotChat_TakesNoWordsForATurnNobodyTyped(t *testing.T) {
+	g := bot.BotGRN("acme", "decl-a")
+	ada := grn.New("acme", "user", "ada")
+	c := serveChat(t, g, allowing([2]grn.GRN{ada, g}), func(s *machineapi.Server) {
+		s.WithGivenWork(givenwork.New(givenTurns{}, nil, botrun.Limits{}))
+	})
+
+	status, body := c.call(t, chatOf(g, "/turns/turn-given/reply"), "", `{"body":""}`)
+	assert.Equal(t, http.StatusCreated, status, string(body))
+	status, _ = c.call(t, chatOf(g, "/turns/turn-1/reply"), "", `{"body":""}`)
+	assert.Equal(t, http.StatusBadRequest, status)
 }
 
 func TestReplyBotChat_PassesOnAShowableSuggestionOfAnAnswerWhosePersonSeesThem(t *testing.T) {

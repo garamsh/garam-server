@@ -186,6 +186,30 @@ func (e BotPresenceReportStatus) Valid() bool {
 	}
 }
 
+// Defines values for BotRunAllowOutputs.
+const (
+	BotRunAllowChat     BotRunAllowOutputs = "chat"
+	BotRunAllowDocument BotRunAllowOutputs = "document"
+	BotRunAllowMail     BotRunAllowOutputs = "mail"
+	BotRunAllowTodo     BotRunAllowOutputs = "todo"
+)
+
+// Valid indicates whether the value is a known member of the BotRunAllowOutputs enum.
+func (e BotRunAllowOutputs) Valid() bool {
+	switch e {
+	case BotRunAllowChat:
+		return true
+	case BotRunAllowDocument:
+		return true
+	case BotRunAllowMail:
+		return true
+	case BotRunAllowTodo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExecutionIntrospectionCredential.
 const (
 	ExecutionIntrospectionCredentialCurrent ExecutionIntrospectionCredential = "current"
@@ -1041,8 +1065,23 @@ type BotPresenceReport struct {
 // BotPresenceReportStatus `working` is a bot that has a turn or a run in hand and waits for no person; one that waits is `online`.
 type BotPresenceReportStatus string
 
+// BotRunAllow Of a run that an automation began, which always has it: what its maker lets the bot use in the run (ADR-0320 decision 6), as the automation stands now. The connector answers a call in that run of a tool that is neither named here nor of an output named here as failed, before any other check, and one that is allowed still goes through the checks each call has. Empty lists allow nothing, as where the automation is gone. The bot's answer in the chat is no call and needs none. Absent of any other run, which nothing here bounds, and from a garam of before.
+type BotRunAllow struct {
+	// Outputs What the bot may make, each of them every tool that makes it. It is no closed list, and a value that is not known allows nothing.
+	Outputs []BotRunAllowOutputs `json:"outputs"`
+
+	// Tools The names of tools, as the bot's model reads them.
+	Tools []string `json:"tools"`
+}
+
+// BotRunAllowOutputs defines model for BotRunAllow.Outputs.
+type BotRunAllowOutputs string
+
 // BotRunState defines model for BotRunState.
 type BotRunState struct {
+	// Allow Of a run that an automation began, which always has it: what its maker lets the bot use in the run (ADR-0320 decision 6), as the automation stands now. The connector answers a call in that run of a tool that is neither named here nor of an output named here as failed, before any other check, and one that is allowed still goes through the checks each call has. Empty lists allow nothing, as where the automation is gone. The bot's answer in the chat is no call and needs none. Absent of any other run, which nothing here bounds, and from a garam of before.
+	Allow *BotRunAllow `json:"allow,omitempty"`
+
 	// Stands False once the run ended or was told to stop.
 	Stands bool `json:"stands"`
 }
@@ -1703,6 +1742,9 @@ type AdmitBotEnrollmentJSONRequestBody = BotEnrollmentBinding
 // ActivateBotJSONRequestBody defines body for ActivateBot for application/json ContentType.
 type ActivateBotJSONRequestBody = ActivationRequest
 
+// BeginBotChatTurnJSONRequestBody defines body for BeginBotChatTurn for application/json ContentType.
+type BeginBotChatTurnJSONRequestBody = BotChatTurnBeginning
+
 // ReplyBotChatJSONRequestBody defines body for ReplyBotChat for application/json ContentType.
 type ReplyBotChatJSONRequestBody = BotChatReplySubmission
 
@@ -1777,6 +1819,9 @@ type ServerInterface interface {
 	// AckBotChatForget Say that a deleted chat's conversation is forgotten.
 	// (DELETE /bots/{bot}/chat/forgets/{conversation})
 	AckBotChatForget(w http.ResponseWriter, r *http.Request, botGrn BotGrn, conversation string)
+	// BeginBotChatTurn Say that the bot is about to start on a turn that nobody typed.
+	// (POST /bots/{bot}/chat/turns/{turn}/begin)
+	BeginBotChatTurn(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string)
 	// ReplyBotChat Answer a chat turn in the conversation it came from.
 	// (POST /bots/{bot}/chat/turns/{turn}/reply)
 	ReplyBotChat(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string)
@@ -2263,6 +2308,41 @@ func (siw *ServerInterfaceWrapper) AckBotChatForget(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AckBotChatForget(w, r, botGrn, conversation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BeginBotChatTurn operation middleware
+func (siw *ServerInterfaceWrapper) BeginBotChatTurn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "turn" -------------
+	var turn string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "turn", r.PathValue("turn"), &turn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "turn", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BeginBotChatTurn(w, r, botGrn, turn)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3375,6 +3455,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat", wrapper.PollBotChat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/chat/forgets", wrapper.ListBotChatForgets)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/bots/{bot}/chat/forgets/{conversation}", wrapper.AckBotChatForget)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/begin", wrapper.BeginBotChatTurn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/runs/{run}", wrapper.GetBotRunState)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/work", wrapper.ReportBotChatWork)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/watch", wrapper.WatchBotChatTurn)

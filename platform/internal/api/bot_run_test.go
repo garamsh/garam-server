@@ -23,9 +23,10 @@ import (
 // heldRuns keeps what the routes asked of the runs, and answers run and
 // err.
 type heldRuns struct {
-	begun map[string]bool
-	fault error
-	since map[grn.GRN]time.Time
+	begun  map[string]bool
+	fault  error
+	starts []botrun.Start
+	since  map[grn.GRN]time.Time
 
 	run      botrun.Standing
 	askers   []string
@@ -38,6 +39,27 @@ type heldRuns struct {
 	// forgot is what was asked to be forgotten, each with whose it is.
 	forgot [][]grn.GRN
 }
+
+// The board of runs is the integration suite's to hold.
+func (h *heldRuns) Shown(context.Context, botrun.ShownQuery) ([]botrun.Shown, error) {
+	return nil, h.fault
+}
+
+func (h *heldRuns) Starts(context.Context, grn.GRN, []string) ([]botrun.Start, error) {
+	return h.starts, h.fault
+}
+
+func (h *heldRuns) One(context.Context, grn.GRN, grn.GRN, string, botrun.Viewer) (botrun.Shown, error) {
+	return botrun.Shown{}, botrun.ErrNotFound
+}
+
+func (h *heldRuns) ForStop(context.Context, grn.GRN, grn.GRN, string, grn.GRN) (botrun.ToStop, error) {
+	return botrun.ToStop{}, h.fault
+}
+
+func (h *heldRuns) Stop(context.Context, string) error { return h.fault }
+
+func (h *heldRuns) Restart(context.Context, string) error { return h.fault }
 
 func (r *heldRuns) Askers(context.Context, string) ([]string, error) { return r.askers, r.err }
 
@@ -93,7 +115,8 @@ type standingRuns struct {
 func (r *standingRuns) Asked(context.Context, string, grn.GRN, grn.GRN) ([]botrun.Asker, error) {
 	var asked []botrun.Asker
 	for _, who := range r.askers {
-		asked = append(asked, botrun.Asker{Who: who, Subject: who})
+		// The bot of the tests is member-sub's.
+		asked = append(asked, botrun.Asker{Who: who, Subject: who, Owns: who == userGRNOf("member-sub").String()})
 	}
 	return asked, nil
 }
@@ -172,7 +195,7 @@ func TestBeginBotRun_IsTheOwnersOwn(t *testing.T) {
 		`{"id":"` + id + `","after":"` + after + `","byPerson":true}`:  http.StatusBadRequest,
 		`{"id":"` + id + `","after":"` + after + `","byPerson":false}`: http.StatusBadRequest,
 		`{"id":"` + id + `","rows":["a"],"byPerson":true}`:             http.StatusBadRequest,
-		`{"id":"` + id + `","rows":["a"]}`:                             http.StatusNotFound,
+		`{"id":"` + id + `","rows":["a"]}`:                             http.StatusServiceUnavailable,
 	} {
 		assert.Equal(t, want, f.do(t, "POST", path, body, f.member).Code, body)
 	}

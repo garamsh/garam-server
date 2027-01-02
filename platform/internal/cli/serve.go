@@ -27,6 +27,7 @@ import (
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	automationpg "github.com/garamsh/garam-server/platform/internal/automation/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
@@ -49,6 +50,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/health"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
@@ -271,9 +273,17 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	outgoing, err := outgoingEmailSettings()
+	if err != nil {
+		return err
+	}
 	inbox = agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent)
 	calls = appconnpg.NewCalls(pool, documents)
 	tasks := taskpg.New(documents.Scoped(seal.Tasks))
+	starts, err := givenLimits()
+	if err != nil {
+		return err
+	}
 	documents.NameTaskErrands(tasks)
 	documents.WithNotices(tasks).WithTaskMoves(tasks)
 	issuer, err := identityIssuer(sessions, obs.logger,
@@ -380,7 +390,25 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	invitationMail, mailEvents, err := mailSetup(pool, console)
+	var outbound *agentemail.Outbound
+	var email emailEvents
+	if outgoing.outbox != nil {
+		sends := agentemailpg.NewSends(pool, documents, outgoing.limits, outgoing.stopAt, time.Now).
+			WithFiles(files.Store, emailRoom{documents})
+		outbound = &agentemail.Outbound{
+			Sends: sends, Standing: sends, Outbox: outgoing.outbox, Logger: obs.logger,
+			// A deployment that receives no email clears what sends left too.
+			Clear: agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent).ClearObjects,
+		}
+		if outbound.Returned, err = countReturns(obs.registry); err != nil {
+			return err
+		}
+		if err = countSends(obs.registry, sends); err != nil {
+			return err
+		}
+		email = emailEvents{topics: outgoing.eventTopics, take: outbound.TakeEvent}
+	}
+	invitationMail, mailEvents, err := mailSetup(pool, console, email)
 	if err != nil {
 		return err
 	}
@@ -415,6 +443,10 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	exportsServed, err := envBool(envOrgExports, "false")
+	if err != nil {
+		return err
+	}
+	staff, err := staffReaders()
 	if err != nil {
 		return err
 	}
@@ -472,7 +504,11 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
+		// A registered bot starts on what was given to it when its
+		// computer asks, by the rules a cluster's bot is held to.
+		WithDeskWork(givenwork.NewDesk(botrunpg.New(pool), tasks, starts)).
 		WithBotSwitches(botswitchpg.New(pool)).
+		WithAutomations(automationpg.New(documents.Scoped(seal.Words))).
 		WithPolicyRelay(countedRelay(relay, pool)).
 		WithMemberships(policyfeedpg.NewStore(pool)).
 		WithFence(fence).
@@ -519,6 +555,12 @@ func serveAPI(cmd *cobra.Command) error {
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
+	if outbound != nil {
+		srv.WithEmailSends(outbound)
+		go outbound.Sweep(ctx, sendsSweptEvery, func(err error) {
+			obs.logger.Warn("what was due of bots' sends was not all done", slog.String("error", err.Error()))
+		})
+	}
 	if domains != nil {
 		metrics, err := newEmailDomainMetrics(obs.registry)
 		if err != nil {
@@ -592,6 +634,11 @@ func serveAPI(cmd *cobra.Command) error {
 	if exportsServed {
 		srv.WithOrgExports(exports)
 	}
+	staffReads, err := serveStaff(ctx, srv, staff, pool, documents, yjsEngine, keys, files)
+	if err != nil {
+		return err
+	}
+	defer staffReads()
 	srv.WithPhotos(photos).WithPhotoUploads(photoUploads && files.Store != nil)
 	go photo.SweepEvery(ctx, photos, photo.Cleared, func(err error) {
 		obs.logger.Warn("old photos were not removed", slog.String("error", err.Error()))
@@ -840,6 +887,9 @@ const seatTasksMovedEvery = 10 * time.Second
 // the time a page's updates are kept (ADR-0380).
 const historyForgottenEvery = time.Hour
 
+// sendsSweptEvery is how often what is due of bots' sends is done.
+const sendsSweptEvery = time.Minute
+
 // webhooksForgottenEvery is how often `serve api` forgets what is past
 // the time a webhook's request is kept.
 const webhooksForgottenEvery = time.Hour
@@ -906,6 +956,9 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, notices map[strin
 			mux.Handle(route, notice)
 		}
 	}
+	if s, ok := srv.(*api.Server); ok {
+		s.MountStaff(mux, staffMiddlewares(o.logRequests)...)
+	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),
 		Middlewares: append([]apigen.MiddlewareFunc{managingOf(srv), closedOf(srv)}, APIMiddlewares(o.logRequests)...),
@@ -921,6 +974,12 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, notices map[strin
 // logged by logged.
 func APIMiddlewares(logged apigen.MiddlewareFunc) []apigen.MiddlewareFunc {
 	return []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations, api.RecordChanges, api.RecoverPanics, logged}
+}
+
+// staffMiddlewares is what the routes garam's staff read by run under.
+// They change nothing, and no outside words are marked of a person.
+func staffMiddlewares(logged func(http.Handler) http.Handler) []func(http.Handler) http.Handler {
+	return []func(http.Handler) http.Handler{api.RecoverPanics, logged}
 }
 
 // routerOf is the router srv's routes are kept in: api.Server leaves
@@ -982,6 +1041,7 @@ func boundedAPIBodies(next http.Handler) http.Handler {
 		// A byte past a part, which the route refuses in its own words.
 		"PUT /v1/orgs/{org}/cowork/uploads/{upload}/parts/{part}": cowork.PieceSize + 1,
 		"POST /v1/webhooks/{webhook}":                             webhook.MaxBody + 1,
+		"POST /v1/orgs/{org}/bots/{bot}/email/sends":              api.EmailSendBody,
 	}
 	files := http.NewServeMux()
 	for pattern := range limits {
@@ -1018,16 +1078,26 @@ func remoteAccess(value string) (on bool, accounts []grn.GRN, err error) {
 	if value == "true" || value == "false" {
 		return value == "true", nil, nil
 	}
+	accounts, ok := accountsOf(value)
+	if !ok {
+		return false, nil, errorx.New(errorx.KindInvalidArgument, string(envRemoteDevices)+" is true, false or the GRNs of accounts")
+	}
+	return true, accounts, nil
+}
+
+// accountsOf reads the GRNs of accounts with commas between them, and
+// answers false where one of them is none.
+func accountsOf(value string) ([]grn.GRN, bool) {
+	var accounts []grn.GRN
 	for _, part := range strings.Split(value, ",") {
 		account, err := grn.Parse(strings.TrimSpace(part))
 		if err != nil || account.Organization != grn.RootOwner || account.ServiceType != user.ServiceType ||
 			account.Ancestors != "" || account.Locator != "" {
-			return false, nil, errorx.New(errorx.KindInvalidArgument,
-				string(envRemoteDevices)+" is true, false or the GRNs of accounts")
+			return nil, false
 		}
 		accounts = append(accounts, account)
 	}
-	return true, accounts, nil
+	return accounts, true
 }
 
 // appleSettings is Sign in with Apple's configuration as the

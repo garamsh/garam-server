@@ -17,15 +17,31 @@ var _ orgexport.Part = (*Store)(nil)
 // WriteExport implements orgexport.Part: the bots of an organization,
 // how they look and what is declared for them.
 func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer) error {
+	return s.writeBots(ctx, org, "", w)
+}
+
+// WriteBot writes what the file has of one bot of org alone.
+func (s *Store) WriteBot(ctx context.Context, org, bot grn.GRN, w orgexport.Writer) error {
+	return s.writeBots(ctx, org, bot.String(), w)
+}
+
+// writeBots writes the records, looks and declarations of every bot of org, or of only where it is named.
+func (s *Store) writeBots(ctx context.Context, org grn.GRN, only string, w orgexport.Writer) error {
 	const op = "read an organization's bots for its file"
 	if err := orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/bots.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
-		rows, err := s.q.ExportBots(ctx, db.ExportBotsParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
+		rows, err := s.q.ExportBots(ctx, db.ExportBotsParams{OrgGrn: org.String(), After: after, Only: only, Most: orgexport.PageSize})
 		return orgexport.AsRows(rows), pgxerr.Classify(err, op, nil, nil)
 	}); err != nil {
 		return err
 	}
 	if err := orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/bot-looks.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
-		rows, err := s.q.ExportLooks(ctx, db.ExportLooksParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
+		rows, err := s.q.ExportLooks(ctx, db.ExportLooksParams{OrgGrn: org.String(), After: after, Only: only, Most: orgexport.PageSize})
+		return orgexport.AsRows(rows), pgxerr.Classify(err, op, nil, nil)
+	}); err != nil {
+		return err
+	}
+	if err := orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/bot-answerers.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
+		rows, err := s.q.ExportAnswerers(ctx, db.ExportAnswerersParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
 		return orgexport.AsRows(rows), pgxerr.Classify(err, op, nil, nil)
 	}); err != nil {
 		return err
@@ -34,7 +50,7 @@ func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer
 		var out []orgexport.Row
 		var shut []orgexport.Item
 		err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
-			rows, err := s.q.WithTx(tx).ExportDeclarations(ctx, db.ExportDeclarationsParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
+			rows, err := s.q.WithTx(tx).ExportDeclarations(ctx, db.ExportDeclarationsParams{OrgGrn: org.String(), After: after, Only: only, Most: orgexport.PageSize})
 			if err != nil {
 				return pgxerr.Classify(err, op, nil, nil)
 			}

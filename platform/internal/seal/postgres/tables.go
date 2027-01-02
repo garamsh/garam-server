@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
@@ -16,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	"github.com/garamsh/garam-server/platform/internal/staffaccess"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
@@ -97,6 +99,20 @@ func baseTables() []Table {
 			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id",
 			Columns: []Column{{"file_key", orgexport.ColumnKey, AsGiven}}, Scope: &seal.Exports,
 		},
+		// Why an owner let garam's staff read, which was never in
+		// plaintext.
+		{
+			Name: "staff_grants", From: "staff_grants t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id",
+			Columns: []Column{{"reason", staffaccess.ColumnReason, AsGiven}}, Scope: &seal.StaffGrants,
+		},
+		// What people have clusters' bots do at set times, which was never
+		// in plaintext.
+		{
+			Name: "bot_automations", From: "bot_automations t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "concat_ws(' ', t.org_grn, t.id, t.bot_grn, t.maker_grn)",
+			Columns: []Column{{"words", automation.ColumnWords, AsGiven}}, Scope: &seal.Words,
+		},
 		// An organization's tasks, which were never in plaintext.
 		{
 			Name: "tasks", From: "tasks t", Lock: "t", Stays: true,
@@ -153,6 +169,21 @@ func baseTables() []Table {
 			Key: "t.email_id || ' ' || t.number", Row: "t.org_grn || ' ' || t.number",
 			Match:   "(t.email_id, t.number) = (split_part($1, ' ', 1)::uuid, split_part($1, ' ', 2)::integer)",
 			Columns: []Column{{"file_key_sealed", agentemail.ColumnFileKey, AsGiven}}, Scope: &seal.Emails,
+		},
+		{
+			Name: "email_sends", From: "email_sends t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.key", Key: "t.key", Sub: "0", Row: "t.org_grn",
+			Columns: []Column{{"content_sealed", agentemail.ColumnSend, AsGiven}}, Scope: &seal.Emails,
+		},
+		{
+			Name: "email_send_attachments", From: "email_send_attachments t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.send_key::text", TextKey: true, Sub: "0",
+			Key: "t.send_key || ' ' || t.number", Row: "t.org_grn || ' ' || t.number",
+			Match: "(t.send_key, t.number) = (split_part($1, ' ', 1)::uuid, split_part($1, ' ', 2)::integer)",
+			Columns: []Column{
+				{"what_sealed", agentemail.ColumnSendAttachment, AsGiven},
+				{"file_key_sealed", agentemail.ColumnSendFileKey, AsGiven},
+			}, Scope: &seal.Emails,
 		},
 		ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", Col("body", chat.ColumnMessage, AsText)),
 		ofMessages("org_chat_settings", "''", Col("name", chat.ColumnChatName, AsText)),

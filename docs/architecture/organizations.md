@@ -85,18 +85,20 @@ routes are garam's `api/openapi.yaml` §seat, in
   gives them to the bot, an approval of before too. A bot that writes to
   one is asked `iam:message.send` of the organization and of each of the
   seat's teams. A seat that is deleted sends each back.
-- **A task may name an empty seat,** and its page is shared with nobody
-  for it. One that names a filled seat goes to the bot in it. A sweep
-  every ten seconds (`MoveSeatTasks`) gives the open tasks of a seat to
-  the bot that came, in the name of who confirmed it and by their right
-  to share each page, and those of a deleted seat back to who gave them.
-  It goes on where it stopped. A page that fails is looked at again for
-  about a day, and keeps back no other. A task that may not go there
-  stays, or is with nobody where the seat is gone, and its giver has one
-  message of all such tasks of theirs. A bot's owner has it in the bot's
-  place. A seat's open tasks are listed to who may read their pages
-  (`listBotSeatTasks`), which tells nothing of the others: what one may
-  read is asked by the pages' identifiers, before any page is opened.
+- **A task may name an empty seat.** One that names a filled seat goes
+  to the bot in it. A sweep every ten seconds (`MoveSeatTasks`) gives
+  the open tasks of a seat to the bot that came, and those of a deleted
+  seat back to who asked for them, or else to who is accountable. Each is
+  an assignment as a person makes one, in the name of who confirmed the
+  bot or deleted the seat, and asks no right of anybody
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+  decision 11). It goes on where it stopped, and a task that fails is
+  looked at again for about a day and keeps back no other. One that may
+  not go to the bot stays, and who asked for it has one message of all
+  such tasks of theirs; a bot's owner has it in the bot's place. A seat's
+  open tasks are listed to who may read each (`listBotSeatTasks`), which
+  tells nothing of the others. An organization whose tasks are not moved
+  has none on its seats.
 
 Each registration has its seat, and the operations below, which write
 none, are followed by triggers on `registered_bots` that keep it in step.
@@ -713,13 +715,17 @@ How the file is made:
   `another-organization`, and a message that was refused does not say
   whom it was to. The refusals of a day that were counted and not kept are
   one line, `refusals-not-kept`.
-- **Email is not in it yet**: it comes with its tables (ADR-0476).
+- **Email is in it** (ADR-0476): the domains, addresses, settings,
+  readers and who is stopped among the organization's, the threads and a
+  line for each email received and sent under `email/`, and beside them
+  one `.eml` file for each that is not spam and not held. Each counts
+  towards the file's bound.
 - The file is a ZIP that a person opens and a program reads. A page is
   Markdown, with `.page.json` beside it for its values and
   `.comments.json` for its comments, and a folder of its name holds what
   is under it. Its form has a version, and tests compare a made file, and
   the names of the files and fields that the parts write, with what is
-  kept. Its `README.txt` says what is not built yet.
+  kept. Its `README.txt` says what is not in it.
 - It holds at most 100,000 files whose names have 32 MiB together, as
   the names are in memory until the last is written. One past that fails
   and is not tried again.
@@ -736,12 +742,82 @@ How the file is made:
 - What one may hold is what an organization's files and pages may hold
   together, and it counts towards neither.
 
-**Decided, not built: an owner allows garam's staff to read** (ADR-0479).
-`staff_grants` has what an owner allowed garam's staff to read,
-teams' documents and bots and single tasks, and until when, 7 days at
-most. Without one the staff routes answer 404. A bot's instructions,
-declarations and the messages of orders, in plaintext today, are sealed
-before staff access is offered.
+**An owner allows garam's staff to read** (ADR-0479 decisions 10 to 12).
+`platform/internal/staffaccess` keeps a row of `staff_grants` for each
+time: who allowed it, why, when it began and when it ends. The routes
+under `/orgs/{org}/staff-grants` answer 404, to an owner too, where the
+deployment names no staff
+([deployment-needs.md](./deployment-needs.md) §Garam staff access).
+
+- **It is an owner's in person**, as a download is: `ownersSession`, in
+  the browser's cookie, signed in within 10 minutes. Any owner lists the
+  grants and ends one, in any session and with no new sign-in.
+  In the console it is "Garam staff access" in an owner's General, which
+  shows nothing of it where the routes answer 404.
+- **It names what it opens.** `staff_grant_scopes` has of a team or a
+  project its documents, its bots or both, and a task by its ID. A team
+  opens no task. What the organization does not have is refused 404.
+  One who allows a task they may not read is answered its ID and no
+  title.
+- **It ends by itself**, 1, 3 or 7 days after it began. The database says
+  when it begins, by its own clock. It refuses a row with no end or a
+  later one, and any change of a row but its end. What it opens is
+  written in the transaction that makes it, and a later one adds nothing.
+  A change ends the grant and makes another.
+- **It ends at once where who allowed it is no owner who may act any
+  more**: given another role, suspended, or gone. A trigger on
+  `org_members` ends it, whichever way that came about, and writes garam's
+  own line `staff_access_ended` in `org_changes`.
+- The reason is sealed under the organization's space key. One that does
+  not open is left out, and the grant is listed and ended all the same.
+- Each act is a line of `org_changes`, and an Inbox row of the kind
+  `company` for every owner and administrator who is not suspended, who
+  did it among them.
+- **What staff are answered is a line of `staff_reads`**
+  ([audit.md](./audit.md)).
+- A company's file has both, as `records/staff-grants.jsonl` and
+  `records/staff-reads.jsonl`. The rows go with their organization.
+- **Restoring a backup ends every grant**, as it ends every sign-in: one
+  that was ended since the backup would stand again.
+
+**Garam's staff read what a grant opens by routes of their own**, all
+`GET` under `/v1/staff/orgs/{org}/`. They are garam-server's and not in
+the contract. One table names them (`staffRoutes` in
+`platform/internal/api/staff_read.go`) and one function, `staffMay`,
+decides each:
+
+- **Who**: an account `GARAM_STAFF_READERS` names, in a browser of its
+  own, signed in within 12 hours, with a name set. A bearer token is no
+  such session, and neither is a request another site made.
+- **What**: what a grant opens at that moment, by the database's clock.
+  No policy is asked, no role counts and nothing is remembered. Every
+  refusal is the answer of a path that does not exist.
+- **Being staff opens no other route.** Each of them answers a member of
+  staff what it answers a stranger.
+
+| Path after the organization | What it answers | What opens it |
+|---|---|---|
+| `access` | what is open there, until when | any grant |
+| `groups/{thing}/documents`, `projects/{thing}/documents` | the pages and files shared with it by name or through a page above, by ID and title | its documents |
+| `documents/{document}`, its `comments` and its `file` | a page's text, values and sheet, its comments, its file | the documents of a team or project it is shared with |
+| `tasks/{task}` | the task as the company's file has it | that task |
+| `groups/{thing}/bots`, `projects/{thing}/bots` | the bots that stand in it | its bots |
+| `bots/{bot}`, its `runs` and its `records` | what it is set to, when it ran and for whom, what it changed and called | the bots of a team or project it stands in |
+
+- A person's own bot stands in a team only where its owner does too. A
+  team or a project made again under the same name is another one than
+  the grant named.
+- The runs are those that who may configure the bot is listed: of one
+  that a person's own words began, only that it runs.
+- No answer has a word of a chat or an email, or names a task by its
+  title. What a page or a task links is named by its ID and asked for by
+  itself.
+- A list answers 100 things and a `next`, which `after` takes.
+- A file is answered in pieces, and the request is decided again before
+  each. One whose grant ends is cut within a piece, or goes on under a
+  line of its own where another grant opens the file.
+- They read over four connections of their own, whose every transaction
+  the database holds to reading. The line is written beside them.
 
 ## Kept secrets
 

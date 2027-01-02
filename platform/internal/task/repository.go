@@ -18,6 +18,7 @@ import (
 // page's.
 type Repository interface {
 	ErrandStore
+	SeatStore
 
 	// Open refuses an organization whose tasks are not here: [ErrNotFound]
 	// where they are not.

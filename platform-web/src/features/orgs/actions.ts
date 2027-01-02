@@ -20,6 +20,13 @@ export {
   deleteInstance,
   type DeleteInstanceState,
 } from "./api/delete-instance";
+export {
+  checkEmailDomain,
+  connectEmailDomain,
+  removeEmailDomain,
+  type ConnectEmailDomainState,
+  type EmailDomainWriteState,
+} from "./api/email-domain-writes";
 export { installApp, type InstallAppState } from "./api/install-app";
 export {
   cancelOrgExport,
@@ -28,6 +35,18 @@ export {
   type DeleteOrgExportState,
   type OrgExportWrite,
 } from "./api/org-export-writes";
+export {
+  readMyTasks,
+  readTaskOfLink,
+  type ReadableTask,
+} from "./api/readable-tasks";
+export {
+  allowStaffAccess,
+  endStaffAccess,
+  type EndStaffAccessState,
+  type StaffGrantRequest,
+  type StaffGrantWrite,
+} from "./api/staff-grant-writes";
 export {
   putBotPlugins,
   readPluginVersions,
@@ -65,6 +84,13 @@ export {
   setBotConnection,
   type BotConnectorState,
 } from "./api/bot-connection-writes";
+export {
+  nameBotEmailResponsible,
+  setBotEmail,
+  type BotEmailProblem,
+  type BotEmailState,
+  type NameResponsibleState,
+} from "./api/bot-email-writes";
 export { setBotLook, type SetBotLookState } from "./api/declared-bot-look";
 export {
   deleteConnection,

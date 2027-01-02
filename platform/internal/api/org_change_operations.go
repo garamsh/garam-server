@@ -4,12 +4,15 @@ package api
 // (ADR-0473 decision 9), with the kind of line they are and the tables
 // whose rows it changes. An operation naming no table writes its rows
 // otherwise: a membership through the triggers of ADR-0201, a skill, a
-// connection or a download of the company's data through its store, and bot hosting, which is a rule of the
+// connection, a download of the company's data and somebody else's
+// automation through its store, and bot hosting, which is a rule of the
 // policy service, through [Server.recordChange].
 var recordedOperations = map[string]recordedOperation{
 	"POST /v1/orgs":                                                                                      {id: "createOrg", kind: "organization"},
 	"PUT /v1/orgs/{org}/services":                                                                        {id: "setOrgService", kind: "organization", tables: []string{"org_services"}},
 	"PUT /v1/orgs/{org}/bot-work":                                                                        {id: "updateOrgBotWork", kind: "organization", tables: []string{"orgs"}},
+	"PATCH /v1/orgs/{org}/bots/{bot}/automations/{automation}":                                           {id: "updateBotAutomation", kind: "bots"},
+	"DELETE /v1/orgs/{org}/bots/{bot}/automations/{automation}":                                          {id: "deleteBotAutomation", kind: "bots"},
 	"PATCH /v1/orgs/{org}/bots/{bot}/work":                                                               {id: "updateBotWork", kind: "bots", tables: []string{"bot_work_settings"}},
 	"PATCH /v1/orgs/{org}":                                                                               {id: "updateOrg", kind: "organization", tables: []string{"orgs"}},
 	"PATCH /v1/orgs/{org}/members/{member}":                                                              {id: "updateOrgMember", kind: "members"},
@@ -26,6 +29,9 @@ var recordedOperations = map[string]recordedOperation{
 	"DELETE /v1/orgs/{org}/exports/{export}":                                                             {id: "deleteOrgExport", kind: "organization", tables: []string{"org_exports"}},
 	"POST /v1/orgs/{org}/exports/{export}/cancellation":                                                  {id: "cancelOrgExport", kind: "organization", tables: []string{"org_exports"}},
 	"GET /v1/orgs/{org}/exports/{export}/file":                                                           {id: "downloadOrgExport", kind: "organization"},
+	"POST /v1/orgs/{org}/staff-grants":                                                                   {id: "allowStaffAccess", kind: "organization", tables: []string{"staff_grants"}},
+	"PUT /v1/orgs/{org}/staff-grants/{grant}":                                                            {id: "changeStaffAccess", kind: "organization", tables: []string{"staff_grants"}},
+	"DELETE /v1/orgs/{org}/staff-grants/{grant}":                                                         {id: "endStaffAccess", kind: "organization", tables: []string{"staff_grants"}},
 	"POST /v1/orgs/{org}/groups":                                                                         {id: "createGroup", kind: "teams", tables: []string{"groups"}},
 	"PATCH /v1/orgs/{org}/groups/{group}":                                                                {id: "updateGroup", kind: "teams", tables: []string{"groups"}},
 	"DELETE /v1/orgs/{org}/groups/{group}":                                                               {id: "deleteGroup", kind: "teams", tables: []string{"groups"}},
@@ -88,9 +94,11 @@ var recordedOperations = map[string]recordedOperation{
 	"PUT /v1/orgs/{org}/slack/channels/{channel}/unnamed":                                                {id: "setSlackChannelUnnamed", kind: "bots", tables: []string{"slack_channels"}},
 	"PUT /v1/orgs/{org}/connections/{connection}/allow-list":                                             {id: "putConnectionAllowList", kind: "connectors", tables: []string{"connection_bots"}},
 	"POST /v1/orgs/{org}/email-domains":                                                                  {id: "connectEmailDomain", kind: "organization"},
+	"POST /v1/orgs/{org}/email-returns/removal":                                                          {id: "removeEmailReturn", kind: "organization"},
 	"DELETE /v1/orgs/{org}/email-domains/{domain}":                                                       {id: "removeEmailDomain", kind: "organization"},
 	"PUT /v1/orgs/{org}/bots/{bot}/email":                                                                {id: "setBotEmail", kind: "organization"},
 	"PUT /v1/orgs/{org}/bots/{bot}/email/responsible":                                                    {id: "nameBotEmailResponsible", kind: "organization"},
+	"POST /v1/orgs/{org}/bots/{bot}/email/sends/{send}/answer":                                           {id: "answerBotEmailSend", kind: "organization"},
 	"PUT /v1/orgs/{org}/bots/{bot}/connections/{connection}":                                             {id: "setBotConnection", kind: "connectors", tables: []string{"connection_bots"}},
 	"DELETE /v1/orgs/{org}/bots/{bot}/connections/{connection}":                                          {id: "removeBotConnection", kind: "connectors", tables: []string{"connection_bots"}},
 	"PUT /v1/orgs/{org}/bots/{bot}/answerer":                                                             {id: "setBotAnswerer", kind: "bots", tables: []string{"bot_answerers"}},

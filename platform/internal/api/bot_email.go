@@ -36,6 +36,12 @@ func (s *Server) GetBotEmail(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
+	// A deployment with no mail service is told apart from an organization
+	// with no domain.
+	if s.emailDomains == nil {
+		writeError(w, agentemail.ErrUnconfigured)
+		return
+	}
 	set, err := s.emailRecipients.Read(r.Context(), o, bot)
 	if err != nil {
 		writeError(w, err)
@@ -68,7 +74,14 @@ func (s *Server) botOwnEmail(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.BotEmail{On: set.On, Available: &available, Addresses: emailAddresses(set.Addresses)})
+	stopped, err := s.sendingStopped(r.Context(), o)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.BotEmail{
+		On: set.On, Available: &available, Addresses: emailAddresses(set.Addresses), SendingStopped: stopped,
+	})
 }
 
 // emailMember is the person of a session who is a member of the
@@ -163,6 +176,10 @@ func (s *Server) writeBotEmail(w http.ResponseWriter, r *http.Request, u *user.U
 	}
 	out.Available, out.Value, out.Addresses, out.Readers = &available, &value, emailAddresses(set.Addresses), &readers
 	out.MayRead, out.MayConfigure = &mayRead, &mayConfigure
+	if out.SendingStopped, err = s.sendingStopped(r.Context(), c.org); err != nil {
+		writeError(w, err)
+		return
+	}
 	if mayConfigure {
 		version := int(set.Version)
 		out.Version, out.Domains = &version, &domains

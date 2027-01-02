@@ -379,7 +379,8 @@ func TestAccountClosing_ReachesNoOtherRoute(t *testing.T) {
 		req.AddCookie(cookie)
 		rec := httptest.NewRecorder()
 		f.handler.ServeHTTP(rec, req)
-		ofBots := strings.Contains(op.Path, "/registered-bots/") || strings.Contains(op.Path, "/me/errands/")
+		ofBots := strings.Contains(op.Path, "/registered-bots/") || strings.Contains(op.Path, "/me/errands/") ||
+			op.ID == "sendBotEmail"
 		// A reader token is no session, and reads nothing of a closing
 		// account.
 		if (ofBots || op.ID == "listRemoteWaiting") && rec.Code == http.StatusUnauthorized {

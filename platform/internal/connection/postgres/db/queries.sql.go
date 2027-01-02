@@ -274,6 +274,18 @@ func (q *Queries) CallOfRequest(ctx context.Context, arg CallOfRequestParams) (C
 	return i, err
 }
 
+const cancelCallsOfRunAskerGone = `-- name: CancelCallsOfRunAskerGone :exec
+UPDATE connection_calls SET revision = revision + 1, ended_at = now(), state = 'canceled', reason = 'asker_gone'
+WHERE run_id = $1 AND state = 'waiting' AND ended_at IS NULL
+`
+
+// What waits in a run that is stopped for who asked in it ends saying
+// so, and not as a stop a person pressed.
+func (q *Queries) CancelCallsOfRunAskerGone(ctx context.Context, runID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, cancelCallsOfRunAskerGone, runID)
+	return err
+}
+
 const claimConnectionTools = `-- name: ClaimConnectionTools :execrows
 INSERT INTO connection_tools (org_grn, name, claimed_at)
 VALUES ($1, $2, $3::timestamptz)

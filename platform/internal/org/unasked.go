@@ -8,7 +8,6 @@ import "slices"
 // name out.
 var unasked = []string{
 	"iam:email.read",
-	"iam:email.send",
 }
 
 // IsUnasked reports whether a is declared and no operation asks it yet.

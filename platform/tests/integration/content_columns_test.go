@@ -19,14 +19,15 @@ import (
 // sealedOfTheBase are columns of the base that hold sealed values
 // themselves, beside those sealedInPlace names.
 var sealedOfTheBase = []string{
-	"bot_chat_cards.sealed", "bot_chat_steps.output", "bot_chat_steps.words", "bot_chat_works.name", "connection_calls.answered", "connection_calls.asked", "kept_secrets.answer", "org_exports.file_key", "slack_words.said", "user_photos.photo_key",
+	"bot_automations.words", "bot_chat_cards.sealed", "bot_chat_steps.output", "bot_chat_steps.words", "bot_chat_works.name", "connection_calls.answered", "connection_calls.asked", "kept_secrets.answer", "org_exports.file_key", "slack_words.said", "staff_grants.reason", "user_photos.photo_key",
 }
 
 // sealedOfTheirOwn are the tables with a sealed column that sealedTables
 // leaves out, as a test of their own fills each: a person's webhooks and
 // what waits at them, the titles of what a bot works on, the
-// addresses of an organization's bots and the email that came for them.
-var sealedOfTheirOwn = []string{"webhooks", "webhook_requests", "bot_work_names", "email_addresses", "email_org_states", "emails", "email_attachments"}
+// addresses of an organization's bots and the email that came for and
+// went from them.
+var sealedOfTheirOwn = []string{"webhooks", "webhook_requests", "bot_work_names", "email_addresses", "email_org_states", "emails", "email_attachments", "email_sends", "email_send_attachments"}
 
 // contentInPlaintext are the columns of content that are not sealed, by
 // why each is not.
@@ -66,12 +67,13 @@ bot_activations: bot_grn request_id generation audience_grn grant_id operation_r
 bot_answerers: org_grn bot_grn person_grn
 bot_assignments: bot_grn assignee_grn
 bot_availability: bot_id status reason
+bot_automations: org_grn bot_grn maker_grn every at_time time_zone off_because
 bot_chat_cards: org_grn bot_grn person_grn kind state revision question_id
 bot_chat_contexts: org_grn bot_grn person_grn
 bot_chat_forgets: org_grn bot_grn
 bot_chat_gone_turns: bot_grn
 bot_chat_steps: step_id parent_id state
-bot_chat_turns: org_grn bot_grn traceparent claim_holder
+bot_chat_turns: org_grn bot_grn traceparent claim_holder kind
 bot_declaration_heads: instance_grn
 bot_declaration_ids: id
 bot_declarations_before_018: declaration_id
@@ -88,7 +90,7 @@ bot_recoveries: bot_grn request_id operation_ref body_sha256
 bot_reports: instance_grn
 bot_run_askers: who_grn
 bot_run_places: instance_grn bot_grn
-bot_runs: org_grn bot_grn kind instance_grn ended
+bot_runs: org_grn bot_grn kind instance_grn ended conversation
 bot_seat_moves: seat_grn org_grn what by_grn about_grn request_id bot_grn
 bot_seat_request_rights: request_id right_id kind resource role
 bot_seat_requests: id seat_grn began member_grn by_grn bot_grn pc_id ended_as
@@ -125,6 +127,11 @@ email_domains: org_grn name proof records state changes found connected_by
 email_object_deletions: object org_grn
 email_org_states: org_grn
 email_readers: org_grn bot_grn reader_grn
+email_returns: org_grn address_digest kind
+email_send_addresses: org_grn bot_grn address_digest returned report
+email_send_attachments: org_grn
+email_sending_states: org_grn
+email_sends: org_grn bot_grn state why request_digest service_id asked_by
 email_settings: org_grn bot_grn value
 email_take_failures: source_id org_grn bot_grn
 email_thread_ids: org_grn bot_grn id_digest
@@ -226,6 +233,9 @@ slack_words: org_grn ts user_grn
 slack_words_given: org_grn bot_grn
 slack_words_gone: ts
 slack_workspaces: team_id org_grn name bot_user
+staff_grant_scopes: thing_grn opens
+staff_grants: org_grn allowed_by ended_by
+staff_reads: org_grn staff_grn staff_name item_grn kind
 store_files: owner_grn role media_type
 user_photos: id user_grn
 user_sign_ins: kind value_hash user_grn address_hash
@@ -256,7 +266,7 @@ func TestContentColumns_EachIsSealedOrNamed(t *testing.T) {
 	rows, err := pool(t).Query(t.Context(), `SELECT table_name || '.' || column_name FROM information_schema.columns
 			JOIN information_schema.tables USING (table_schema, table_name)
 		WHERE table_type = 'BASE TABLE' AND table_schema = 'public'
-		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool', 'date', 'numeric', 'float8', 'interval')`)
+		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool', 'date', 'numeric', 'float8', 'interval', 'xid8')`)
 	require.NoError(t, err)
 	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)

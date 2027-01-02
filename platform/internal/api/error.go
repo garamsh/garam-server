@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/livechannel"
 	"github.com/garamsh/garam-server/platform/internal/mail"
@@ -176,6 +177,10 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	var retry *document.RetryError
 	if errors.As(err, &retry) {
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(retry.After.Seconds())))))
+	}
+	var limited *botrun.Limited
+	if errors.As(err, &limited) {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(limited.After.Seconds())))))
 	}
 	var begun *orgexport.LimitError
 	if errors.As(err, &begun) {

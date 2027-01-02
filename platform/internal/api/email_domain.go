@@ -98,7 +98,12 @@ func (s *Server) ListEmailDomains(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	out := apigen.EmailDomainPage{Domains: []apigen.EmailDomain{}}
+	stopped, err := s.sendingStopped(r.Context(), o)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := apigen.EmailDomainPage{Domains: []apigen.EmailDomain{}, SendingStopped: stopped}
 	if len(domains) > page.Size {
 		domains = domains[:page.Size]
 		next := listfilter.Cursor{ID: domains[len(domains)-1].ID.String()}.Token()

@@ -19,11 +19,28 @@ export {
 } from "./agent-directory";
 export { CONNECTOR } from "./connector-app";
 export {
+  getEmailDomain,
+  lookupEmailDomains,
+  type EmailDomain,
+  type EmailRecord,
+} from "./api/email-domains";
+export {
+  getBotEmail,
+  lookupUnownedEmail,
+  type BotEmail,
+  type UnownedEmail,
+} from "./api/bot-email";
+export {
   lookupOrgExportPassed,
   lookupOrgExports,
   type OrgExport,
   type OrgExportPassed,
 } from "./api/org-exports";
+export {
+  lookupStaffGrants,
+  type StaffGrant,
+  type StaffGrantOpens,
+} from "./api/staff-grants";
 export {
   getApp,
   getInstallation,

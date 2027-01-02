@@ -405,7 +405,7 @@ func TestSlackLink_IsInTheAccessLogAndTheCompanysFile(t *testing.T) {
 		w, store := newExportWorld(t, "slackfile"), memory.New()
 		linksSomebody(t, w.pool, w.org, w.sender)
 		e := w.prepare(t)
-		w.serve(t, store, cli.CompanyParts(w.pool, documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)), companyRules{})...)
+		w.serve(t, store, cli.CompanyParts(w.pool, documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)), memory.New(), companyRules{})...)
 		w.becomes(t, e.ID, orgexport.Ready)
 		files := w.unpack(t, store, e.ID)
 		for _, event := range []string{"slack_linked", "slack_unlinked"} {

@@ -15,6 +15,7 @@ import (
 
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
@@ -353,6 +354,10 @@ func TestConnectionCall_AnAskIsCanceledWithItsWork(t *testing.T) {
 		}},
 		"an asker gone": {reason: connection.ReasonAskerGone, press: true, ends: func(t *testing.T, w *callsWorld) {
 			require.NoError(t, orgpg.New(w.pool).RemoveMember(ctx, w.acme, w.cal, org.RoleMember))
+		}},
+		"an asker the pass refuses": {reason: connection.ReasonAskerGone, ends: func(t *testing.T, w *callsWorld) {
+			require.NoError(t, botrun.Recheck(ctx, botrunpg.New(w.pool),
+				func(context.Context, grn.GRN, grn.GRN) (bool, error) { return false, nil }))
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {

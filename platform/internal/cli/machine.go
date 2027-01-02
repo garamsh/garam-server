@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/cobra"
@@ -22,17 +23,22 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/asking"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/automation"
+	automationpg "github.com/garamsh/garam-server/platform/internal/automation/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botswitch"
+	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/health"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	identitypg "github.com/garamsh/garam-server/platform/internal/identity/postgres"
@@ -54,10 +60,12 @@ import (
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
 	connectionspec "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // newServeMachineCommand constructs `garam serve machine`: the
@@ -104,6 +112,10 @@ func serveMachine(cmd *cobra.Command) error {
 	}
 
 	registrationLimit, err := instanceRegistrationLimit()
+	if err != nil {
+		return err
+	}
+	starts, err := givenLimits()
 	if err != nil {
 		return err
 	}
@@ -210,6 +222,12 @@ func serveMachine(cmd *cobra.Command) error {
 		obs.logger.Warn("bot run sweep failed", slog.String("error", err.Error()))
 	})
 
+	// A run is stopped once somebody who asked in it may no longer give
+	// its bot work (ADR-0475 decision 11).
+	go botrun.RunRecheck(ctx, botrunpg.New(pool), givenwork.MayStill(decisions), botrun.Sweep, func(err error) {
+		obs.logger.Warn("asking again who asked for bot runs failed", slog.String("error", err.Error()))
+	})
+
 	// A connector asks this listener for an app connection's token, so
 	// it reads the connections as `serve api` does (garam ADR-0344).
 	connectionKey, err := connectionSealer()
@@ -249,6 +267,7 @@ func serveMachine(cmd *cobra.Command) error {
 		Delivery:                  message.Config{Wakes: messageWakes},
 		BotAccessTokenLifetime:    tokenLifetime,
 		InstanceRegistrationLimit: registrationLimit,
+		GivenLimits:               starts,
 		DeclarationWakes:          wakes,
 		TurnWakes:                 turnWakes,
 		TurnArrivals:              turnArrivals,
@@ -274,6 +293,14 @@ func serveMachine(cmd *cobra.Command) error {
 		return err
 	}
 	defer stopOps()
+
+	// The automations that are due begin in the chats of those who made
+	// them, once however many processes look (ADR-0475 decision 13).
+	if decisions != nil {
+		go automation.RunDue(ctx, automations(pool, spaceKeys), givenwork.MayStill(decisions), automation.LookEvery, func(err error) {
+			obs.logger.Warn("automations that are due were not started", slog.String("error", err.Error()))
+		})
+	}
 
 	// A probe holds no certificate and reaches no route on the TLS
 	// listener, and losing this one must not take that one down.
@@ -342,6 +369,9 @@ type MachineConfig struct {
 	// registrations per client address per minute; zero takes the app
 	// package's default (REG-8).
 	InstanceRegistrationLimit int
+	// GivenLimits bound how much given work begins in an hour (garam
+	// ADR-0481 decision 16); a zero one takes the ADR's number.
+	GivenLimits botrun.Limits
 	// TurnWakes is where a request held on a chat turn waits for the turn
 	// to be written. Nil holds each until its wait ends.
 	TurnWakes *chat.TurnWakes
@@ -521,7 +551,8 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithCredentialAudit(auditpg.NewCredentialStore(pool)).
 		WithSendPolicy(cfg.Decisions, recordStore, registrationpg.New(pool, cfg.SpaceKeys)).
 		WithBotAvailability(cfg.Availability).
-		WithBotRuns(botrunpg.New(pool)).
+		WithBotRuns(botrunpg.New(pool), automationpg.New(cfg.SpaceKeys.Scoped(seal.Words))).
+		WithGivenWork(givenWork(pool, cfg)).
 		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys).WithArrivals(cfg.TurnArrivals)).
 		WithChatCards(chatpg.NewCards(cfg.SpaceKeys)).
 		WithSuggestions(cfg.Suggestions).
@@ -753,3 +784,38 @@ func transitSettings(key envName) (*transit.Settings, error) {
 // time, so a token is usable at once on a peer or a database whose
 // clock trails this process's. It moves the start alone.
 const tokenBackdate = time.Minute
+
+// switchHolds asks the two switches whether they hold what starts by
+// itself for a bot.
+func switchHolds(pool *pgxpool.Pool) botrunpg.Holds {
+	switches := botswitchpg.New(pool)
+	return func(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (bool, error) {
+		held, err := switches.Held(ctx, tx, keys, org, bot)
+		return held != botswitch.HeldNone, err
+	}
+}
+
+// givenWork starts the bots on what was given to them, where no switch
+// holds them.
+func givenWork(pool *pgxpool.Pool, cfg MachineConfig) *givenwork.Service {
+	holds := switchHolds(pool)
+	return givenwork.New(
+		botrunpg.New(pool).WithHolds(cfg.SpaceKeys, holds),
+		taskpg.New(cfg.SpaceKeys.Scoped(seal.Tasks)).WithHolds(holds),
+		cfg.GivenLimits).
+		WithAutomations(automations(pool, cfg.SpaceKeys), chatpg.New(pool, cfg.SpaceKeys))
+}
+
+// automations are those of the clusters' bots, with the switches that
+// hold them.
+func automations(pool *pgxpool.Pool, keys *sealpg.KeySpace) *chatpg.Automations {
+	return chatpg.NewAutomations(chatpg.New(pool, keys), automationpg.New(keys.Scoped(seal.Words)), chatSwitches{botswitchpg.New(pool)})
+}
+
+// chatSwitches are the switches, with whether a bot is on a
+// subscription, which holds it as one that is off.
+type chatSwitches struct{ *botswitchpg.Store }
+
+func (chatSwitches) OnSubscription(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (bool, error) {
+	return botpg.OnSubscriptionIn(ctx, tx, keys, org, bot)
+}

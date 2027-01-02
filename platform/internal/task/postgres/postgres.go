@@ -30,10 +30,16 @@ type Keys interface {
 	// SnapshotPages is WithPages in a transaction that only reads, all
 	// of it at one instant.
 	SnapshotPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error
+	// WithAllKeys is WithPages with the space keys beside the pages'.
+	WithAllKeys(ctx context.Context, what string, fn func(t pgx.Tx, pages seal.PageKeys, keys seal.Keys) error) error
 }
 
 // Store implements task.Repository.
-type Store struct{ keys Keys }
+type Store struct {
+	keys Keys
+	// holds are the switches that stop what starts by itself.
+	holds botrunpg.Holds
+}
 
 var _ task.Repository = (*Store)(nil)
 
@@ -61,8 +67,12 @@ func (t onTask) id() pgtype.UUID { return uid(t.key.task) }
 
 func (s *Store) within(ctx context.Context, org grn.GRN, id uuid.UUID, what string, fn func(onTask) error) error {
 	return s.keys.WithPages(ctx, what, func(tx pgx.Tx, keys seal.PageKeys) error {
-		return fn(onTask{tx: tx, q: db.New(tx), key: taskKey{keys: keys, owner: seal.Owner{GRN: org.String()}, org: org, task: id}})
+		return fn(on(tx, keys, org, id))
 	})
+}
+
+func on(tx pgx.Tx, keys seal.PageKeys, org grn.GRN, id uuid.UUID) onTask {
+	return onTask{tx: tx, q: db.New(tx), key: taskKey{keys: keys, owner: seal.Owner{GRN: org.String()}, org: org, task: id}}
 }
 
 // load reads the task under a lock: the writer's where write is set, and
@@ -437,7 +447,7 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 		return err
 	}
 	if err := t.q.InsertMove(ctx, db.InsertMoveParams{
-		OrgGrn: t.org(), TaskID: t.id(), ID: uid(id), ByGrn: pgtype.Text{String: by.Writer(), Valid: true},
+		OrgGrn: t.org(), TaskID: t.id(), ID: uid(id), ByGrn: writerOf(by),
 		ErrandID: errandID(by), Said: held, KeyVersion: version,
 	}); err != nil {
 		return pgxerr.Classify(err, "keep a move", nil, nil)
@@ -449,6 +459,11 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 	// decision 8).
 	asking := move.Kind == task.MovedAssign || move.Kind == task.MoveKind(rules.MoveReopen) || move.Question != ""
 	return t.changed(ctx, by, parts, asking)
+}
+
+// writerOf is who a write of by's is kept as made by, none for garam.
+func writerOf(by task.Actor) pgtype.Text {
+	return pgtype.Text{String: by.Writer(), Valid: by.Writer() != ""}
 }
 
 // errandID is the errand a write is made in, none for any other.
@@ -472,13 +487,20 @@ func (t onTask) changed(ctx context.Context, by task.Actor, parts []string, aski
 	if by.Under != nil {
 		via = "errand"
 	}
-	writer := pgtype.Text{String: by.Writer(), Valid: true}
-	askers, askedFor, err := t.askedFor(ctx, by)
-	if err != nil {
-		return err
+	writer := writerOf(by)
+	var askers, askedFor []string
+	// A row of garam's names nobody, so whoever confirmed the change of
+	// hands is not read as who gave the task.
+	if by.Passing {
+		via, writer = "garam", pgtype.Text{}
+	} else {
+		var err error
+		if askers, askedFor, err = t.askedFor(ctx, by); err != nil {
+			return err
+		}
 	}
 	asks := []string{task.PartTitle, task.PartText, task.PartDue, task.PartLinks, task.PartAnswer}
-	if asking || slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(asks, p) }) {
+	if !by.Passing && (asking || slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(asks, p) })) {
 		if err := botrunpg.AskOnTask(ctx, t.tx, botrunpg.Writing{
 			Org: t.org(), Task: t.key.task, Askers: askers, Starts: by.Starts,
 		}); err != nil {
@@ -761,7 +783,7 @@ func (t onTask) again(ctx context.Context, there task.State, by task.Actor, d ta
 	if said.Draft != d.Digest() {
 		return task.State{}, task.ErrID
 	}
-	if slices.Contains(there.People, by.ID) {
+	if slices.Contains(there.People, by.ID) && !bars(ctx, t.key.task, there.People) {
 		return there, nil
 	}
 	return task.AsMade(there.Record, task.Moved{ID: uuid.UUID(first.ID.Bytes).String(), At: first.At.Time}, by, d)
@@ -801,7 +823,7 @@ func (t onTask) in(ctx context.Context, who string, write bool) (task.State, err
 	if err := t.people(ctx, &before); err != nil {
 		return task.State{}, err
 	}
-	if !slices.Contains(before.People, who) {
+	if !slices.Contains(before.People, who) || bars(ctx, t.key.task, before.People) {
 		return task.State{}, task.ErrNotFound
 	}
 	return t.load(ctx, write, who)
@@ -860,6 +882,12 @@ func (t onTask) apply(ctx context.Context, by task.Actor, cur task.State, c task
 		Done: c.Head.Status == rules.StatusDone, Moved: true,
 	}); err != nil {
 		return pgxerr.Classify(err, what, nil, nil)
+	}
+	// A confirmation is of the task as the bot it was then given to has it.
+	if c.Head.Assignee != cur.Head.Assignee {
+		if err := t.q.Unconfirm(ctx, db.UnconfirmParams{OrgGrn: t.org(), ID: t.id()}); err != nil {
+			return pgxerr.Classify(err, what, nil, nil)
+		}
 	}
 	if why := errandEnd(cur, c); why != "" {
 		if err := t.endErrand(ctx, why); err != nil {

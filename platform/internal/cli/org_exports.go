@@ -6,7 +6,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 
+	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
+	"github.com/garamsh/garam-server/platform/internal/blob"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
@@ -21,6 +23,7 @@ import (
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
+	staffaccesspg "github.com/garamsh/garam-server/platform/internal/staffaccess/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -28,9 +31,9 @@ import (
 
 // CompanyParts are what a company's file is made of: one of each package
 // that has something of an organization's to take along (ADR-0479
-// decision 4). rules answers what the policy service has. Email is not
-// among them.
-func CompanyParts(pool *pgxpool.Pool, documents *documentpg.Store, rules policyrelay.Exporter) []orgexport.Part {
+// decision 4). rules answers what the policy service has, and mail is
+// the store email's attachments are read from.
+func CompanyParts(pool *pgxpool.Pool, documents *documentpg.Store, mail blob.Store, rules policyrelay.Exporter) []orgexport.Part {
 	return []orgexport.Part{
 		orgpg.New(pool),
 		orgservicepg.New(pool),
@@ -46,6 +49,8 @@ func CompanyParts(pool *pgxpool.Pool, documents *documentpg.Store, rules policyr
 		// Before the changes, which a rule's record names one of.
 		policyrelay.NewExport(rules, userpg.New(pool)),
 		auditpg.NewEventStore(pool),
+		agentemailpg.NewExport(pool, documents, mail),
+		staffaccesspg.New(documents.Scoped(seal.StaffGrants)),
 	}
 }
 
@@ -61,7 +66,7 @@ func orgExports(ctx context.Context, registry prometheus.Registerer, pool *pgxpo
 	if err := rows.RegisterMetrics(registry); err != nil {
 		return nil, nil, err
 	}
-	exports = orgexport.NewService(rows, files.Store, CompanyParts(pool, documents, rules), orgexport.Room{
+	exports = orgexport.NewService(rows, files.Store, CompanyParts(pool, documents, files.Store, rules), orgexport.Room{
 		// As much as an organization may keep of files and of pages.
 		File: files.FilesLimit + document.SpaceLimitBytes, Together: files.ExportsLimit, Kept: keptBy(documents),
 	}, orgexport.DefaultPace)
