@@ -773,6 +773,20 @@ func (q *Queries) DropOrphanedChatForgets(ctx context.Context) error {
 	return err
 }
 
+const dropOrphanedTaskConversations = `-- name: DropOrphanedTaskConversations :exec
+DELETE FROM bot_task_conversations c
+WHERE NOT EXISTS (
+    SELECT 1 FROM placed_bots p WHERE p.org_grn = c.org_grn AND p.grn = c.bot_grn
+)
+`
+
+// The names kept over tasks for a bot that is no longer placed go as
+// those it was to forget do.
+func (q *Queries) DropOrphanedTaskConversations(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropOrphanedTaskConversations)
+	return err
+}
+
 const dropOutputPast = `-- name: DropOutputPast :exec
 UPDATE bot_chat_steps s SET
     output = NULL, output_size = 0, output_at = NULL,

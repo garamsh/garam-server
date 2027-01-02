@@ -73,6 +73,7 @@ bot_waits: org_grn bot_grn
 bot_chat_cards: org_grn bot_grn person_grn kind state revision question_id
 bot_chat_contexts: org_grn bot_grn person_grn
 bot_chat_forgets: org_grn bot_grn
+bot_task_conversations: org_grn bot_grn
 bot_chat_gone_turns: bot_grn
 bot_chat_steps: step_id parent_id state
 bot_chat_turns: org_grn bot_grn traceparent claim_holder kind

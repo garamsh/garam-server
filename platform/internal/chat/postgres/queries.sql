@@ -538,6 +538,14 @@ WHERE NOT EXISTS (
     SELECT 1 FROM placed_bots p WHERE p.org_grn = f.org_grn AND p.grn = f.bot_grn
 );
 
+-- name: DropOrphanedTaskConversations :exec
+-- The names kept over tasks for a bot that is no longer placed go as
+-- those it was to forget do.
+DELETE FROM bot_task_conversations c
+WHERE NOT EXISTS (
+    SELECT 1 FROM placed_bots p WHERE p.org_grn = c.org_grn AND p.grn = c.bot_grn
+);
+
 -- name: LockWorkTurn :one
 -- The bot's turn a work is reported for, locked so that its reports are
 -- kept one at a time and its chat is not deleted meanwhile, with the
