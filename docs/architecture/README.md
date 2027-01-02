@@ -3590,8 +3590,8 @@ ADRs:
   keys in the migration that adds the errands of tasks, and triggers
   delete and refuse what the keys did; amends 0467 decision 16;
 - [0493](./adr/0493-what-a-send-that-did-not-go-said-is-deleted-thirty-days-after-it-ended.md)
-  — what a refused, lapsed, failed or ended send said is deleted 30 days
-  after, and the send stays as a record; amends 0476; accepted, built
+  — what a refused, lapsed or failed send said is deleted 30 days after,
+  and the send stays as a record; amends 0476; accepted, built
 - [0497](./adr/0497-a-membership-change-passes-only-where-every-guardrail-is-on-its-parties-just-as-before.md)
   — a change of who is in what passes only where each `forbid` that may
   match a party is on them just as before; supersedes in part 0473;

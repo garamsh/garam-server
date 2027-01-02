@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -52,4 +53,29 @@ func TestPoolConfig_SetsTheIdleInTransactionTimeoutOnEveryConnection(t *testing.
 
 	_, err = cli.PoolConfig(unreachableDatabase + "?pool_max_conns=none")
 	assert.Error(t, err)
+}
+
+// TestPoolConfig_BoundsWhatAConnectionKeeps holds that the statement
+// cache and the lifetime of a connection are set, and that a value the
+// URL names is the deployment's and is kept. The control is pgx's own
+// parse, which differs in each.
+func TestPoolConfig_BoundsWhatAConnectionKeeps(t *testing.T) {
+	bare, err := pgxpool.ParseConfig(unreachableDatabase)
+	require.NoError(t, err)
+	require.NotEqual(t, cli.StatementCacheCapacity, bare.ConnConfig.StatementCacheCapacity)
+	require.NotEqual(t, cli.MaxConnLifetime, bare.MaxConnLifetime)
+	require.NotEqual(t, cli.MaxConnLifetimeJitter, bare.MaxConnLifetimeJitter)
+
+	cfg, err := cli.PoolConfig(unreachableDatabase)
+	require.NoError(t, err)
+	assert.Equal(t, cli.StatementCacheCapacity, cfg.ConnConfig.StatementCacheCapacity)
+	assert.Equal(t, cli.MaxConnLifetime, cfg.MaxConnLifetime)
+	assert.Equal(t, cli.MaxConnLifetimeJitter, cfg.MaxConnLifetimeJitter)
+
+	cfg, err = cli.PoolConfig(unreachableDatabase +
+		"?statement_cache_capacity=512&pool_max_conn_lifetime=1h&pool_max_conn_lifetime_jitter=0s")
+	require.NoError(t, err)
+	assert.Equal(t, 512, cfg.ConnConfig.StatementCacheCapacity)
+	assert.Equal(t, time.Hour, cfg.MaxConnLifetime)
+	assert.Zero(t, cfg.MaxConnLifetimeJitter)
 }
