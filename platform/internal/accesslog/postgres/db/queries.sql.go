@@ -66,6 +66,84 @@ func (q *Queries) CountAutomaticChanges(ctx context.Context, arg CountAutomaticC
 	return count, err
 }
 
+const getChanges = `-- name: GetChanges :many
+SELECT id, at, actor_kind, actor_grn, owner_grn, asked_by, session_id, operation, event, kind,
+       item, item_name, member_grn, changed, before, after, turn_start, turn_outside,
+       coalesce(undone_by, 0)::bigint AS undone_by, org_change_changed_by(id, NULL)::bigint AS changed_by
+FROM org_changes
+WHERE org_grn = $1 AND id = ANY($2::bigint[])
+`
+
+type GetChangesParams struct {
+	OrgGrn string
+	Ids    []int64
+}
+
+type GetChangesRow struct {
+	ID          int64
+	At          pgtype.Timestamptz
+	ActorKind   string
+	ActorGrn    pgtype.Text
+	OwnerGrn    pgtype.Text
+	AskedBy     []string
+	SessionID   pgtype.Text
+	Operation   pgtype.Text
+	Event       pgtype.Text
+	Kind        string
+	Item        pgtype.Text
+	ItemName    pgtype.Text
+	MemberGrn   pgtype.Text
+	Changed     []string
+	Before      []byte
+	After       []byte
+	TurnStart   pgtype.Text
+	TurnOutside pgtype.Bool
+	UndoneBy    int64
+	ChangedBy   int64
+}
+
+// The rows of an organization with the identifiers.
+func (q *Queries) GetChanges(ctx context.Context, arg GetChangesParams) ([]GetChangesRow, error) {
+	rows, err := q.db.Query(ctx, getChanges, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetChangesRow
+	for rows.Next() {
+		var i GetChangesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.At,
+			&i.ActorKind,
+			&i.ActorGrn,
+			&i.OwnerGrn,
+			&i.AskedBy,
+			&i.SessionID,
+			&i.Operation,
+			&i.Event,
+			&i.Kind,
+			&i.Item,
+			&i.ItemName,
+			&i.MemberGrn,
+			&i.Changed,
+			&i.Before,
+			&i.After,
+			&i.TurnStart,
+			&i.TurnOutside,
+			&i.UndoneBy,
+			&i.ChangedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const heldNames = `-- name: HeldNames :many
 SELECT DISTINCT kind, item::text AS item
 FROM org_changes
@@ -210,7 +288,8 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]ListCal
 
 const listChanges = `-- name: ListChanges :many
 SELECT id, at, actor_kind, actor_grn, owner_grn, asked_by, session_id, operation, event, kind,
-       item, item_name, member_grn, changed, before, after, turn_start, turn_outside
+       item, item_name, member_grn, changed, before, after, turn_start, turn_outside,
+       coalesce(undone_by, 0)::bigint AS undone_by, org_change_changed_by(id, NULL)::bigint AS changed_by
 FROM org_changes
 WHERE org_grn = $1
   AND kind = ANY($2::text[])
@@ -269,6 +348,8 @@ type ListChangesRow struct {
 	After       []byte
 	TurnStart   pgtype.Text
 	TurnOutside pgtype.Bool
+	UndoneBy    int64
+	ChangedBy   int64
 }
 
 // The changes of an organization under the log's conditions, before a
@@ -317,6 +398,8 @@ func (q *Queries) ListChanges(ctx context.Context, arg ListChangesParams) ([]Lis
 			&i.After,
 			&i.TurnStart,
 			&i.TurnOutside,
+			&i.UndoneBy,
+			&i.ChangedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -515,4 +598,134 @@ func (q *Queries) OpeningsFull(ctx context.Context, arg OpeningsFullParams) (boo
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const pendingInvitations = `-- name: PendingInvitations :many
+SELECT id::text FROM invitations
+WHERE org_grn = $1 AND accepted_at IS NULL AND id::text = ANY($2::text[])
+`
+
+type PendingInvitationsParams struct {
+	OrgGrn string
+	Ids    []string
+}
+
+func (q *Queries) PendingInvitations(ctx context.Context, arg PendingInvitationsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, pendingInvitations, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tiedChanges = `-- name: TiedChanges :many
+SELECT id, at, actor_kind, actor_grn, owner_grn, asked_by, session_id, operation, event, kind,
+       item, item_name, member_grn, changed, before, after, turn_start, turn_outside,
+       coalesce(undone_by, 0)::bigint AS undone_by, org_change_changed_by(id, NULL)::bigint AS changed_by
+FROM org_changes
+WHERE org_grn = $1
+  AND (id = ANY($2::bigint[]) OR undone_by = ANY($3::bigint[]))
+`
+
+type TiedChangesParams struct {
+	OrgGrn   string
+	UndoneBy []int64
+	Ids      []int64
+}
+
+type TiedChangesRow struct {
+	ID          int64
+	At          pgtype.Timestamptz
+	ActorKind   string
+	ActorGrn    pgtype.Text
+	OwnerGrn    pgtype.Text
+	AskedBy     []string
+	SessionID   pgtype.Text
+	Operation   pgtype.Text
+	Event       pgtype.Text
+	Kind        string
+	Item        pgtype.Text
+	ItemName    pgtype.Text
+	MemberGrn   pgtype.Text
+	Changed     []string
+	Before      []byte
+	After       []byte
+	TurnStart   pgtype.Text
+	TurnOutside pgtype.Bool
+	UndoneBy    int64
+	ChangedBy   int64
+}
+
+// The rows on the other side of an undoing of those named: what undid
+// one, and what one undid.
+func (q *Queries) TiedChanges(ctx context.Context, arg TiedChangesParams) ([]TiedChangesRow, error) {
+	rows, err := q.db.Query(ctx, tiedChanges, arg.OrgGrn, arg.UndoneBy, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TiedChangesRow
+	for rows.Next() {
+		var i TiedChangesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.At,
+			&i.ActorKind,
+			&i.ActorGrn,
+			&i.OwnerGrn,
+			&i.AskedBy,
+			&i.SessionID,
+			&i.Operation,
+			&i.Event,
+			&i.Kind,
+			&i.Item,
+			&i.ItemName,
+			&i.MemberGrn,
+			&i.Changed,
+			&i.Before,
+			&i.After,
+			&i.TurnStart,
+			&i.TurnOutside,
+			&i.UndoneBy,
+			&i.ChangedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const undoneBy = `-- name: UndoneBy :one
+SELECT coalesce(u.request_id, '')::text AS request
+FROM org_changes c JOIN org_changes u ON u.id = c.undone_by
+WHERE c.org_grn = $1 AND c.id = $2
+`
+
+type UndoneByParams struct {
+	OrgGrn string
+	ID     int64
+}
+
+// The request that undid a row, empty where none did.
+func (q *Queries) UndoneBy(ctx context.Context, arg UndoneByParams) (string, error) {
+	row := q.db.QueryRow(ctx, undoneBy, arg.OrgGrn, arg.ID)
+	var request string
+	err := row.Scan(&request)
+	return request, err
 }

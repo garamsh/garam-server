@@ -256,6 +256,29 @@ type Write struct {
 	NeedsCarried int64
 }
 
+// Undone is what an undoing of a rule's line came to.
+type Undone struct {
+	Result UndoResult
+	// By, Actor and At are of the write that stands in the way: the last
+	// one of a rule changed since, or the one that undid the line. Each
+	// is empty where none is recorded.
+	By, Actor string
+	At        time.Time
+}
+
+// UndoResult says whether a line was undone, and why not.
+type UndoResult int
+
+const (
+	// UndoDone is a line that was undone.
+	UndoDone UndoResult = iota + 1
+	// UndoNever is a line of no write that is undone, of an undoing or
+	// of a write already undone.
+	UndoNever
+	// UndoChanged is a line of a rule changed since.
+	UndoChanged
+)
+
 // Purge names what a purge takes away.
 type Purge struct {
 	// Actor is who took the entities away, each removal's subject.
@@ -325,6 +348,10 @@ type Service interface {
 	// returns the identifiers removed (ADR-0192 decision 4). It
 	// evaluates nothing: the caller has decided the act it follows.
 	Purge(ctx context.Context, p Purge) ([]string, error)
+	// Undo does the reverse of the rule's write the record `line` of the
+	// access log is of, asking all that the reverse asks (ADR-0473
+	// decision 10). w names no policy.
+	Undo(ctx context.Context, w Write, line int64) (Undone, error)
 	// Get reads a policy and its versions.
 	Get(ctx context.Context, w Write) (Detail, error)
 	// List reads the organization's policies.
