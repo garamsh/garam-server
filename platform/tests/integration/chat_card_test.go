@@ -804,3 +804,13 @@ func TestChatCard_RefusesWhatItsKindDoesNotTake(t *testing.T) {
 		assert.Equal(t, "chat.card_draft", reason, name)
 	}
 }
+
+// One pick sent as a list is said by its label, as a single press is.
+func TestChatCard_OnePickSentAsAListIsSaidByItsLabel(t *testing.T) {
+	w := newCardWorld(t, "cardonepick")
+	status, reason := w.put(severalDraft())
+	require.Equal(t, http.StatusNoContent, status, reason)
+	res := w.picks(w.waiting(), "1")
+	require.NotNil(t, res.JSON200, string(res.Body))
+	assert.Equal(t, "two", res.JSON200.Message.Body)
+}

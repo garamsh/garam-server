@@ -421,7 +421,7 @@ func (w *Cards) Answer(ctx context.Context, a chat.CardAnswer) (chat.Card, *chat
 		}
 		var message pgtype.UUID
 		if a.GoesOn {
-			if said, message, err = say(ctx, q, keys, a.Org, a.Person, cur.Bot, cur.Said(a.Answer)); err != nil {
+			if said, message, err = say(ctx, q, keys, a.Org, a.Person, cur.Bot, cur.Said(*cur.Answer)); err != nil {
 				return err
 			}
 			said.Card = cur.ID
