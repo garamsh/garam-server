@@ -25,7 +25,7 @@ SELECT count(*) FROM direct_messages WHERE sender_grn = @sender_grn AND created_
 -- name: Insert :one
 INSERT INTO direct_messages (id, org_grn, sender_grn, recipient_grn, request_id, body_sealed, key_version)
 VALUES (@id, @org_grn, @sender_grn, @recipient_grn, @request_id, @body_sealed, @key_version)
-RETURNING created_at;
+RETURNING created_at, outside;
 
 -- name: Conversation :many
 SELECT * FROM direct_messages

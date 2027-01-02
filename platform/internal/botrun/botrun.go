@@ -129,6 +129,9 @@ type Place struct {
 type Standing struct {
 	ID   string
 	Kind Kind
+	// Follows is the run whose asks this one was begun for and whose
+	// conversation it goes on in, empty for any other.
+	Follows string
 	// Task is the one the run is on, empty for none.
 	Task string
 	// Outside is whether words from outside the organization are in it.

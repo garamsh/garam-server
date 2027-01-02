@@ -96,14 +96,15 @@ func (s *Store) Send(ctx context.Context, org grn.GRN, d directmessage.Draft) (d
 		if err != nil {
 			return err
 		}
-		at, err := q.Insert(ctx, db.InsertParams{
+		stored, err := q.Insert(ctx, db.InsertParams{
 			ID: pgtype.UUID{Bytes: id, Valid: true}, OrgGrn: org.String(), SenderGrn: from, RecipientGrn: to,
 			RequestID: d.RequestID, BodySealed: body.Sealed, KeyVersion: body.Version,
 		})
 		if err != nil {
 			return pgxerr.Classify(err, op, directmessage.ErrNotFound, nil)
 		}
-		out = directmessage.Message{ID: id.String(), From: from, To: to, Body: d.Body, CreatedAt: at.Time}
+		out = directmessage.Message{ID: id.String(), From: from, To: to, Body: d.Body,
+			Outside: outsideOf(stored.Outside), CreatedAt: stored.CreatedAt.Time}
 		if err := q.AddInboxRow(ctx, db.AddInboxRowParams{
 			OwnerGrn: to, OrgGrn: org.String(), Link: directmessage.Link(org, d.From), OfID: pgtype.UUID{Bytes: id, Valid: true},
 		}); err != nil {
@@ -114,7 +115,7 @@ func (s *Store) Send(ctx context.Context, org grn.GRN, d directmessage.Draft) (d
 		}); err != nil {
 			return pgxerr.Classify(err, op, nil, nil)
 		}
-		return auditpg.RecordSend(ctx, tx, audit.Authorized(d.From, d.To, id.String(), at.Time).Within(org))
+		return auditpg.RecordSend(ctx, tx, audit.Authorized(d.From, d.To, id.String(), stored.CreatedAt.Time).Within(org))
 	})
 	if err != nil {
 		return directmessage.Message{}, err
@@ -242,8 +243,11 @@ func open(ctx context.Context, keys seal.Keys, rows []db.DirectMessage) ([]direc
 	for i, r := range rows {
 		out[i] = directmessage.Message{
 			ID: uuid.UUID(r.ID.Bytes).String(), From: r.SenderGrn, To: r.RecipientGrn,
-			Body: opened[i].Text, Outside: r.Outside, CreatedAt: r.CreatedAt.Time,
+			Body: opened[i].Text, Outside: outsideOf(r.Outside), CreatedAt: r.CreatedAt.Time,
 		}
 	}
 	return out, nil
 }
+
+// outsideOf reads a stored mark: one that is not known is outside words.
+func outsideOf(mark pgtype.Bool) bool { return !mark.Valid || mark.Bool }

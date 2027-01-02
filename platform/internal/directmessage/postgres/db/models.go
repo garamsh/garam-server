@@ -16,6 +16,6 @@ type DirectMessage struct {
 	RequestID    string
 	BodySealed   []byte
 	KeyVersion   int32
-	Outside      bool
+	Outside      pgtype.Bool
 	CreatedAt    pgtype.Timestamptz
 }

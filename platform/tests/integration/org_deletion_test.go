@@ -611,9 +611,9 @@ func TestOrgDeletion_IsNotUndoneOverAnOrderItKept(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	// What leans on it goes back before it: the grants to garam's staff
-	// and the automations of bots.
+	// and the waits and automations of bots.
 	var files []string
-	for _, later := range []string{"staff_grants", "bot_automations"} {
+	for _, later := range []string{"staff_grants", "bot_waits", "bot_automations"} {
 		found, err := filepath.Glob(migrationsDir(t) + "/*_" + later + ".down.sql")
 		require.NoError(t, err)
 		require.Len(t, found, 1)

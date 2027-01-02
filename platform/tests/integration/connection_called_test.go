@@ -123,7 +123,13 @@ type calledStack struct {
 
 func newCalledStack(t *testing.T) *calledStack {
 	t.Helper()
-	s := &calledStack{connectionStack: newConnectionStack(t), caller: newFakeCaller()}
+	return calledStackOver(t, newConnectionStack(t))
+}
+
+// calledStackOver is newCalledStack over the stack given.
+func calledStackOver(t *testing.T, on *connectionStack) *calledStack {
+	t.Helper()
+	s := &calledStack{connectionStack: on, caller: newFakeCaller()}
 	called := s.provider.provider("called", false)
 	called.Hosts = nil
 	called.MCP = &connection.MCPServer{URL: calledResource, Resource: calledResource}
