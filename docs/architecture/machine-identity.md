@@ -576,8 +576,9 @@ decides the target and garam ADR-0367 the client's side.
 
 ## The run a bot's token is for
 
-**Built in part: a run of a chat turn or of the owner's own, the claim
-and its checks. A run for a row of the Inbox is not built** ([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md) decisions 1 to 3 and 11).
+**Built in part: a run of a chat turn, of the owner's own or of given
+work, the claim and its checks. A run for a connection call's answer is
+not built** ([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md) decisions 1 to 3 and 11).
 `platform/internal/botrun` holds the rows, and `identity.Issuer` reads
 them.
 
@@ -691,6 +692,16 @@ them.
   and `updateBotWork` leaves it. A choice names at most forty members
   and teams together, and one is made for a bot at a time, from what was
   last read of it.
+- **A registered bot starts on what was given to it when its computer
+  asks** (`beginBotRun` with `rows`, from the owner's session;
+  `givenwork.Desk`). It finds them by `listBotInbox`. The rows are weighed
+  and who asked is asked as for a cluster's bot, and the limits are the
+  same. Whose work the owner takes is the computer's to judge: a run it
+  ends `not_chosen` or `not_begun` leaves its rows waiting, and
+  `not_chosen` counts in no limit of the organization or the bot unless
+  the run is marked. One garam had told to stop is set aside instead, for
+  who asked to restart. The organization's switch is of clusters' bots and
+  does not hold it; the computer has its own.
 - **A bot's Inbox says what may still start it** (`listBotInbox`): each
   row says `started` and `outside`, and `started=false` is read before
   the list is paged. A row whose words garam cannot read is `outside`.
@@ -720,8 +731,7 @@ them.
 - **An automation of a cluster's bot is its maker's**
   ([ADR-0500](./adr/0500-an-automation-of-a-clusters-bot-is-one-sealed-row-that-the-bot-makes-off-and-its-maker-turns-on-in-the-press-of-its-card.md)):
   `platform/internal/automation`, served by
-  `platform/internal/api/bot_automation.go`. Nothing starts one at its
-  time yet. Its words are sealed and answered to its maker alone. Who may
+  `platform/internal/api/bot_automation.go`. Its words are sealed and answered to its maker alone. Who may
   configure the bot is told that it is there, and turns it off or deletes
   it, which is a line of the access log. The bot makes and changes one
   only at a chat turn that one person wrote with no outside words in it
@@ -729,6 +739,20 @@ them.
   press its card. One goes with its bot, its maker's account and the
   organization, and is not in the file of the organization's data. Its
   maker deletes it also once they may chat with the bot no more.
+- **`serve machine` starts an automation at its time**
+  (`platform/internal/automation/start.go`, every 10 seconds). The
+  policy service is asked of its maker first, and then one transaction
+  holds the row, writes the instruction into the maker's chat with the
+  bot and sets the next time, so that any number of processes start it
+  once. Times it missed are one. It is turned off in place of started,
+  with why, where its maker left, is suspended or may not chat with the
+  bot, or the bot is on a subscription. A switch that is off leaves it
+  due. Where no process began its last turn, none is written.
+- **Its run is made as its turn is handed out**, of the kind
+  `automation`, asked for by its maker. It begins with the mark of every
+  run there was of that chat, and counts toward the limits of an hour.
+  `getBotRunState` says of it what the automation allows as it stands
+  then, and nothing where it was deleted or is off.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose

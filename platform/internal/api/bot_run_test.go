@@ -190,7 +190,7 @@ func TestBeginBotRun_IsTheOwnersOwn(t *testing.T) {
 		`{"id":"` + id + `","after":"` + after + `","byPerson":true}`:  http.StatusBadRequest,
 		`{"id":"` + id + `","after":"` + after + `","byPerson":false}`: http.StatusBadRequest,
 		`{"id":"` + id + `","rows":["a"],"byPerson":true}`:             http.StatusBadRequest,
-		`{"id":"` + id + `","rows":["a"]}`:                             http.StatusNotFound,
+		`{"id":"` + id + `","rows":["a"]}`:                             http.StatusServiceUnavailable,
 	} {
 		assert.Equal(t, want, f.do(t, "POST", path, body, f.member).Code, body)
 	}

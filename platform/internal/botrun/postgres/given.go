@@ -110,16 +110,19 @@ func within(ctx context.Context, q *db.Queries, g Given, l botrun.Limits) error 
 	if err != nil {
 		return pgxerr.Classify(err, "count the starts", nil, nil)
 	}
-	if org >= int64(l.Org) || bot >= int64(l.Bot) {
-		return botrun.ErrTooMany
+	if org.Many >= int64(l.Org) {
+		return past(botrun.ErrTooMany, org.Oldest.Time)
+	}
+	if bot.Many >= int64(l.Bot) {
+		return past(botrun.ErrTooMany, bot.Oldest.Time)
 	}
 	for _, who := range g.Askers {
 		n, err := q.StartsOfAsker(ctx, db.StartsOfAskerParams{BotGrn: g.Bot.String(), WhoGrn: who})
 		if err != nil {
 			return pgxerr.Classify(err, "count the starts", nil, nil)
 		}
-		if n >= int64(l.Asker) {
-			return botrun.ErrTooMany
+		if n.Many >= int64(l.Asker) {
+			return past(botrun.ErrTooManyAsked, n.Oldest.Time)
 		}
 	}
 	return nil
@@ -155,7 +158,7 @@ func (s *Store) Placed(ctx context.Context, bot grn.GRN) (bool, error) {
 	return named, pgxerr.Classify(err, "read whether a bot's runs are named", nil, nil)
 }
 
-// Claim hands holder the oldest turn of bot that nobody typed, that
+// Claim hands holder the oldest turn of given work of bot that
 // waited at least waited and did not begin, with a run for this
 // hand-out, or answers botrun.ErrNotFound.
 func (s *Store) Claim(ctx context.Context, bot grn.GRN, holder string, lease time.Duration, waited time.Duration, l botrun.Limits) (botrun.Handed, error) {
@@ -290,7 +293,7 @@ func (s *Store) TakeBack(ctx context.Context, bot grn.GRN, turn, claim string) e
 		if err != nil {
 			return pgxerr.Classify(err, "read a turn of given work", nil, nil)
 		}
-		if row.Kind == "chat" || row.Begun || row.Completed || row.Stopped || claim != uuid.UUID(row.ClaimID.Bytes).String() {
+		if botrun.Kind(row.Kind) != botrun.KindGiven || row.Begun || row.Completed || row.Stopped || claim != uuid.UUID(row.ClaimID.Bytes).String() {
 			return nil
 		}
 		return takeBack(ctx, q, id)
@@ -338,7 +341,7 @@ func (s *Store) BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, 
 		if err != nil {
 			return pgxerr.Classify(err, "read a turn of given work", botrun.ErrNotFound, nil)
 		}
-		if row.Kind == "chat" {
+		if botrun.Kind(row.Kind) == botrun.KindChat {
 			return botrun.ErrTyped
 		}
 		if claim != uuid.UUID(row.ClaimID.Bytes).String() {
@@ -378,8 +381,8 @@ func (s *Store) BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, 
 	return out, err
 }
 
-// CompleteTurn ends the turn nobody typed that bot answered. It is
-// botrun.ErrNotFound for a turn that is none of the bot's.
+// CompleteTurn ends the turn of given work that bot answered. It is
+// botrun.ErrNotFound for any other turn.
 func (s *Store) CompleteTurn(ctx context.Context, bot grn.GRN, turn, claim string) error {
 	id, ok := parse(turn)
 	if !ok {
@@ -388,7 +391,7 @@ func (s *Store) CompleteTurn(ctx context.Context, bot grn.GRN, turn, claim strin
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		row, err := q.LockGivenTurn(ctx, db.LockGivenTurnParams{ID: id, BotGrn: bot.String()})
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && row.Kind == "chat" {
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && botrun.Kind(row.Kind) != botrun.KindGiven {
 			return botrun.ErrNotFound
 		}
 		if err != nil {

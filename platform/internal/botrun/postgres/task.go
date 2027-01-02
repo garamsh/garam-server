@@ -102,7 +102,13 @@ func Restart(ctx context.Context, tx pgx.Tx, id string) error {
 	if err != nil {
 		return pgxerr.Classify(err, "read bot run", botrun.ErrNotFound, nil)
 	}
-	if !before.May {
+	// Read under the lock RunForRestart took, so that one gone on with
+	// meanwhile is seen.
+	goneOn, err := q.RunGoneOn(ctx, run)
+	if err != nil {
+		return pgxerr.Classify(err, "read bot run", nil, nil)
+	}
+	if !before.May || goneOn {
 		return botrun.ErrState
 	}
 	if before.Again {
