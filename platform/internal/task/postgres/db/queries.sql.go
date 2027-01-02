@@ -3404,6 +3404,67 @@ func (q *Queries) ReplaceEventRows(ctx context.Context, arg ReplaceEventRowsPara
 	return err
 }
 
+const runAskedRows = `-- name: RunAskedRows :many
+WITH RECURSIVE asked AS (
+    SELECT $1::uuid AS id
+    UNION
+    SELECT p.id FROM asked a
+    CROSS JOIN LATERAL (
+        SELECT r.after_id AS id FROM bot_runs r WHERE r.id = a.id
+        UNION ALL
+        SELECT c.run_id FROM bot_run_rows w
+        JOIN inbox_rows i ON i.id = w.row_id AND i.of_type = 'call'
+        JOIN connection_calls c ON c.id = i.of_id
+        WHERE w.run_id = a.id
+    ) p
+    WHERE p.id IS NOT NULL
+)
+SELECT DISTINCT i.id, i.task_id, i.of_type, i.of_id
+FROM asked a
+JOIN bot_run_rows w ON w.run_id = a.id
+JOIN inbox_rows i ON i.id = w.row_id
+WHERE i.kind = 'task' AND i.task_id = $2::uuid
+`
+
+type RunAskedRowsParams struct {
+	RunID  pgtype.UUID
+	TaskID pgtype.UUID
+}
+
+type RunAskedRowsRow struct {
+	ID     pgtype.UUID
+	TaskID pgtype.UUID
+	OfType string
+	OfID   pgtype.UUID
+}
+
+// The rows of the task that started the run, or a run it follows: the one
+// it went on in place of, or whose calls it was begun for.
+func (q *Queries) RunAskedRows(ctx context.Context, arg RunAskedRowsParams) ([]RunAskedRowsRow, error) {
+	rows, err := q.db.Query(ctx, runAskedRows, arg.RunID, arg.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RunAskedRowsRow
+	for rows.Next() {
+		var i RunAskedRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.OfType,
+			&i.OfID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const runsOrg = `-- name: RunsOrg :one
 SELECT EXISTS (SELECT 1 FROM org_members m
     WHERE m.org_grn = $1::text AND m.user_grn = $2::text AND m.role IN ('owner', 'admin') AND m.suspended_at IS NULL)

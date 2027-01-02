@@ -24,6 +24,11 @@ type DeskWork interface {
 	Named(ctx context.Context, org, bot grn.GRN, rows []string) (botrun.Candidate, error)
 	StartAt(ctx context.Context, b botrun.Beginning, c botrun.Candidate, l botrun.Limits) (string, error)
 	GoOnAt(ctx context.Context, b botrun.Beginning, before botrun.Before, l botrun.Limits) (string, error)
+	// FollowAt and GoOnFollowingAt are [DeskRuns.Follow] and
+	// [DeskRuns.GoOnFollowing] of a run on a task, which must still be the
+	// bot's work.
+	FollowAt(ctx context.Context, b botrun.Beginning, asked botrun.Answered) error
+	GoOnFollowingAt(ctx context.Context, b botrun.Beginning, before botrun.Before) error
 }
 
 // Desk starts a registered bot on what was given to it, when its
@@ -60,7 +65,11 @@ func (d *Desk) Begin(ctx context.Context, b botrun.Beginning, may, still May) (b
 		case err != nil:
 		case before.OfCall:
 			if err = d.ask(ctx, b, before.Askers, still); err == nil {
-				err = d.runs.GoOnFollowing(ctx, b, before)
+				if before.Task != "" {
+					err = work.GoOnFollowingAt(ctx, b, before)
+				} else {
+					err = d.runs.GoOnFollowing(ctx, b, before)
+				}
 			}
 		case before.Kind != botrun.KindGiven:
 			return d.runs.Begin(ctx, b)
@@ -84,6 +93,9 @@ func (d *Desk) start(ctx context.Context, work DeskWork, b botrun.Beginning, may
 	if asked.Run != "" {
 		if err := d.ask(ctx, b, asked.Askers, may); err != nil {
 			return err
+		}
+		if asked.Task != "" {
+			return work.FollowAt(ctx, b, asked)
 		}
 		return d.runs.Follow(ctx, b, asked)
 	}

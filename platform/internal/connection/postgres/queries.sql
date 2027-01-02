@@ -318,7 +318,11 @@ SELECT c.bot_grn, c.org_grn, 'event', c.bot_grn, 'call', c.id FROM connection_ca
 JOIN bot_runs r ON r.id = c.run_id
 WHERE c.run_id = ANY(@runs::uuid[]) AND c.was_asked AND r.session_id IS NOT NULL AND r.stop_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM connection_calls w WHERE w.run_id = c.run_id AND w.state IN ('waiting', 'handing'))
-ON CONFLICT (owner_grn, of_id) WHERE of_type = 'call' DO NOTHING;
+ON CONFLICT (owner_grn, of_id) WHERE of_type = 'call' DO UPDATE
+    -- A call a person sent again came to something new: its row waits
+    -- again.
+    SET started = false, at = now(), read_at = NULL, done_at = NULL
+    WHERE inbox_rows.at < (SELECT h.handed_at FROM connection_calls h WHERE h.id = EXCLUDED.of_id);
 
 -- The runs with an ask that ended or failed of late, whose rows a press
 -- or an answer may not have written.
@@ -531,8 +535,18 @@ WITH RECURSIVE keys AS (
     SELECT s.key, s.run_id, r.after_id, coalesce(s.turn_id, r.turn_id) AS turn_id FROM seed s
     LEFT JOIN bot_runs r ON r.org_grn = @org_grn AND r.id = s.run_id
     UNION
+    -- The run before is the one it went on in place of, or whose calls
+    -- it was begun for.
     SELECT c.key, r.id, r.after_id, r.turn_id FROM chain c
-    JOIN bot_runs r ON r.org_grn = @org_grn AND r.id = c.after_id
+    CROSS JOIN LATERAL (
+        SELECT c.after_id AS id
+        UNION ALL
+        SELECT asked.run_id FROM bot_run_rows w
+        JOIN inbox_rows i ON i.id = w.row_id AND i.of_type = 'call'
+        JOIN connection_calls asked ON asked.id = i.of_id
+        WHERE w.run_id = c.run_id
+    ) before
+    JOIN bot_runs r ON r.org_grn = @org_grn AND r.id = before.id
 ), named AS (
     SELECT k.key, t.bot_grn, t.message_id, t.message_seq FROM keys k
     JOIN bot_chat_turns t ON t.org_grn = @org_grn AND (t.id = k.key OR t.reply_id = k.key OR t.message_id = k.key)

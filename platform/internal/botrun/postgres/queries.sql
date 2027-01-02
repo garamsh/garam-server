@@ -626,8 +626,13 @@ UPDATE inbox_rows SET started = false WHERE id IN (SELECT row_id FROM bot_run_ro
 -- The rows a computer names, held, with the run that asked where one is
 -- of a call.
 -- name: NamedRows :many
-SELECT i.of_type, i.started, c.run_id, (r.stop_at IS NOT NULL)::boolean AS told,
-    coalesce(r.conversation, '')::text AS conversation
+-- Of a row of a call, open is that the run that asked has not ended,
+-- and over that no run can follow it: it was told to stop or is kept no
+-- longer.
+SELECT i.of_type, i.started, (i.done_at IS NOT NULL)::boolean AS put_away, c.run_id,
+    (r.id IS NULL OR r.stop_at IS NOT NULL)::boolean AS over,
+    (r.id IS NOT NULL AND r.ended_at IS NULL)::boolean AS open,
+    coalesce(r.conversation, '')::text AS conversation, r.task_id
 FROM inbox_rows i
 LEFT JOIN connection_calls c ON i.of_type = 'call' AND c.org_grn = i.org_grn AND c.id = i.of_id
 LEFT JOIN bot_runs r ON r.id = c.run_id
@@ -635,14 +640,53 @@ WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.id = ANY(@ids::uui
 ORDER BY i.id
 FOR UPDATE OF i;
 
+-- name: CloseCallRows :exec
+-- Rows of calls that can start nothing wait no more.
+UPDATE inbox_rows SET started = true WHERE id = ANY(@ids::uuid[]) AND of_type = 'call';
+
+-- name: CountWaitingCallRows :one
+-- The rows of the run's calls that have started nothing.
+SELECT count(*) FROM connection_calls c
+JOIN inbox_rows i ON i.owner_grn = c.bot_grn AND i.of_type = 'call' AND i.of_id = c.id
+WHERE c.run_id = @run_id AND NOT i.started AND i.done_at IS NULL;
+
+-- name: RowsInOpenRun :one
+SELECT EXISTS (
+    SELECT 1 FROM bot_run_rows w JOIN bot_runs r ON r.id = w.run_id
+    WHERE w.row_id = ANY(@ids::uuid[]) AND r.ended_at IS NULL
+)::boolean;
+
 -- name: RunsOfConversation :many
--- The run and every run of its conversation, with who asked in each from
--- its start.
+-- The run, every run of its conversation, and every run garam knows to
+-- go with one of those: the one it went on in place of or that went on in
+-- place of it, and the one whose calls it was begun for or that was begun
+-- for its calls; with who asked in each from its start.
+WITH RECURSIVE family AS (
+    SELECT s.id FROM bot_runs s
+    WHERE s.id = @id OR s.bot_grn = @bot_grn AND s.conversation = @conversation::text
+    UNION
+    SELECT l.id FROM family f
+    CROSS JOIN LATERAL (
+        SELECT a.after_id AS id FROM bot_runs a WHERE a.id = f.id
+        UNION ALL
+        SELECT n.id FROM bot_runs n WHERE n.after_id = f.id
+        UNION ALL
+        SELECT c.run_id FROM bot_run_rows w
+        JOIN inbox_rows i ON i.id = w.row_id AND i.of_type = 'call'
+        JOIN connection_calls c ON c.id = i.of_id
+        WHERE w.run_id = f.id
+        UNION ALL
+        SELECT w.run_id FROM connection_calls c
+        JOIN inbox_rows i ON i.owner_grn = c.bot_grn AND i.of_type = 'call' AND i.of_id = c.id
+        JOIN bot_run_rows w ON w.row_id = i.id
+        WHERE c.run_id = f.id
+    ) l
+    WHERE l.id IS NOT NULL
+)
 SELECT r.outside, r.depth,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id AND NOT a.added_midway)::text[] AS askers
-FROM bot_runs r
-WHERE r.id = @id OR r.bot_grn = @bot_grn AND r.conversation = @conversation::text
-    AND (coalesce(r.ended, '') NOT IN ('not_begun', 'not_chosen') OR r.outside);
+FROM family f JOIN bot_runs r ON r.id = f.id AND r.bot_grn = @bot_grn
+WHERE r.id = @id OR coalesce(r.ended, '') NOT IN ('not_begun', 'not_chosen') OR r.outside;
 
 -- name: NewFollowRun :one
 -- A run of the session that takes after from_run, and no turn.

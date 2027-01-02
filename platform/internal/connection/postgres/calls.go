@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,13 +26,21 @@ import (
 type Calls struct {
 	pool *pgxpool.Pool
 	keys sealedtext.KeySpace
+	// logger hears what the store could not keep.
+	logger *slog.Logger
 }
 
 var _ connection.CallStore = (*Calls)(nil)
 
 // NewCalls answers the store of calls, sealed under keys.
 func NewCalls(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Calls {
-	return &Calls{pool: pool, keys: keys}
+	return &Calls{pool: pool, keys: keys, logger: slog.New(slog.DiscardHandler)}
+}
+
+// WithLogger has s say to logger what it could not keep.
+func (s *Calls) WithLogger(logger *slog.Logger) *Calls {
+	s.logger = logger
+	return s
 }
 
 // Bytes answers what the answers kept for org take of its storage
@@ -386,9 +395,15 @@ func (s *Calls) Settle(ctx context.Context, c connection.Call) (bool, error) {
 // tellAnswered writes the bot's rows of the run's calls where none is
 // open any more. It is asked after the change is committed, so that of
 // the last two one sees both. The change stands where it fails, and
-// [Calls.Sweep] writes what it did not.
+// [Calls.Sweep] writes what it did not of those that ended within the
+// hour.
 func (s *Calls) tellAnswered(ctx context.Context, run uuid.UUID) {
-	_ = db.New(s.pool).AddAnsweredRows(context.WithoutCancel(ctx), []pgtype.UUID{uid(run)})
+	kept, cancel := context.WithTimeout(context.WithoutCancel(ctx), keepWithin)
+	defer cancel()
+	if err := db.New(s.pool).AddAnsweredRows(kept, []pgtype.UUID{uid(run)}); err != nil {
+		s.logger.ErrorContext(ctx, "a bot was not told what its asks came to",
+			slog.String("run", run.String()), slog.String("error", err.Error()))
+	}
 }
 
 // RunBegunFor implements connection.CallStore.
