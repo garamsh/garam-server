@@ -183,15 +183,14 @@ func (s *Server) AnswerBotEmailSend(w http.ResponseWriter, r *http.Request, orgS
 // emailReader holds a request to the session of the responsible person
 // or a reader. No role opens a bot's email, and whoever may not read it
 // is told nothing is there (garam's ADR-0482 decision 9). A bot's token
-// is no session and reads nothing yet: garam does not read who asked in
-// its run.
+// is no session: these routes take none yet.
 func (s *Server) emailReader(r *http.Request, o, bot grn.GRN) (grn.GRN, error) {
 	var none grn.GRN
 	u, c, err := s.emailMember(r, o)
 	if err != nil {
 		return none, err
 	}
-	may, err := s.emailRecipients.MayReadAll(r.Context(), c.org, bot, []grn.GRN{u.GRN})
+	may, err := s.mayReadEmail(r.Context(), c.org, bot, []grn.GRN{u.GRN})
 	if err != nil {
 		return none, err
 	}
@@ -331,8 +330,12 @@ func emailSend(s agentemail.Send) apigen.EmailSend {
 	if len(s.Files) > 0 {
 		files := make([]apigen.EmailAttachment, 0, len(s.Files))
 		for _, f := range s.Files {
-			name, kind, size := f.Name, f.Type, f.Size
-			files = append(files, apigen.EmailAttachment{Id: strconv.Itoa(f.Number), Name: &name, Type: &kind, Size: &size})
+			// The send holds its own copy, which the person who presses
+			// reads first.
+			name, kind, size, kept := f.Name, f.Type, f.Size, true
+			files = append(files, apigen.EmailAttachment{
+				Id: strconv.Itoa(f.Number), Name: &name, Type: &kind, Size: &size, Kept: &kept,
+			})
 		}
 		out.Attachments = &files
 	}
