@@ -30,7 +30,7 @@ type Store interface {
 	// from now, in the place of the one before. One open under the same ID
 	// is answered as it is.
 	BeginApproval(
-		ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way, adds remote.Kind,
+		ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way, adds remote.Kind, asker string,
 	) (Approval, error)
 	// OpenApproval answers owner's approval that has not ended, or
 	// ErrNoApproval.
@@ -117,6 +117,20 @@ type Store interface {
 	BeatStream(ctx context.Context, owner grn.GRN, id remote.Hash, stream string) (bool, error)
 	// CloseStream ends the stream, where it is still its device's.
 	CloseStream(ctx context.Context, owner grn.GRN, id remote.Hash, stream string) error
+	// OpenAskStream makes a new stream for requests the one of session.
+	OpenAskStream(ctx context.Context, owner grn.GRN, session string) (string, error)
+	// BeatAskStream notes that it is heard of, and reports false where it
+	// is no longer its session's.
+	BeatAskStream(ctx context.Context, owner grn.GRN, session, stream string) (bool, error)
+	// CloseAskStream ends it, where it is still its session's.
+	CloseAskStream(ctx context.Context, owner grn.GRN, session, stream string) error
+	// AskStreams answers those that are open and were heard of lately.
+	AskStreams(ctx context.Context, owner grn.GRN) ([]Askable, error)
+	// CountAsk counts one request of target, and answers false where most
+	// were counted within the hour.
+	CountAsk(ctx context.Context, owner grn.GRN, target string, most int32) (bool, error)
+	// NotifyAsk tells every process of note, and keeps nothing of it.
+	NotifyAsk(ctx context.Context, note AskNote) error
 	// Presences answers each device that ever opened a stream.
 	Presences(ctx context.Context, owner grn.GRN) ([]Presence, error)
 	// KeptNumbers answers the last kept number of each listed sender.

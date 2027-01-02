@@ -59,10 +59,10 @@ WHERE d.owner_grn = $1 AND d.device_id = $2 AND d.removed_sequence IS NULL;
 -- part of it. One open under the same ID is left as it is, and nothing
 -- is returned.
 -- name: BeginApproval :one
-INSERT INTO remote_approvals (owner_grn, approval_id, way, adds, expires_at)
-VALUES ($1, $2, $3, sqlc.narg(adds), now() + interval '2 minutes')
+INSERT INTO remote_approvals (owner_grn, approval_id, way, adds, expires_at, for_session)
+VALUES ($1, $2, $3, sqlc.narg(adds), now() + interval '2 minutes', sqlc.narg(for_session))
 ON CONFLICT (owner_grn) DO UPDATE SET approval_id = excluded.approval_id, way = excluded.way,
-    adds = excluded.adds, expires_at = excluded.expires_at, listed_offer = NULL, listed_signature = NULL, new_commitment = NULL,
+    adds = excluded.adds, expires_at = excluded.expires_at, for_session = excluded.for_session, listed_offer = NULL, listed_signature = NULL, new_commitment = NULL,
     new_offer = NULL, new_signature = NULL, proof = NULL
 WHERE remote_approvals.approval_id <> excluded.approval_id OR remote_approvals.expires_at <= now()
 RETURNING *;
@@ -376,3 +376,37 @@ WHERE owner_grn = @owner_grn AND recipient_id = @device_id AND class = 'kept'
     AND woken_at IS NOT NULL AND ciphertext IS NOT NULL AND ends_at > now()
 ORDER BY woken_at DESC, sender_id, number DESC
 LIMIT @most;
+
+-- OpenAskStream makes a new stream the one of the session.
+-- name: OpenAskStream :one
+INSERT INTO remote_asks (owner_grn, target, session_id, stream_id, heard_at)
+VALUES (@owner_grn, @session_id::uuid::text, @session_id::uuid, gen_random_uuid(), now())
+ON CONFLICT (owner_grn, target)
+DO UPDATE SET stream_id = excluded.stream_id, heard_at = now()
+RETURNING stream_id::text;
+
+-- name: BeatAskStream :execrows
+UPDATE remote_asks SET heard_at = now()
+WHERE owner_grn = @owner_grn AND target = @target AND stream_id::text = @stream_id::text;
+
+-- name: CloseAskStream :exec
+UPDATE remote_asks SET stream_id = NULL, heard_at = NULL
+WHERE owner_grn = @owner_grn AND target = @target AND stream_id::text = @stream_id::text;
+
+-- ListAskStreams answers the sessions that hold one now, each with the
+-- listed device it claimed, if any.
+-- name: ListAskStreams :many
+SELECT a.target, d.device_id FROM remote_asks a
+LEFT JOIN remote_devices d ON d.owner_grn = a.owner_grn AND d.session_id = a.session_id AND d.removed_sequence IS NULL
+WHERE a.owner_grn = @owner_grn AND a.heard_at > now() - interval '90 seconds';
+
+-- CountAsk counts one request of the target, and none past most in an
+-- hour.
+-- name: CountAsk :execrows
+INSERT INTO remote_asks (owner_grn, target, asked) VALUES (@owner_grn, @target, ARRAY[now()])
+ON CONFLICT (owner_grn, target) DO UPDATE
+SET asked = ARRAY(SELECT at FROM unnest(remote_asks.asked) AS at WHERE at > now() - interval '1 hour') || now()
+WHERE (SELECT count(*) FROM unnest(remote_asks.asked) AS at WHERE at > now() - interval '1 hour') < @most::int;
+
+-- name: NotifyAsk :exec
+SELECT pg_notify(@channel::text, @payload::text);

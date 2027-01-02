@@ -183,7 +183,15 @@ func (s *Server) BeginMyRemoteApproval(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	begun, err := s.remote.service.BeginApproval(r.Context(), current.user.GRN, id, remote.Way(body.Way), adds)
+	var asker string
+	if body.For != nil {
+		// One that is said is a session: empty is not absent.
+		if asker = *body.For; asker == "" {
+			writeError(w, device.ErrAskForm)
+			return
+		}
+	}
+	begun, err := s.remote.service.BeginApproval(r.Context(), current.user.GRN, id, remote.Way(body.Way), adds, asker)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -258,7 +266,8 @@ func (s *Server) PutMyRemoteApprovalPart(
 			return
 		}
 	}
-	given, err := s.remote.service.GivePart(r.Context(), current.user.GRN, id, device.Part(part), value)
+	given, err := s.remote.service.GivePart(
+		r.Context(), current.user.GRN, id, device.Part(part), value, current.session.ID)
 	if err != nil {
 		writeError(w, err)
 		return

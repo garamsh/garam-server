@@ -335,6 +335,7 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	deviceFeed := devicepg.NewFeed()
+	askFeed := devicepg.NewAskFeed()
 	taker := orgservice.NewTaker(orgservice.Cowork, documents, tasks)
 	if err := reportWaiting(taker, obs.registry); err != nil {
 		return err
@@ -347,6 +348,7 @@ func serveAPI(cmd *cobra.Command) error {
 			liveFeed.Listening(),
 			presenceFeed.Listening(),
 			deviceFeed.Listening(),
+			askFeed.Listening(),
 			eventsListening(taker))
 		if err != nil && !errors.Is(err, context.Canceled) {
 			obs.logger.Error("listener stopped", slog.String("error", err.Error()))
@@ -699,7 +701,10 @@ func serveAPI(cmd *cobra.Command) error {
 			endWaking()
 			<-woke
 		}()
-		srv.WithRemoteDevices(devices, api.RemoteStreams{Changes: deviceFeed, Beat: api.RemoteBeat, Stopping: ctx.Done()}).
+		srv.WithRemoteDevices(devices, api.RemoteStreams{
+			Changes: deviceFeed, Beat: api.RemoteBeat, Stopping: ctx.Done(),
+			Asks: askFeed, AskWait: api.RemoteAskWait, AskBeat: api.RemoteBeat,
+		}).
 			WithRemoteWakes(waker)
 		if remoteAccounts != nil {
 			srv.WithRemoteAccounts(remoteAccounts)

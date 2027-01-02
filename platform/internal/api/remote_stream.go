@@ -107,6 +107,8 @@ func (s *Server) StreamMyRemoteDevice(w http.ResponseWriter, r *http.Request, pa
 	// Followed before anything is read, so that nothing is missed.
 	changed, stop := s.remote.streams.Changes.Follow(owner)
 	defer stop()
+	asks, stopAsks := s.remote.streams.Asks.Follow(owner)
+	defer stopAsks()
 	name, err := s.remote.service.OpenStream(r.Context(), owner, id)
 	if err != nil {
 		writeError(w, err)
@@ -151,6 +153,15 @@ func (s *Server) StreamMyRemoteDevice(w http.ResponseWriter, r *http.Request, pa
 		case <-changed:
 		case <-beat.C:
 			beaten = true
+		case note := <-asks:
+			// A request to this PC, which one replaced by a newer stream
+			// leaves to it.
+			if note.Answer == "" && note.To == id.String() {
+				if d.mine(r.Context()) != nil || d.say("ask", askToAPI(note)) != nil {
+					return
+				}
+			}
+			continue
 		}
 		// What was allowed when the stream opened may not be now: the
 		// device removed, or its session ended.

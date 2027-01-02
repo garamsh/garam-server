@@ -66,6 +66,8 @@ var feedClassification = map[string]string{
 	"beginMyRemoteApproval":      "writes the remote_* tables, which no trigger watches (ADR-0447)",
 	"putMyRemoteApprovalPart":    "writes the remote_* tables, which no trigger watches (ADR-0447)",
 	"endMyRemoteApproval":        "writes the remote_* tables, which no trigger watches (ADR-0447)",
+	"askMyRemotePc":              "writes the remote_* tables, which no trigger watches (ADR-0514)",
+	"answerMyRemoteAsk":          "writes the remote_* tables, which no trigger watches (ADR-0514)",
 	"createBotSeat":              "writes the seat tables, which no trigger watches (ADR-0393)",
 	"changeBotSeat":              "writes the seat tables, which no trigger watches (ADR-0393)",
 	"changeBotSeatTerms":         "writes the seat tables, which no trigger watches (ADR-0393)",
