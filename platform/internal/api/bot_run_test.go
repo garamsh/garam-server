@@ -23,9 +23,10 @@ import (
 // heldRuns keeps what the routes asked of the runs, and answers run and
 // err.
 type heldRuns struct {
-	begun map[string]bool
-	fault error
-	since map[grn.GRN]time.Time
+	begun  map[string]bool
+	fault  error
+	starts []botrun.Start
+	since  map[grn.GRN]time.Time
 
 	run      botrun.Standing
 	askers   []string
@@ -42,6 +43,10 @@ type heldRuns struct {
 // The board of runs is the integration suite's to hold.
 func (h *heldRuns) Shown(context.Context, botrun.ShownQuery) ([]botrun.Shown, error) {
 	return nil, h.fault
+}
+
+func (h *heldRuns) Starts(context.Context, grn.GRN, []string) ([]botrun.Start, error) {
+	return h.starts, h.fault
 }
 
 func (h *heldRuns) One(context.Context, grn.GRN, grn.GRN, string, botrun.Viewer) (botrun.Shown, error) {
