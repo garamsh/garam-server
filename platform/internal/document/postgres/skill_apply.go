@@ -428,7 +428,7 @@ func roomToSwitchOn(ctx context.Context, q *queries, org grn.GRN) error {
 
 // retarget answers what change makes of the target held, of whose teams
 // those deleted are dropped. A bot that has gone is no longer in it
-// (migration 000319).
+// (migration 000320).
 func retarget(ctx context.Context, q *queries, org grn.GRN, held skill.Target, change skill.TargetChange) (skill.Target, error) {
 	teams, err := q.SkillTeamsThere(ctx, db.SkillTeamsThereParams{OrgGrn: org.String(), Grns: held.Teams})
 	if err != nil {
