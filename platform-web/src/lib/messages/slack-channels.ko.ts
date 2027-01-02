@@ -5,7 +5,7 @@ import type { slackChannelsEn } from "./slack-channels.en";
 export const slackChannelsKo: Record<keyof typeof slackChannelsEn, string> = {
   "slackChannels.app": "메시지를 받고 보냅니다",
   "slackChannels.sends":
-    "garam의 앱은 초대받은 채널의 메시지를 모두 garam에 보냅니다.",
+    "@garam을 초대한 채널의 메시지는 모두 garam에 전해집니다.",
   "slackChannels.title": "채널",
   "slackChannels.subject": "이 조직의 Slack 채널",
   "slackChannels.empty":
@@ -14,7 +14,7 @@ export const slackChannelsKo: Record<keyof typeof slackChannelsEn, string> = {
   "slackChannels.private": "비공개 채널",
   "slackChannels.shared":
     "다른 회사와 함께 쓰는 채널이라 여기서는 봇을 부를 수 없습니다",
-  "slackChannels.left": "garam의 앱이 더는 이 채널에 없습니다",
+  "slackChannels.left": "@garam이 더는 이 채널에 없습니다",
   "slackChannels.noAnswer":
     "Slack이 답하지 않았습니다. 잠시 뒤에 다시 해 주세요.",
   "slackChannels.closed": "지금은 바꿀 수 없습니다",
@@ -38,7 +38,7 @@ export const slackChannelsKo: Record<keyof typeof slackChannelsEn, string> = {
   "slackChannels.countOne": "채널 1개",
   "slackChannels.countNone": "채널 없음",
   "slackChannels.slack_channel_not_found":
-    "지금 Slack에서 이 채널을 찾지 못했습니다. garam의 앱과 연결한 내 Slack 계정이 모두 채널에 있는지 확인해 주세요.",
+    "지금 Slack에서 이 채널을 찾지 못했습니다. @garam과 연결한 내 Slack 계정이 모두 채널에 있는지 확인해 주세요.",
   "slackChannels.slack_channel_shared":
     "다른 회사와 함께 쓰는 채널이라 여기서는 봇을 부를 수 없습니다",
   "slackChannels.slack_not_given":

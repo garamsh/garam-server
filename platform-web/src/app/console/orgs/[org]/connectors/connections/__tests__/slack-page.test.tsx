@@ -163,13 +163,13 @@ describe("the page of garam's Slack app", () => {
     [
       "en" as const,
       "Receives and sends messages",
-      "garam’s app sends garam the messages of every channel it is invited to.",
+      "Every message of a channel @garam is invited to is sent to garam.",
       "No channels yet. Invite @garam to a channel in Slack.",
     ],
     [
       "ko" as const,
       "메시지를 받고 보냅니다",
-      "garam의 앱은 초대받은 채널의 메시지를 모두 garam에 보냅니다.",
+      "@garam을 초대한 채널의 메시지는 모두 garam에 전해집니다.",
       "아직 채널이 없습니다. Slack에서 @garam을 채널에 초대해 주세요.",
     ],
   ])("says what it does in %s, and how to begin", async (locale, ...words) => {
@@ -234,8 +234,8 @@ describe("the page of garam's Slack app", () => {
     ],
     [
       { whyNot: "left" },
-      "#generalgaram’s app is not in this channel any more",
-      "#generalgaram의 앱이 더는 이 채널에 없습니다",
+      "#general@garam is not in this channel any more",
+      "#general@garam이 더는 이 채널에 없습니다",
     ],
     [
       { whyNot: "no_answer" },

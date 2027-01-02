@@ -4,7 +4,7 @@
 export const slackChannelsEn = {
   "slackChannels.app": "Receives and sends messages",
   "slackChannels.sends":
-    "garam’s app sends garam the messages of every channel it is invited to.",
+    "Every message of a channel @garam is invited to is sent to garam.",
   "slackChannels.title": "Channels",
   "slackChannels.subject": "this organization's Slack channels",
   "slackChannels.empty":
@@ -13,7 +13,7 @@ export const slackChannelsEn = {
   "slackChannels.private": "Private channel",
   "slackChannels.shared":
     "Shared with another company, so bots cannot be called here",
-  "slackChannels.left": "garam’s app is not in this channel any more",
+  "slackChannels.left": "@garam is not in this channel any more",
   "slackChannels.noAnswer": "Slack did not answer. Try again in a moment.",
   "slackChannels.closed": "It cannot be changed now",
   "slackChannels.bots": "Bots that can be called",
@@ -36,7 +36,7 @@ export const slackChannelsEn = {
   "slackChannels.countOne": "1 channel",
   "slackChannels.countNone": "No channels",
   "slackChannels.slack_channel_not_found":
-    "Slack shows garam no such channel now. Check that garam’s app and your linked Slack account are both in it.",
+    "Slack shows garam no such channel now. Check that @garam and your linked Slack account are both in it.",
   "slackChannels.slack_channel_shared":
     "Shared with another company, so bots cannot be called here",
   "slackChannels.slack_not_given":

@@ -317,7 +317,7 @@ describe("the services group's connections", () => {
       slackApp: true,
     };
     const sends =
-      "garam’s app sends garam the messages of every channel it is invited to.";
+      "Every message of a channel @garam is invited to is sent to garam.";
     answer([], slack);
     await renderServerComponent(page());
     const user = userEvent.setup();
