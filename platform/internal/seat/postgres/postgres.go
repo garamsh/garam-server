@@ -41,6 +41,9 @@ type Store struct {
 	// sameService are the providers that are a provider's service by
 	// another way; nil where the deployment names no provider.
 	sameService func(provider string) []string
+	// pageRules refuses the pages a rule of an organization's own names;
+	// nil where no policy service is asked.
+	pageRules func(org grn.GRN) func(ctx context.Context, pages []string) error
 }
 
 var _ seat.Store = (*Store)(nil)
@@ -57,6 +60,14 @@ func (s *Store) WithSameService(of func(provider string) []string) *Store {
 	return s
 }
 
+// WithPageRules has a seat's page follow a page that a rule of the
+// organization's own names, as of answers, and not be given alone
+// (ADR-0507 decision 22).
+func (s *Store) WithPageRules(of func(org grn.GRN) func(ctx context.Context, pages []string) error) *Store {
+	s.pageRules = of
+	return s
+}
+
 // step is a transaction that holds an organization's lock, with the
 // space keys.
 type step struct {
@@ -64,8 +75,9 @@ type step struct {
 	tx   pgx.Tx
 	org  grn.GRN
 	keys seal.Keys
-	// sameService is the store's.
+	// sameService and pageRules are the store's.
 	sameService func(provider string) []string
+	pageRules   func(org grn.GRN) func(ctx context.Context, pages []string) error
 }
 
 // step runs do in one, and again where a key had to be fetched, so do
@@ -73,7 +85,7 @@ type step struct {
 func (s *Store) step(ctx context.Context, org grn.GRN, do func(t step) error) error {
 	hold := orgfencepg.Holding(org)
 	return s.keys.WithSpaceKeys(ctx, "step on a seat", func(tx pgx.Tx, keys seal.Keys) error {
-		t := step{q: s.q.WithTx(tx), tx: tx, org: org, keys: keys, sameService: s.sameService}
+		t := step{q: s.q.WithTx(tx), tx: tx, org: org, keys: keys, sameService: s.sameService, pageRules: s.pageRules}
 		if err := hold(ctx, tx); err != nil {
 			return err
 		}

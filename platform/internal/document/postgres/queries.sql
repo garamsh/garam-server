@@ -144,8 +144,9 @@ SELECT n.id FROM cowork_nodes c JOIN cowork_nodes n ON n.id = cowork_deciding_pa
 WHERE c.org_grn = @org_grn AND c.id = @id AND n.scope = 'listed';
 
 -- name: PageMaker :one
--- Who made a page, as a person, and whether it has a list of its own.
-SELECT coalesce(cowork_author_person(n.author_grn), '')::text AS maker,
+-- Who made a page, as a person, whether it has no scope of its own, and
+-- whether it has a list of its own.
+SELECT coalesce(cowork_author_person(n.author_grn), '')::text AS maker, (n.scope IS NULL)::boolean AS follows,
        (n.scope IS NOT NULL AND (n.scope = 'listed' OR EXISTS (
            SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id AND NOT s.page_only)))::boolean AS own
 FROM cowork_nodes n WHERE n.org_grn = @org_grn AND n.id = @id;

@@ -74,6 +74,7 @@ import (
 	photopg "github.com/garamsh/garam-server/platform/internal/photo/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -478,7 +479,9 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	erasures := newErasures(pool, obs.logger)
-	seats := seatpg.New(pool, documents)
+	seats := seatpg.New(pool, documents).WithPageRules(func(org grn.GRN) func(context.Context, []string) error {
+		return policyrelay.PageRules(relay, org)
+	})
 	if connections != nil {
 		seats.WithSameService(connections.SameServiceAs)
 	}

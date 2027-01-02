@@ -39,8 +39,9 @@ type ScopePlace struct {
 	// List is the page whose list decides, the page itself or one above
 	// it, and empty where none does.
 	List string
-	// Own is whether the page has a list of its own.
-	Own bool
+	// Follows is whether the page has no scope of its own, and Own
+	// whether it has a list of its own.
+	Follows, Own bool
 	// Maker is the person who made the page, or whose bot did.
 	Maker string
 }

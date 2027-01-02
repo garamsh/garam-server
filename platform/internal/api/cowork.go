@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"slices"
 
 	"github.com/google/uuid"
 
@@ -307,28 +306,14 @@ func (s *Server) pinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug a
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// sameSet says whether a and b hold the same IDs.
-func sameSet(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for _, x := range a {
-		if !slices.Contains(b, x) {
-			return false
-		}
-	}
-	return true
-}
-
 // mayMove refuses unless the caller may write the page id and where it
-// goes: parent, the empty ID for the top. A move that changes which
-// restricted pages are above the page opens it to those the old ones
-// shut out, or shuts out those the new ones do, which is the page's
-// to decide: it asks for document.manage on the page and not for
-// document.write (ADR-0373). So does one that would raise anybody's role:
-// the caller's own is asked here, and everybody's is told by the shares
-// in the move's own transaction, which holds to what this answers, the
-// restrictions it asked about and whether the caller manages the page.
+// goes: parent, the empty ID for the top. A move under which another
+// page's list decides who reads the page changes who it is open to, which
+// takes what setting its scope does (mayScope) and not document.write. So
+// does one that would raise anybody's role: the caller's own is asked
+// here, and everybody's is told by the scopes in the move's own
+// transaction, which holds to what this answers. Whether the narrowed
+// pages above either place are the caller's to open is asked there too.
 func (s *Server) mayMove(r *http.Request, c *caller, id string, m document.NodeMove) (document.NodeMove, error) {
 	if err := s.mayOnWhole(r, c, id, org.ActionDocumentWrite); err != nil {
 		return m, err
@@ -340,59 +325,51 @@ func (s *Server) mayMove(r *http.Request, c *caller, id string, m document.NodeM
 	if err != nil {
 		return m, err
 	}
-	if m.Left, m.Joined, err = s.mayReach(r, c, id, n.Parent, m.Parent); err != nil {
+	from, err := s.cowork.PlaceOf(r.Context(), c.org, id)
+	if err != nil {
 		return m, err
 	}
+	to, err := s.cowork.PlaceOf(r.Context(), c.org, m.Parent)
+	if err != nil {
+		return m, err
+	}
+	m.List, m.ListNow = from.List, to.List
+	m.Right.Asker = s.pagesAsked(r, c)
 	if m.Parent == n.Parent {
 		return m, nil
 	}
-	if m.Manages, err = s.manages(r, c, id); err != nil || m.Manages {
+	right, err := s.mayScope(r, c, id)
+	switch {
+	case err == nil:
+		m.Right, m.Manages = right, true
+		return m, nil
+	case errorx.KindOf(err) != errorx.KindPermissionDenied || from.Follows && from.List != to.List:
 		return m, err
 	}
-	return m, s.mayGain(r, c, id, m.Parent)
+	return m, s.mayGain(r, c, from, m.Parent)
 }
 
-// mayGain refuses a move of the page id under to that would let the
-// caller, who does not manage it, manage it there. The policy service is
-// asked, since a permit an organization wrote itself is no share. A page
-// shared only to those listed gives what its list does wherever it
-// stands, and at the top nothing is given that is not given everywhere.
-func (s *Server) mayGain(r *http.Request, c *caller, id, to string) error {
-	if to == "" {
+// mayGain refuses a move of a page under to that would let the caller,
+// who does not manage it, manage it there. The policy service is asked,
+// since a permit an organization wrote itself is no share. A page with a
+// scope of its own gives what that does wherever it stands, and at the
+// top nothing is given that is not given everywhere.
+func (s *Server) mayGain(r *http.Request, c *caller, page document.ScopePlace, to string) error {
+	if to == "" || !page.Follows {
 		return nil
 	}
 	gains, err := s.manages(r, c, to)
 	if err != nil || !gains {
 		return err
 	}
-	listed, err := s.cowork.ListedAbove(r.Context(), c.org, id)
-	if err != nil || slices.Contains(listed, id) {
-		return err
-	}
 	return document.ErrMoveGains
-}
-
-// mayReach asks for document.manage on the page id where the restricted
-// pages above its place from differ from those above to, and answers
-// both.
-func (s *Server) mayReach(r *http.Request, c *caller, id, from, to string) (was, now []string, err error) {
-	if was, err = s.cowork.ListedAbove(r.Context(), c.org, from); err != nil {
-		return nil, nil, err
-	}
-	if now, err = s.cowork.ListedAbove(r.Context(), c.org, to); err != nil {
-		return nil, nil, err
-	}
-	if sameSet(was, now) {
-		return was, now, nil
-	}
-	return was, now, s.mayOn(r, c, id, org.ActionDocumentManage)
 }
 
 // mayRestore refuses unless the caller may write the page id, and, where
 // its parent is in the trash too, so that it comes back at the top, may
-// make a page at the top and, if the restricted pages above it were
-// others, manage it. It answers what it asked about, which the restore
-// holds to in its own transaction.
+// make a page at the top and, if a page above it decided who reads it,
+// manage it. It answers what it asked about, which the restore holds to in
+// its own transaction.
 func (s *Server) mayRestore(r *http.Request, c *caller, id string) (document.NodeRestore, error) {
 	var asked document.NodeRestore
 	if err := s.mayOnWhole(r, c, id, org.ActionDocumentWrite); err != nil {
@@ -413,8 +390,12 @@ func (s *Server) mayRestore(r *http.Request, c *caller, id string) (document.Nod
 		return asked, err
 	}
 	asked.ToTop = true
-	asked.Left, _, err = s.mayReach(r, c, id, n.Parent, "")
-	return asked, err
+	asked.Right.Asker = s.pagesAsked(r, c)
+	at, err := s.cowork.PlaceOf(r.Context(), c.org, id)
+	if err != nil || !at.Follows || at.List == "" {
+		return asked, err
+	}
+	return asked, s.mayOn(r, c, id, org.ActionDocumentManage)
 }
 
 // mayDeleteUnder refuses unless the caller may write the page id with

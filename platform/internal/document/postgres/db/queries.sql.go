@@ -4319,7 +4319,7 @@ func (q *Queries) PageInsertPosition(ctx context.Context, arg PageInsertPosition
 }
 
 const pageMaker = `-- name: PageMaker :one
-SELECT coalesce(cowork_author_person(n.author_grn), '')::text AS maker,
+SELECT coalesce(cowork_author_person(n.author_grn), '')::text AS maker, (n.scope IS NULL)::boolean AS follows,
        (n.scope IS NOT NULL AND (n.scope = 'listed' OR EXISTS (
            SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id AND NOT s.page_only)))::boolean AS own
 FROM cowork_nodes n WHERE n.org_grn = $1 AND n.id = $2
@@ -4331,15 +4331,17 @@ type PageMakerParams struct {
 }
 
 type PageMakerRow struct {
-	Maker string
-	Own   bool
+	Maker   string
+	Follows bool
+	Own     bool
 }
 
-// Who made a page, as a person, and whether it has a list of its own.
+// Who made a page, as a person, whether it has no scope of its own, and
+// whether it has a list of its own.
 func (q *Queries) PageMaker(ctx context.Context, arg PageMakerParams) (PageMakerRow, error) {
 	row := q.db.QueryRow(ctx, pageMaker, arg.OrgGrn, arg.ID)
 	var i PageMakerRow
-	err := row.Scan(&i.Maker, &i.Own)
+	err := row.Scan(&i.Maker, &i.Follows, &i.Own)
 	return i, err
 }
 

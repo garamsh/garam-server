@@ -56,8 +56,6 @@ func newTaskFake() taskFake {
 	}
 }
 
-func (s *botCowork) Reach(context.Context, grn.GRN, string) (string, error) { return "reach", nil }
-
 func (s *botCowork) Names(_ context.Context, ids []string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, id := range ids {
@@ -82,7 +80,7 @@ func (s *botCowork) Party(_ context.Context, _ grn.GRN, id string) (document.Par
 }
 
 func (s *botCowork) share(g document.Given) error {
-	if len(g.Shares) > 0 && s.stale > 0 {
+	if g.Seat != "" && s.stale > 0 {
 		s.stale--
 		return document.ErrGrant
 	}
@@ -324,7 +322,6 @@ func TestCoworkTask_FromItsGivingToItsEnd(t *testing.T) {
 	assert.Equal(t, []document.ShareDraft{
 		{Recipient: userGRNOf("member-sub").String(), Role: document.RoleManage}, {Recipient: reader, Role: document.RoleEdit},
 	}, store.drafts[0].Listed, "one under no page is reached by its maker and its assignee alone")
-	assert.Empty(t, store.given[0].Shares)
 
 	path := "/cowork/pages/" + made.Page
 	theirs := f.task(t, "GET", path+"/task", "", f.reader, http.StatusOK)
@@ -407,23 +404,18 @@ func TestCoworkTask_APageNobodyIsAssignedToIsNone(t *testing.T) {
 	assert.JSONEq(t, `{"moves":[]}`, rec.Body.String())
 }
 
-// TestCoworkTask_WhoeverMayNotOpenThePageIsGivenItAlone holds the
-// sharing a task brings: the assignee edits that page alone, a bot's
-// owner with it, someone asked reads it, and a caller who may not share
-// it is refused before anything is written.
-func TestCoworkTask_WhoeverMayNotOpenThePageIsGivenItAlone(t *testing.T) {
-	member, reader := userGRNOf("member-sub"), userGRNOf("reader-sub")
-	edit := func(who ...string) (out []document.ShareDraft) {
-		for _, w := range who {
-			out = append(out, document.ShareDraft{Recipient: w, Role: document.RoleEdit, PageOnly: true})
-		}
-		return out
-	}
-	setup := func(t *testing.T, manages bool) (*registrationFixture, *botCowork, string) {
+// TestCoworkTask_WhoeverMayNotOpenThePageIsNotGivenIt holds that giving a
+// task shares nothing: one for somebody who may not write its page, or a
+// bot whose owner may not, or a question for somebody who may not read it
+// is refused before anything is written, whether or not the caller could
+// share the page.
+func TestCoworkTask_WhoeverMayNotOpenThePageIsNotGivenIt(t *testing.T) {
+	reader := userGRNOf("reader-sub")
+	setup := func(t *testing.T) (*registrationFixture, *botCowork, string) {
 		f, store, bot, _ := newBotCoworkFixture(t)
 		store.nodes[liveID] = document.Node{ID: liveID, Title: "Plan", Kind: document.NodePage, Version: 1}
 		store.owners[bot.Grn] = reader
-		f.allowed[permission{member, org.ActionDocumentManage}] = manages
+		f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentManage}] = true
 		return f, store, bot.Grn
 	}
 	shut := func(f *registrationFixture, who ...grn.GRN) {
@@ -440,63 +432,48 @@ func TestCoworkTask_WhoeverMayNotOpenThePageIsGivenItAlone(t *testing.T) {
 		"a node's fields": {"PATCH", "/cowork/nodes/" + liveID, `{"version":1,"todo":{"assignee":"%s"}}`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f, store, bot := setup(t, true)
-			shut(f, reader)
-			rec := f.do(t, via.method, f.path(via.path), fmt.Sprintf(via.body, reader), f.member)
-			require.Less(t, rec.Code, 300, rec.Body.String())
-			assert.Equal(t, edit(reader.String()), store.given[len(store.given)-1].Shares)
+			for who, shuts := range map[string]func(bot grn.GRN) (to, shut grn.GRN){
+				"a person":      func(grn.GRN) (to, shut grn.GRN) { return reader, reader },
+				"a bot":         func(bot grn.GRN) (to, shut grn.GRN) { return bot, bot },
+				"a bot's owner": func(bot grn.GRN) (to, shut grn.GRN) { return bot, reader },
+			} {
+				f, store, bot := setup(t)
+				to, none := shuts(mustGRN(t, bot))
+				shut(f, none)
+				before := len(store.nodes)
+				refused(t, f.do(t, via.method, f.path(via.path), fmt.Sprintf(via.body, to), f.member), http.StatusForbidden, "cowork.task_unshared")
+				assert.Empty(t, store.given, who)
+				assert.Len(t, store.nodes, before, who)
 
-			f, store, bot = setup(t, true)
-			botGRN := mustGRN(t, bot)
-			shut(f, reader, botGRN)
-			store.stale = 1
-			rec = f.do(t, via.method, f.path(via.path), fmt.Sprintf(via.body, bot), f.member)
-			require.Less(t, rec.Code, 300, rec.Body.String())
-			assert.Equal(t, edit(bot, reader.String()), store.given[len(store.given)-1].Shares, "a bot is given it with its owner, and asked about again where that changed")
-			assert.Equal(t, "reach", store.given[len(store.given)-1].Reach)
+				shut(f)
+				rec := f.do(t, via.method, f.path(via.path), fmt.Sprintf(via.body, to), f.member)
+				require.Less(t, rec.Code, 300, "control: "+who+": "+rec.Body.String())
+			}
 
-			f, store, bot = setup(t, true)
-			store.owners[bot] = grn.GRN{}
-			shut(f, mustGRN(t, bot))
-			rec = f.do(t, via.method, f.path(via.path), fmt.Sprintf(via.body, bot), f.member)
-			require.Less(t, rec.Code, 300, rec.Body.String())
-			assert.Equal(t, edit(bot), store.given[len(store.given)-1].Shares, "a bot the organization runs is given it alone")
-
-			f, store, _ = setup(t, true)
-			rec = f.do(t, via.method, f.path(via.path), fmt.Sprintf(via.body, reader), f.member)
-			require.Less(t, rec.Code, 300, rec.Body.String())
-			assert.Empty(t, store.given[len(store.given)-1].Shares, "control: whoever may write it is given nothing")
-
-			f, store, _ = setup(t, false)
-			shut(f, reader)
-			before := len(store.nodes)
-			refused(t, f.do(t, via.method, f.path(via.path), fmt.Sprintf(via.body, reader), f.member), http.StatusForbidden, "cowork.task_unshared")
-			assert.Empty(t, store.given)
-			assert.Len(t, store.nodes, before)
-
-			f, store, _ = setup(t, true)
+			f, store, _ := setup(t)
 			store.outside[reader.String()] = true
 			refused(t, f.do(t, via.method, f.path(via.path), fmt.Sprintf(via.body, reader), f.member), http.StatusBadRequest, "cowork.task_org")
 			assert.Empty(t, store.given)
 		})
 	}
 	t.Run("someone asked", func(t *testing.T) {
-		f, store, _ := setup(t, true)
+		f, _, _ := setup(t)
 		made := f.task(t, "POST", "/cowork/tasks", `{"title":"Mine","parent":"`+liveID+`"}`, f.member, http.StatusCreated)
 		shut(f, reader)
 		body := `{"move":"ask","over":"m1","to":"` + reader.String() + `",` + askWhich + `}`
 		path := f.path("/cowork/pages/" + made.Page + "/task/moves")
+		refused(t, f.do(t, "POST", path, body, f.member), http.StatusForbidden, "cowork.task_unshared")
+		shut(f)
 		refused(t, f.do(t, "POST", path, strings.Replace(body, "m1", "m0", 1), f.member), http.StatusConflict, "cowork.task_moved")
 		rec := f.do(t, "POST", path, body, f.member)
-		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.Equal(t, []document.ShareDraft{{Recipient: reader.String(), Role: document.RoleView, PageOnly: true}}, store.given[len(store.given)-1].Shares)
+		require.Equal(t, http.StatusOK, rec.Code, "control: "+rec.Body.String())
 	})
 }
 
-// TestCoworkTask_WhatGivesItBackGivesItsPageToo holds that a revert and
+// TestCoworkTask_WhatGivesItBackAsksAsGivingDoes holds that a revert and
 // a take-back give a page to the assignee they set as any other write
-// does: to who may share it, and with a bot's token for messages.
-func TestCoworkTask_WhatGivesItBackGivesItsPageToo(t *testing.T) {
+// does: to who may write it, and with a bot's token for messages.
+func TestCoworkTask_WhatGivesItBackAsksAsGivingDoes(t *testing.T) {
 	owner, reader := userGRNOf("member-sub"), userGRNOf("reader-sub")
 	for name, via := range map[string]struct{ path, body string }{
 		"a revert":    {"/revert", `{"version":1}`},
@@ -517,18 +494,11 @@ func TestCoworkTask_WhatGivesItBackGivesItsPageToo(t *testing.T) {
 			path := d.f.path("/cowork/pages/" + liveID + via.path)
 			last := func() document.GivenBack { return store.grants[len(store.grants)-1].Tasks[liveID] }
 
-			rec := d.f.do(t, "POST", path, via.body, d.f.member)
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			assert.Equal(t, document.GivenBack{To: reader.String(), Given: document.Given{Reach: "reach", Shares: []document.ShareDraft{
-				{Recipient: reader.String(), Role: document.RoleEdit, PageOnly: true},
-			}}}, last())
-
-			d.f.allowed[permission{owner, org.ActionDocumentManage}] = false
 			refused(t, d.f.do(t, "POST", path, via.body, d.f.member), http.StatusForbidden, "cowork.task_unshared")
 			d.f.allowed[permission{reader, org.ActionDocumentWrite}] = true
-			rec = d.f.do(t, "POST", path, via.body, d.f.member)
-			require.Equal(t, http.StatusOK, rec.Code, "control: one who may write it is given nothing: "+rec.Body.String())
-			assert.Empty(t, last().Given.Shares)
+			rec := d.f.do(t, "POST", path, via.body, d.f.member)
+			require.Equal(t, http.StatusOK, rec.Code, "control: "+rec.Body.String())
+			assert.Equal(t, document.GivenBack{To: reader.String()}, last())
 
 			send := func(scope ...string) *httptest.ResponseRecorder {
 				return d.send(t, "POST", path, via.body, d.issueFor(t, d.bot, scope...), d.proving)
@@ -536,23 +506,6 @@ func TestCoworkTask_WhatGivesItBackGivesItsPageToo(t *testing.T) {
 			refused(t, send(org.ActionDocumentWrite), http.StatusForbidden, "insufficient_scope")
 			rec = send(org.ActionDocumentWrite, message.ActionSend)
 			assert.Equal(t, http.StatusOK, rec.Code, "control: "+rec.Body.String())
-
-			// No scope names the share: it is asked of the owner and
-			// the bot both.
-			d.f.allowed[permission{reader, org.ActionDocumentWrite}] = false
-			d.f.allowed[permission{owner, org.ActionDocumentManage}] = true
-			var manage []policydecision.Question
-			d.f.probe = func(q policydecision.Question) bool {
-				if q.Action == org.ActionDocumentManage {
-					manage = append(manage, q)
-				}
-				return d.f.allowed[permission{q.Subject, q.Action}]
-			}
-			rec = send(org.ActionDocumentWrite, message.ActionSend)
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			require.Len(t, manage, 1)
-			assert.Equal(t, owner, manage[0].Subject)
-			assert.Equal(t, d.bot, manage[0].Actor)
 		})
 	}
 }

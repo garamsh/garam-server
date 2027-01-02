@@ -78,6 +78,9 @@ type exportedPlace struct {
 	// listedOnly says that whom the pages above it are shared with do
 	// not reach it.
 	listedOnly bool
+	// scope, scopeOf and authorKeeps are as pageSaid has them.
+	scope, scopeOf string
+	authorKeeps    bool
 	// memory says that it is the bots', which the file has nothing of.
 	memory            bool
 	commented, tasked bool
@@ -121,6 +124,7 @@ func (s *Store) exportedPlaces(ctx context.Context, org grn.GRN, after pgtype.UU
 		// One deleted between the two reads is found gone when it is read.
 		of := at[r.ID]
 		p.trashed, p.listedOnly, p.memory = of.Trashed, of.ListedOnly, isMemory(of)
+		p.scope, p.scopeOf, p.authorKeeps = of.Scope, scopeOf(of, at), of.AuthorKeeps
 		var folders []string
 		for up, ok := at[of.ParentID]; ok; up, ok = at[up.ParentID] {
 			p.memory = p.memory || isMemory(up)
@@ -145,6 +149,17 @@ func (s *Store) exportedPlaces(ctx context.Context, org grn.GRN, after pgtype.UU
 	return out, nil
 }
 
+// scopeOf is the page whose scope decides who reads the page r, empty
+// where it is open to everyone for want of one.
+func scopeOf(r db.ExportPlacesRow, at map[pgtype.UUID]db.ExportPlacesRow) string {
+	for up, ok := r, true; ok; up, ok = at[up.ParentID] {
+		if up.Scope != "" {
+			return uuidString(up.ID)
+		}
+	}
+	return ""
+}
+
 func isMemory(r db.ExportPlacesRow) bool {
 	return document.Reserved(r.Reserved) == document.ReservedMemory
 }
@@ -164,11 +179,19 @@ type pageSaid struct {
 	TrashedAt *time.Time `json:"trashedAt,omitempty"`
 	// ListedOnly says that whom the pages above are shared with do not
 	// reach it.
-	ListedOnly bool                `json:"listedOnly,omitempty"`
-	Values     document.Properties `json:"values"`
-	Sheet      *cowork.Sheet       `json:"sheet,omitempty"`
-	Links      []string            `json:"links"`
-	File       *fileSaid           `json:"file,omitempty"`
+	ListedOnly bool `json:"listedOnly,omitempty"`
+	// Scope is whom the page itself is open to, empty for one that follows
+	// the page above, and ScopeOf the page whose scope decides. Who it is
+	// shared with is in the file of the shares.
+	Scope   string `json:"scope,omitempty"`
+	ScopeOf string `json:"scopeOf,omitempty"`
+	// AuthorKeeps says that who wrote the page reads it where the scope
+	// does not hold them.
+	AuthorKeeps bool                `json:"authorKeeps,omitempty"`
+	Values      document.Properties `json:"values"`
+	Sheet       *cowork.Sheet       `json:"sheet,omitempty"`
+	Links       []string            `json:"links"`
+	File        *fileSaid           `json:"file,omitempty"`
 	// Text is the page's where it has no file of its own for it.
 	Text string `json:"text,omitempty"`
 }
@@ -225,7 +248,8 @@ func (s *Store) exportedNode(ctx context.Context, org grn.GRN, p exportedPlace, 
 func (s *Store) exportText(ctx context.Context, org grn.GRN, p exportedPlace, n document.Node, w orgexport.Writer) error {
 	said := pageSaid{
 		ID: n.ID, Parent: n.Parent, Position: n.Position, Kind: string(n.Kind), Title: n.Title, Author: n.Author, Editor: n.Editor,
-		CreatedAt: n.CreatedAt, ChangedAt: n.ChangedAt, TrashedAt: n.TrashedAt, ListedOnly: p.listedOnly, Values: n.Properties, Sheet: n.Sheet, Links: n.Links,
+		CreatedAt: n.CreatedAt, ChangedAt: n.ChangedAt, TrashedAt: n.TrashedAt, ListedOnly: p.listedOnly,
+		Scope: p.scope, ScopeOf: p.scopeOf, AuthorKeeps: p.authorKeeps, Values: n.Properties, Sheet: n.Sheet, Links: n.Links,
 	}
 	var text []byte
 	extension := ".md"

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -18,10 +19,9 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Who a task goes to is given its page (garam ADR-0377 decision 10,
-// ADR-0381): whoever may not open it is shared that page alone, which
-// takes iam:document.manage on it as any share does. The policy service
-// answers every question of it.
+// Who a task goes to opens its page already (garam ADR-0377 decision 10,
+// ADR-0507): giving a task shares nothing. The policy service answers
+// whether they do.
 
 // assigneeIn is whom a write of a page's values gives it to, "" where
 // it names nobody. A value that is no name is the store's to refuse.
@@ -47,10 +47,10 @@ func (s *Server) newAssignee(r *http.Request, c *caller, id string, values map[s
 	return to, nil
 }
 
-// giving runs do with whom the page has to be shared with for its task
-// to go to the principal to, and again where who reaches the page
-// changed since that was asked. page is the one that is given, or the
-// one a new page goes under. do runs once with nobody where to is "".
+// giving runs do with the seat the principal to is, where its task may go
+// to them, and again where another bot is in the seat since that was
+// asked. page is the one that is given, or the one a new page goes under.
+// do runs once with nobody where to is "".
 func (s *Server) giving(r *http.Request, c *caller, page, to string, do func(document.Given) error) error {
 	if to == "" {
 		return do(document.Given{})
@@ -59,8 +59,8 @@ func (s *Server) giving(r *http.Request, c *caller, page, to string, do func(doc
 }
 
 // mayAssign refuses unless the caller may give the task of the page, or
-// of one that goes under it, to the principal to, and answers whom the
-// page is shared with for it. Every write that sets an assignee asks it,
+// of one that goes under it, to the principal to, and answers the seat
+// they are. Every write that sets an assignee asks it,
 // a revert and a take-back among them.
 func (s *Server) mayAssign(r *http.Request, c *caller, page, to string) (document.Given, error) {
 	if err := mayGiveTo(c, to); err != nil {
@@ -84,8 +84,8 @@ func (s *Server) sharing(r *http.Request, c *caller, page, to string, role docum
 	return s.asking(func() (document.Given, error) { return s.givenTo(r.Context(), c, page, to, role) }, do)
 }
 
-// asking runs do with what ask answers, and again where who reaches the
-// page changed since.
+// asking runs do with what ask answers, and again where who is in the
+// seat changed since.
 func (s *Server) asking(ask func() (document.Given, error), do func(document.Given) error) error {
 	var err error
 	for range grantTries {
@@ -100,8 +100,8 @@ func (s *Server) asking(ask func() (document.Given, error), do func(document.Giv
 	return err
 }
 
-// givingBack answers, by page, with whom a page has to be shared for its
-// task to go back to whom to names, as giving does for a new assignee.
+// givingBack answers, by page, whom its task goes back to, as giving does
+// for a new assignee.
 func (s *Server) givingBack(r *http.Request, c *caller, to map[string]string) (map[string]document.GivenBack, error) {
 	out := make(map[string]document.GivenBack, len(to))
 	for page, who := range to {
@@ -114,12 +114,10 @@ func (s *Server) givingBack(r *http.Request, c *caller, to map[string]string) (m
 	return out, nil
 }
 
-// givenTo answers whom the page has to be shared with for to to hold
-// role on it: to, and its owner too where to is a member's bot, since
-// the policy service decides such a bot's call for both. Nobody is where
-// they do already. A seat is the bot in it, and one with none in it takes
-// a task and no question, its page shared with nobody (ADR-0393
-// decision 8).
+// givenTo refuses with ErrTaskUnshared unless to holds role on the page,
+// and its owner too where to is a member's bot, since the policy service
+// decides such a bot's call for both. A seat is the bot in it, and one with
+// none in it takes a task and no question (ADR-0393 decision 8).
 func (s *Server) givenTo(ctx context.Context, c *caller, page, to string, role document.ShareRole) (document.Given, error) {
 	var out document.Given
 	if to == c.user.GRN.String() {
@@ -140,11 +138,6 @@ func (s *Server) givenTo(ctx context.Context, c *caller, page, to string, role d
 			return out, nil
 		}
 	}
-	// The reach is read before anybody is asked about, and the store
-	// holds to it.
-	if out.Reach, err = s.cowork.Reach(ctx, c.org, page); err != nil {
-		return out, err
-	}
 	target, action := c.org, org.ActionDocumentWrite
 	if page != "" {
 		target = docOf(c.org, page)
@@ -164,28 +157,13 @@ func (s *Server) givenTo(ctx context.Context, c *caller, page, to string, role d
 	if err != nil {
 		return out, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
 	}
-	for i, g := range who {
-		if !decisions[i].Allowed {
-			out.Shares = append(out.Shares, document.ShareDraft{Recipient: g.String(), Role: role, PageOnly: true})
-		}
-	}
-	if len(out.Shares) == 0 {
-		return out, nil
-	}
-	asked := questionsOn(c, target, []string{org.ActionDocumentManage})
-	asked[0].Probe = true
-	manages, err := s.allowsAll(ctx, asked)
-	if err != nil {
-		return out, err
-	}
-	if !manages {
+	if slices.ContainsFunc(decisions, func(d policydecision.Decision) bool { return !d.Allowed }) {
 		return out, document.ErrTaskUnshared
 	}
 	return out, nil
 }
 
-// inSeat is the task given to the seat p names, before its page is shared
-// with anybody.
+// inSeat is the task given to the seat p names.
 func inSeat(p document.Party) document.Given {
 	out := document.Given{Seat: p.Seat.String()}
 	if !p.ID.IsZero() {

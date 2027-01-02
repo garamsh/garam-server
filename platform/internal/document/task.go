@@ -47,9 +47,9 @@ var (
 	ErrTaskOrg = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.task_org",
 		"a task goes to a member or a bot of its organization", nil)
 	// ErrTaskUnshared is a task for someone who may not open its page,
-	// from someone who may not share it.
+	// which giving it does not change (ADR-0507).
 	ErrTaskUnshared = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.task_unshared",
-		"whoever the task goes to may not open its page, and you may not share it with them", nil)
+		"whoever the task goes to may not open its page: share the page with them first", nil)
 	// ErrTaskOrigin is an origin the caller may not read, and one that
 	// does not exist: the answer is the same.
 	ErrTaskOrigin = errorx.NewWithCode(errorx.KindNotFound, "cowork.origin",
@@ -342,12 +342,9 @@ func Written(before *Node, next Node, status bool) (Node, *TaskWrite, error) {
 	return next, w, err
 }
 
-// Given is whom a page is shared with, by itself, for the task on it.
-// Reach is that of the page, or of the one a new page goes under, when
-// who may open it was asked.
+// Given is the seat a task goes to, zero for one that goes to nobody or
+// to somebody by themselves.
 type Given struct {
-	Shares []ShareDraft
-	Reach  string
 	// Seat is the address of the seat that was named, "" where none was,
 	// and Bot the bot in it when that was asked, "" where it was empty.
 	Seat, Bot string
@@ -667,9 +664,7 @@ type TaskStore interface {
 	// Party answers who id is in the organization, false where a page of
 	// it may not name them.
 	Party(ctx context.Context, org grn.GRN, id string) (Party, bool, error)
-	// Reach answers what decides who reaches the page id, which changes
-	// where that does.
-	Reach(ctx context.Context, org grn.GRN, id string) (string, error)
-	// Reaches is Reach of each of the pages ids.
+	// Reaches answers what decides who reaches each of the pages ids,
+	// which changes where that does.
 	Reaches(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error)
 }

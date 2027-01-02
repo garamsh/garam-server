@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"slices"
 	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -409,11 +408,11 @@ func (s *Server) mayAddActionItem(r *http.Request, c *caller, room, meeting stri
 		return "", err
 	}
 	if parent == nil {
-		listed, err := s.cowork.ListedAbove(r.Context(), c.org, page)
+		at, err := s.cowork.PlaceOf(r.Context(), c.org, page)
 		if err != nil {
 			return "", err
 		}
-		if slices.Contains(listed, page) {
+		if at.List == page {
 			parent = &page
 		}
 	}

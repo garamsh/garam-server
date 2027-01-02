@@ -200,7 +200,12 @@ func (s *Server) managersOf(r *http.Request, c *caller, id string) ([]string, bo
 
 // SetCoworkShares sets who a page is shared with.
 func (s *Server) SetCoworkShares(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentManage, id)
+	c, err := s.coworkIn(r, orgSlug, s.currentUser)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	right, err := s.mayScope(r, c, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -211,7 +216,7 @@ func (s *Server) SetCoworkShares(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	ctx, raised := s.recording(r.Context())
-	out, err := s.cowork.SetShares(ctx, c.org, c.user.GRN.String(), id, shareDraftsFromAPI(body.Shares), body.ListedOnly)
+	out, err := s.cowork.SetShares(ctx, c.org, c.user.GRN.String(), id, shareDraftsFromAPI(body.Shares), body.ListedOnly, right)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -230,18 +235,22 @@ func (s *Server) PublishCoworkNode(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	// The restrictions are read before the caller is asked about the page,
-	// and the publication holds to them: one that comes in between is not
-	// what the answer was given under.
-	listed, err := s.cowork.ListedAbove(r.Context(), c.org, id)
-	if err == nil {
-		err = s.mayOn(r, c, id, org.ActionDocumentManage)
+	// Who made the page and manages it for that alone publishes nothing
+	// (ADR-0507 decision 24).
+	right, err := s.mayScope(r, c, id)
+	if err == nil && right.Author {
+		err = document.ErrLinkManager
 	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	pub, err := s.cowork.Publish(r.Context(), c.org, c.user.GRN.String(), id, listed)
+	overOrg, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, c.org, org.ActionDocumentManage)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	pub, err := s.cowork.Publish(r.Context(), c.org, c.user.GRN.String(), id, overOrg)
 	if err != nil {
 		writeError(w, err)
 		return

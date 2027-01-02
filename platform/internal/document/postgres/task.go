@@ -409,17 +409,6 @@ func nameOf(g grn.GRN) string {
 	return g.String()
 }
 
-func reachOf(ctx context.Context, q *queries, org grn.GRN, id string) (string, error) {
-	if id == "" {
-		return "", nil
-	}
-	if _, err := nodeID(id); err != nil {
-		return "", err
-	}
-	now, err := reaches(ctx, q, org, []string{id})
-	return now[id], err
-}
-
 // HoldsOrigin implements document.TaskStore.
 func (s *Store) HoldsOrigin(ctx context.Context, org grn.GRN, who string, o cowork.Origin) (bool, error) {
 	ask := db.HoldsOriginParams{Kind: string(o.Kind), OrgGrn: org.String(), Who: who, Named: o.ID}
@@ -435,11 +424,6 @@ func (s *Store) HoldsOrigin(ctx context.Context, org grn.GRN, who string, o cowo
 	}
 	held, err := s.reads().HoldsOrigin(ctx, ask)
 	return held, pgxerr.Classify(err, "read what a task is made from", nil, nil)
-}
-
-// Reach implements document.TaskStore.
-func (s *Store) Reach(ctx context.Context, org grn.GRN, id string) (string, error) {
-	return reachOf(ctx, s.reads(), org, id)
 }
 
 // MakeTask implements document.TaskStore. The page, its question, its

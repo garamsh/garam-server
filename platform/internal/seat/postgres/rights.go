@@ -247,7 +247,11 @@ func (t step) giveOne(ctx context.Context, q db.BotSeatRequest, bot, by grn.GRN,
 				OrgGrn: t.org.String(), Name: r.Resource, BotGrn: bot.String(), SeatGrn: q.SeatGrn})
 		}
 	case seat.RightPage:
-		return documentpg.GivePage(ctx, t.tx, t.org, by, bot, r.Resource, document.ShareRole(r.Role))
+		var asker document.Asker
+		if t.pageRules != nil {
+			asker.Ruled = t.pageRules(t.org)
+		}
+		return documentpg.GivePage(ctx, t.tx, t.org, by, bot, r.Resource, document.ShareRole(r.Role), asker)
 	case seat.RightRole:
 		var id string
 		if id, err = policyrelay.NewID(); err != nil {

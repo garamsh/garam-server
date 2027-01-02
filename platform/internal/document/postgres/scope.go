@@ -414,7 +414,9 @@ func writeScope(ctx context.Context, q *queries, org grn.GRN, by string, pid pgt
 // set as right says.
 func planOwn(ctx context.Context, q *queries, org grn.GRN, by string, pid pgtype.UUID, scope document.Scope, right document.ScopeRight) (*scopePlan, error) {
 	p, err := planScope(ctx, q, org, by, pid, right.Asker,
-		func(_ document.Scope, above []document.Above) (document.Scope, []document.Above, error) { return scope, above, nil })
+		func(_ document.Scope, above []document.Above) (document.Scope, []document.Above, error) {
+			return scope, above, nil
+		})
 	if err != nil {
 		return nil, err
 	}
@@ -559,7 +561,7 @@ func (s *Store) PlaceOf(ctx context.Context, org grn.GRN, id string) (document.S
 		return document.ScopePlace{}, pgxerr.Classify(err, "read who made the page", document.ErrUnknownNode, nil)
 	}
 	list, err := decidingList(ctx, s.reads(), org, pid)
-	return document.ScopePlace{List: list, Own: row.Own, Maker: row.Maker}, err
+	return document.ScopePlace{List: list, Follows: row.Follows, Own: row.Own, Maker: row.Maker}, err
 }
 
 // decidingList is the page whose list decides who reads the page pid,
