@@ -3614,7 +3614,7 @@ ADRs:
 - [0500](./adr/0500-an-automation-of-a-clusters-bot-is-one-sealed-row-that-the-bot-makes-off-and-its-maker-turns-on-in-the-press-of-its-card.md)
   — an automation of a cluster's bot is one sealed row its maker alone
   reads; the bot makes it off at a turn of theirs and the press of its
-  card turns it on; accepted, built in part
+  card turns it on; accepted, built
 - [0502](./adr/0502-which-guardrail-says-who-may-give-a-bot-work-is-read-from-its-text.md)
   — no GRN of a bot's guardrail is kept: which one says who may give it
   work is read from its text; supersedes 0475 in part; accepted, built

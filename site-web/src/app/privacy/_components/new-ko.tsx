@@ -6,11 +6,13 @@ import {
   List,
   Part,
 } from "../../_components/legal-page";
-import { EFFECTIVE_DATE } from "../../_components/legal-dates";
+import { EditionBanner } from "./edition-banner";
+import { EditionHistory } from "./edition-history";
+import { standingOf } from "./editions";
+import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
 
 /** `/privacy` in Korean: the same facts, part for part. */
-export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
-  const upcoming = at === "/upcoming";
+export function NewPrivacyKo({ at }: { at: string }) {
   return (
     <LegalPage
       lang="ko"
@@ -18,16 +20,7 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
       other={{ href: `/privacy${at}`, label: "English", lang: "en" }}
       home="첫 화면으로"
     >
-      {upcoming ? (
-        <p>
-          시행 예정: {EFFECTIVE_DATE}.{" "}
-          <Link className="underline" href="/privacy/ko">
-            지금의 판 보기
-          </Link>
-        </p>
-      ) : (
-        <p>시행일: {EFFECTIVE_DATE}</p>
-      )}
+      <EditionBanner lang="ko" day={PRIVACY_EFFECTIVE_DATE} />
       <p>
         garam은 가람(개인사업자)이 운영합니다. 이 글은 garam이 여러분에 대해
         무엇을 왜 두고 어떻게 지우는지 적습니다. garam.sh, 콘솔, garam 서버가
@@ -61,6 +54,13 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>조직의 일 처리: 아래 「조직과 봇」에 적은 것을 둡니다.</li>
           <li>메일 보내기: 아래 「이메일」에 적은 것을 둡니다.</li>
+          <li>
+            내 PC와 휴대폰끼리 주고받기(쓰는 경우): 기기마다 이름, 종류, 공개
+            키, 기기가 서명한 내 기기 목록과 승인 기록, 어느 기기가 어느 기기에
+            언제 얼마나 보냈는지, 보낸 내용(보내는 기기에서 암호화하며, garam
+            서버에는 이것을 푸는 키가 없습니다), 기기가 마지막으로 접속한 때,
+            휴대폰 앱이 알림을 달라고 하면 푸시 토큰과 언어를 둡니다.
+          </li>
         </List>
         <p>
           계정을 지키고 서비스를 운영하는 정당한 이익을 위해 둡니다(같은 항
@@ -70,8 +70,8 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           <li>
             계정을 함부로 맞혀 보거나 요청을 퍼붓지 못하게 하기: 확인 코드를
             부탁하면 주소의 해시와 IP 주소, 비밀번호를 넣어 보면 이름의 해시와
-            IP 주소, 가입을 시도하면 IP 주소, 로그인한 적 있는 브라우저는 쿠키에
-            담은 임의 값의 해시를 둡니다.
+            IP 주소, 가입을 시도하면 IP 주소, 로그인한 적 있는 브라우저와 휴대폰
+            앱은 쿠키나 앱에 담은 임의 값의 해시를 둡니다.
           </li>
           <li>
             서비스 운영과 문제 해결: 요청마다 서버 기록을 남깁니다. 시각, 요청한
@@ -95,6 +95,18 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           Google이 이름을 주지 않으면 바꾸기 전까지 닉네임은
           &ldquo;사용자&rdquo;입니다. 사진은 읽지 않습니다.
         </p>
+        <p>
+          Apple로 로그인하기를 고르면 garam은 Apple에서 Apple 계정 ID와 이메일
+          주소(Apple의 비공개 중계 주소일 수 있습니다)를 받고, 처음 허용할 때는
+          이름도 받습니다. 계약을 맺고 지키려는 것입니다(「개인정보 보호법」
+          제15조제1항제4호).
+        </p>
+        <p>
+          다시 알아보기 위해 Apple 계정 ID로 만든 ID를, 닉네임으로 이름을
+          둡니다. 이름을 받지 못하면 바꾸기 전까지 닉네임은
+          &ldquo;사용자&rdquo;입니다. 동의를 거두거나 Apple 계정을 삭제하면
+          Apple이 garam에 알리고, garam은 Apple로 한 로그인을 끝냅니다.
+        </p>
       </Part>
 
       <Part title="이메일">
@@ -104,8 +116,12 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           주소의 해시만 둡니다.
         </p>
         <p>
-          Google로 로그인하면 garam은 Google이 확인한 이메일 주소의 해시도
-          둡니다. 다른 주소로 보낸 초대를 그 계정이 받지 못하게 하려는 것입니다.
+          Google이나 Apple로 로그인하면 garam은 그쪽이 확인한 이메일 주소의
+          해시도 둡니다. 다른 주소로 보낸 초대를 그 계정이 받지 못하게 하고, 그
+          주소를 확인받은 사람에게 그 주소의 계정이 어느 방법으로 로그인하는지
+          알려 주며, 로그인 방법을 더할 때 계정의 주인인지 확인하려는 것입니다.
+          Apple의 비공개 중계 주소도 해시를 두지만 초대를 가리는 데는 쓰지
+          않습니다.
         </p>
         <p>
           보낸 메일이 영구히 반송되거나 스팸으로 신고되면, garam은 그 주소에
@@ -158,15 +174,15 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             기록은 90일 둡니다.
           </li>
           <li>
-            로그인: 웹은 로그인한 때부터 7일. 데스크톱 앱은 90일 동안 쓰지
-            않으면, 명령줄은 30일 동안 쓰지 않으면 끝납니다.
+            로그인: 웹은 로그인한 때부터 7일. 데스크톱 앱과 휴대폰 앱은 90일
+            동안 쓰지 않으면, 명령줄은 30일 동안 쓰지 않으면 끝납니다.
           </li>
           <li>
             확인 코드 요청(주소의 해시와 IP 주소): 하루. 넣어 본 비밀번호의 이름
             해시와 IP 주소, 가입을 시도한 IP 주소: 10분. 모두 그 뒤 10분 안에
             지웁니다.
           </li>
-          <li>로그인한 적 있는 브라우저: 180일.</li>
+          <li>로그인한 적 있는 브라우저와 휴대폰 앱: 180일.</li>
           <li>게이트웨이의 접속 기록: 7일.</li>
           <li>
             서버 기록: 정해진 날수가 없습니다. 서버 프로세스마다 약 50MB가 차면
@@ -180,6 +196,18 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             프로필 사진: 사진을 삭제하거나 다른 사진으로 바꾸면 이전 사진은 바로
             볼 수 없게 되고 하루 안에 저장소에서 지워집니다. 계정을 삭제하면
             함께 지웁니다. 백업 사본에서는 그 뒤 최대 30일 안에 지웁니다.
+          </li>
+          <li>
+            내 기기: 기기 목록은 지운 기기의 기록까지 계정을 삭제하거나 목록을
+            새로 시작할 때까지 둡니다. 기기에 보낸 것은 그 기기가 받을 때까지
+            두되 길어야 7일(기다릴 수 없는 것은 2분), 누가 누구에게 언제
+            보냈는지는 끝난 뒤 30일 둡니다. PC의 최신 상태는 다음 것이 오거나
+            기기를 지울 때까지 둡니다. 푸시 토큰은 휴대폰이 알림을 그만 받거나,
+            기기를 지우거나, Apple이나 Google이 모르는 토큰이라고 답할 때까지
+            둡니다. 휴대폰이 알림 내용을 읽는 데 쓰는 토큰은 30일 동안 쓸 수
+            있습니다. garam은 토큰 자체는 두지 않고 휴대폰마다 그 해시 하나만
+            두며, 새 토큰이 대신하거나 그 휴대폰에서 로그아웃하거나 기기를
+            지우면 그 해시를 지웁니다.
           </li>
           <li>백업: 아래에 적었습니다.</li>
         </List>
@@ -200,7 +228,7 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           <li>
             7일이 지나면 이름, 프로필 사진, 설정, 로그인 정보, 내 봇의 등록
             정보, 봇과 나눈 채팅(이미 나온 조직의 것도), 받은 알림, 공유한 개인
-            문서의 사본을 영구히 삭제합니다.
+            문서의 사본, 내 기기 목록과 기기끼리 보낸 것을 영구히 삭제합니다.
           </li>
           <li>
             조직에 쓴 문서, 댓글, 태스크와 다른 구성원과 나눈 메시지는 조직에
@@ -269,7 +297,17 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             Amazon Web Services(서울 리전): 데이터베이스, Cowork 파일, 프로필
             사진의 백업 사본을 두고, garam의 메일을 보냅니다.
           </li>
-          <li>Google로 로그인하기를 고르면 그 로그인은 Google이 처리합니다.</li>
+          <li>
+            Google이나 Apple로 로그인하기를 고르면 그 로그인은 고른 곳이
+            처리합니다.
+          </li>
+          <li>
+            Apple(iPhone)과 Google(Android): 휴대폰 앱이 알림을 달라고 하면 그
+            알림을 휴대폰에 전달합니다. garam이 보내는 것은 푸시 토큰과 정해진
+            한 문장뿐이며 대화 내용은 담지 않습니다. Android에서는 앱에 든
+            Firebase 메시징이 설치 식별자 같은 것을 Google에 보냅니다(아래에
+            적었습니다).
+          </li>
         </List>
       </Part>
 
@@ -323,6 +361,83 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             그동안에는 웹 통신이 모두 이 길을 지납니다.
           </li>
         </List>
+        <p>
+          휴대폰에서 garam 알림을 받으면 알림이 Apple(iPhone)이나
+          Google(Android)을 거치며, 아래 정보가 국외로 이전됩니다.
+        </p>
+        <List>
+          <li>
+            근거: 「개인정보 보호법」 제28조의8제1항제3호(계약 이행을 위한 국외
+            처리위탁·보관).
+          </li>
+          <li>
+            항목: 푸시 토큰과 정해진 한 문장(&ldquo;새 메시지&rdquo; 또는
+            &ldquo;New message&rdquo;). Android에서는 앱에 든 Firebase 메시징이
+            Google에 보내는 것도 있습니다: Firebase 설치 식별자(설치마다 만드는
+            값), 앱 버전, 운영체제 버전, 기기 이름과 모델, 제조사, 기기 종류,
+            앱을 설치해 준 곳, 쓰는 Firebase 도구와 그 버전.
+          </li>
+          <li>
+            받는 곳: Apple Inc.(
+            <a
+              className="underline"
+              href="https://www.apple.com/legal/privacy/contact/"
+            >
+              개인정보 문의
+            </a>
+            ), Google LLC(
+            <a
+              className="underline"
+              href="https://firebase.google.com/support/troubleshooter/contact"
+            >
+              Firebase 지원
+            </a>
+            ).
+          </li>
+          <li>
+            나라: Apple은 정보를 주로 미국에 저장하며 세계 곳곳의 Apple
+            계열사에서 처리할 수 있다고 밝히고 있습니다(
+            <a
+              className="underline"
+              href="https://www.apple.com/legal/privacy/en-ww/"
+            >
+              개인정보 처리방침
+            </a>
+            ). Google은 Google이나 수탁업체의 시설이 있는 곳 어디서나 처리할 수
+            있다고 밝히고 있습니다. Google의 데이터 센터가 있는 나라는 미국,
+            벨기에, 칠레, 덴마크, 핀란드, 독일, 아일랜드, 일본, 말레이시아,
+            네덜란드, 노르웨이, 싱가포르, 대만, 영국입니다(2026-12-28에 확인한,
+            운영 중인 곳)(
+            <a
+              className="underline"
+              href="https://firebase.google.com/support/privacy"
+            >
+              Firebase의 개인정보
+            </a>
+            ,{" "}
+            <a
+              className="underline"
+              href="https://datacenters.google/locations/"
+            >
+              데이터 센터
+            </a>
+            ).
+          </li>
+          <li>때와 방법: 알림을 보낼 때마다 통신망으로.</li>
+          <li>
+            목적과 보유 기간: 알림 전달. 쓰지 않는 Android 등록 토큰은 270일 뒤
+            만료됩니다. 전하지 못한 알림은 하루가 지나면 버려집니다. Firebase
+            설치 식별자는 지워 달라고 요청하면 180일 안에 지웁니다. 270일 동안
+            쓰지 않아도 Google이 지우지만, 그때 시스템에서 없어지기까지의 기간은
+            Google이 밝히지 않았습니다. Apple이 푸시 토큰을 얼마 동안 두는지,
+            Google이 앱 버전과 기기 정보를 얼마 동안 두는지는 두 회사가 밝히지
+            않았습니다(2026-12-28 확인).
+          </li>
+          <li>
+            거부하려면: 휴대폰에서 garam의 알림을 허용하지 않으면 됩니다. 알림
+            말고는 그대로 쓸 수 있습니다.
+          </li>
+        </List>
       </Part>
 
       <Part title="쿠키">
@@ -367,6 +482,14 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           브라우저 설정에서 쿠키를 막거나 지울 수 있습니다. 쿠키가 없으면 로그인
           상태를 유지할 수 없습니다. 콘솔은 화면 설정과 아직 보내지 않은 글도
           브라우저의 저장 공간에 둡니다.
+        </p>
+        <p>
+          휴대폰 앱은 로그인 정보와 그에 묶인 키를 휴대폰의 보안 저장소에 두고,
+          로그아웃하면 지웁니다. 로그인한 적 있는 휴대폰을 알아보는 값은
+          로그아웃해도 남고, 앱을 다시 설치해 처음 열 때 지웁니다. 화면 잠금
+          설정도 휴대폰에 둡니다. 내 기기끼리 주고받기를 쓰면 그 키와 내 기기
+          목록의 사본도 두며, 로그아웃하거나 계정 삭제를 신청하면 지웁니다.
+          카메라는 QR 코드를 읽을 때만 쓰며, 화면은 저장하거나 보내지 않습니다.
         </p>
       </Part>
 
@@ -423,24 +546,20 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
 
       <Part title="바뀐 이력">
         <List>
-          <li>
-            {EFFECTIVE_DATE}: {upcoming ? "시행 예정인 판." : "지금의 판."}
-          </li>
-          <li>
-            {upcoming ? "지금은: " : "그 전: "}
-            <Link
-              className="underline"
-              href={upcoming ? "/privacy/ko" : "/privacy/ko/previous"}
-            >
-              {upcoming ? "지금의 판 보기" : "이전 판 보기"}
-            </Link>
-          </li>
+          <EditionHistory lang="ko" day={PRIVACY_EFFECTIVE_DATE} />
         </List>
       </Part>
 
       <p>
         garam을 쓰는 규칙은{" "}
-        <Link className="underline" href={`/terms/ko${at}`}>
+        <Link
+          className="underline"
+          href={
+            standingOf(PRIVACY_EFFECTIVE_DATE) === "upcoming"
+              ? "/terms/ko/upcoming"
+              : "/terms/ko"
+          }
+        >
           서비스 약관
         </Link>
         에 적었습니다.

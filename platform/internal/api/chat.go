@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
@@ -134,6 +136,9 @@ func chatMessageToAPI(m chat.Message) apigen.ChatMessage {
 	}
 	if m.Card != "" {
 		out.Card = &m.Card
+	}
+	if id, err := uuid.Parse(m.Automation); err == nil {
+		out.Automation = &id
 	}
 	if m.RequestID != "" {
 		out.RequestId = &m.RequestID

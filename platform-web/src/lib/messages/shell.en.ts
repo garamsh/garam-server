@@ -67,9 +67,11 @@ export const shellEn = {
   "shell.bots.bots": "Bots",
   "shell.bots.new": "New bot",
   "shell.chat.chat": "Chat",
-  "shell.terms.change": "The terms and the privacy policy change on {date}.",
-  "shell.terms.terms": "New terms",
+  "shell.terms.change": "The privacy policy changes on {date}.",
   "shell.terms.privacy": "New privacy policy",
+  "shell.terms.both": "The terms and the privacy policy change on {date}.",
+  "shell.terms.terms": "New terms",
+  "shell.terms.privacyOf": "Privacy policy of {date}",
   "shell.terms.close": "Close",
   // The ways to sign in, and the line about a changed one (garam ADR-0462).
   "shell.ways.title": "Sign-in methods",

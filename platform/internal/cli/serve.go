@@ -50,6 +50,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/health"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
@@ -275,6 +276,10 @@ func serveAPI(cmd *cobra.Command) error {
 	inbox = agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent)
 	calls = appconnpg.NewCalls(pool, documents)
 	tasks := taskpg.New(documents.Scoped(seal.Tasks))
+	starts, err := givenLimits()
+	if err != nil {
+		return err
+	}
 	documents.NameTaskErrands(tasks)
 	documents.WithNotices(tasks).WithTaskMoves(tasks)
 	issuer, err := identityIssuer(sessions, obs.logger,
@@ -472,6 +477,9 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
+		// A registered bot starts on what was given to it when its
+		// computer asks, by the rules a cluster's bot is held to.
+		WithDeskWork(givenwork.NewDesk(botrunpg.New(pool), tasks, starts)).
 		WithBotSwitches(botswitchpg.New(pool)).
 		WithAutomations(automationpg.New(documents.Scoped(seal.Words))).
 		WithPolicyRelay(countedRelay(relay, pool)).
