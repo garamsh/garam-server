@@ -382,8 +382,13 @@ this way and the Inbox rows are unbuilt.
   decision 2).
 - **The recipients are one list over the caller's organizations**: the
   people a send to is accepted now, the latest written with first and
-  then by name. An organization that cannot be read is answered as such
-  beside the others.
+  then by name, one with no name to show last. An organization that
+  cannot be read is answered as such beside the others. One that keeps
+  its members from the caller lists none of its people, though a send to
+  one of them is still accepted.
+- **A search of that list** compares names with width, composition, case
+  and unseen characters set aside, and is bounded a minute as a search of
+  the contacts is.
 
 ## A bot's mailbox
 
