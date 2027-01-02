@@ -522,15 +522,17 @@ WHERE i.owner_grn = @bot_grn AND i.org_grn = @org_grn::text AND i.of_type = 'sla
         OR i.id IN (SELECT o.row_id FROM bot_run_rows o WHERE o.run_id = sqlc.narg('run_id')::uuid));
 
 -- name: WordsOfCalls :many
--- What was asked in each of the calls, and what the bot was given beside it,
--- the earliest first.
+-- What was asked in each of the calls, and what the bot's conversation was
+-- given beside it until the run of the call ended, the earliest first.
 SELECT of.call_id::uuid AS of_call, w.id, w.org_grn, w.user_grn, w.call_id, w.said, w.key_version, w.left_out, w.written_at
 FROM (
     SELECT own.call_id, own.id AS word_id FROM slack_words own WHERE own.call_id = ANY (@calls::uuid[])
     UNION
     SELECT i.of_id, g.word_id FROM inbox_rows i
     JOIN bot_run_rows o ON o.row_id = i.id
-    JOIN slack_words_given g ON g.run_id = o.run_id
+    JOIN bot_runs r ON r.id = o.run_id
+    JOIN slack_words_given g ON g.conversation = CASE WHEN r.kind = 'slack' THEN r.conversation::uuid END
+    JOIN slack_words beside ON beside.id = g.word_id AND beside.written_at <= coalesce(r.ended_at, 'infinity')
     WHERE i.of_type = 'slack_call' AND i.of_id = ANY (@calls::uuid[])
 ) of
 JOIN slack_words w ON w.id = of.word_id
