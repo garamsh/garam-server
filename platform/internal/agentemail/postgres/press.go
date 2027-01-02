@@ -194,6 +194,11 @@ func (s *Sends) release(ctx context.Context, box mailbox, row db.EmailSend, send
 		if err != nil {
 			return none, err
 		}
+		// With none of it going to that From, the press would change
+		// nothing and send to another than the person picked.
+		if !slices.Contains(send.Content.To, answered.original.From) {
+			return none, agentemail.ErrNoReplyTo
+		}
 		to := make([]string, 0, len(send.Content.To))
 		for _, one := range send.Content.To {
 			if one == answered.original.From {

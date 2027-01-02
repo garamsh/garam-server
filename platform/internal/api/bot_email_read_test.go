@@ -60,6 +60,14 @@ type emailRead struct {
 
 func newEmailRead(t *testing.T) emailRead {
 	t.Helper()
+	d := newEmailReadSendingNone(t)
+	d.f.server.WithEmailSends(&agentemail.Outbound{Sends: listedSends{}, Logger: slog.New(slog.DiscardHandler)})
+	return d
+}
+
+// newEmailReadSendingNone is newEmailRead of a server that sends no email.
+func newEmailReadSendingNone(t *testing.T) emailRead {
+	t.Helper()
 	d := emailRead{runReading: newRunReading(t), readers: map[grn.GRN]bool{}, read: new(int), denied: map[grn.GRN]bool{}}
 	d.readers[userGRNOf("member-sub")] = true
 	d.f.probe = func(q policydecision.Question) bool {
@@ -69,8 +77,7 @@ func newEmailRead(t *testing.T) emailRead {
 	d.held.askers = []string{userGRNOf("member-sub").String()}
 	d.f.server.
 		WithAgentEmail(agentemail.NewRecipients(namedReaders{named: d.readers}), nil).
-		WithEmailReading(countedEmail{read: d.read}).
-		WithEmailSends(&agentemail.Outbound{Sends: listedSends{}, Logger: slog.New(slog.DiscardHandler)})
+		WithEmailReading(countedEmail{read: d.read})
 	return d
 }
 
@@ -173,5 +180,15 @@ func TestBotEmailThreads_APersonReadsWhatTheRowsAndThePolicyLetThem(t *testing.T
 			}
 			assert.Zero(t, *d.read)
 		})
+	}
+}
+
+// A server that sends none still answers what came.
+func TestBotEmailThreads_AreReadWhereNothingIsSent(t *testing.T) {
+	d := newEmailReadSendingNone(t)
+
+	for _, path := range d.emailPaths() {
+		rec := d.f.do(t, http.MethodGet, path, "", d.f.member)
+		assert.Equal(t, http.StatusOK, rec.Code, "%s %s", path, rec.Body.String())
 	}
 }

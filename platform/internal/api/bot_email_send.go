@@ -331,8 +331,12 @@ func emailSend(s agentemail.Send) apigen.EmailSend {
 	if len(s.Files) > 0 {
 		files := make([]apigen.EmailAttachment, 0, len(s.Files))
 		for _, f := range s.Files {
-			name, kind, size := f.Name, f.Type, f.Size
-			files = append(files, apigen.EmailAttachment{Id: strconv.Itoa(f.Number), Name: &name, Type: &kind, Size: &size})
+			// The send holds its own copy, which the person who presses
+			// reads first.
+			name, kind, size, kept := f.Name, f.Type, f.Size, true
+			files = append(files, apigen.EmailAttachment{
+				Id: strconv.Itoa(f.Number), Name: &name, Type: &kind, Size: &size, Kept: &kept,
+			})
 		}
 		out.Attachments = &files
 	}

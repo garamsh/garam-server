@@ -4,8 +4,10 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
+	"golang.org/x/net/idna"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
@@ -192,7 +194,30 @@ func emailMailbox(a letter.Address) apigen.EmailMailbox {
 	if a.Name != "" {
 		out.Name = &a.Name
 	}
+	if ascii := asciiAddress(a.Address); ascii != "" {
+		out.Ascii = &ascii
+	}
 	return out
+}
+
+// asciiAddress is an address with its domain in the ASCII form, by which
+// a name of look-alike letters is told, and empty where the domain is
+// written so already (ADR-0482 decision 16).
+func asciiAddress(address string) string {
+	at := strings.LastIndexByte(address, '@')
+	if at < 0 {
+		return ""
+	}
+	domain := address[at+1:]
+	ascii, err := idna.Lookup.ToASCII(domain)
+	if err != nil {
+		// A name no look-up takes is still shown as what it is made of.
+		ascii, err = idna.Punycode.ToASCII(domain)
+	}
+	if err != nil || strings.EqualFold(ascii, domain) {
+		return ""
+	}
+	return address[:at+1] + ascii
 }
 
 func emailMailboxes(all []letter.Address) []apigen.EmailMailbox {

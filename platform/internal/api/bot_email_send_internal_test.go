@@ -25,3 +25,13 @@ func TestEmailSend_SaysWhenItsContentWasDeletedAndAnswersNoneOfIt(t *testing.T) 
 	assert.Nil(t, got.To)
 	assert.Nil(t, emailSend(agentemail.Send{State: agentemail.SendSent}).ContentDeletedAt)
 }
+
+// A person reads what is attached before pressing.
+func TestEmailSend_SaysItsAttachmentsAreKept(t *testing.T) {
+	got := emailSend(agentemail.Send{State: agentemail.SendWaiting, Files: []agentemail.SendFile{{Name: "a.txt"}}})
+
+	require.NotNil(t, got.Attachments)
+	require.Len(t, *got.Attachments, 1)
+	require.NotNil(t, (*got.Attachments)[0].Kept)
+	assert.True(t, *(*got.Attachments)[0].Kept)
+}

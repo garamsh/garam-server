@@ -172,3 +172,36 @@ func TestAgentEmailRead_ReadsNoOtherBotsThread(t *testing.T) {
 	_, _, err = w.sends.Thread(t.Context(), w.a, w.cluster, uuid.New(), listfilter.Filter{Limit: 10})
 	assert.ErrorIs(t, err, agentemail.ErrNoThread)
 }
+
+// A press that picks the Reply-To changes the From of the answered email
+// among its recipients, and is refused where that From is none of them.
+func TestAgentEmailRead_APressForTheReplyToNeedsItsFromAmongTheRecipients(t *testing.T) {
+	w := newReadWorld(t)
+	w.deliver(rawEmail("question", "A question", "is it open?", "Reply-To: other@elsewhere.test"))
+	w.take()
+	var email uuid.UUID
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT id FROM emails`).Scan(&email))
+	execSQL(t, w.pool, `UPDATE email_domains SET looked_at = $1`, w.clock)
+	answer := func(to string) agentemail.Send {
+		got, _, err := w.sends.Ask(t.Context(), w.a, w.cluster, agentemail.Making{
+			Asked: agentemail.Asked{ID: uuid.New(), From: w.from, To: []string{to}, Text: "it is", Answers: email},
+		})
+		require.NoError(t, err)
+		require.Equal(t, agentemail.SendWaiting, got.State)
+		return got
+	}
+	press := func(of agentemail.Send) (agentemail.Send, error) {
+		return w.sends.Press(t.Context(), w.a, w.cluster, agentemail.Press{
+			ID: of.ID, Kind: agentemail.PressSend, Revision: of.Revision, Person: w.ada, ToReplyTo: true,
+		})
+	}
+
+	elsewhere := answer("lee@elsewhere.test")
+	_, err := press(elsewhere)
+	assert.ErrorIs(t, err, agentemail.ErrNoReplyTo)
+	assert.Equal(t, 1, w.count(`email_sends WHERE state = 'waiting'`))
+
+	got, err := press(answer("kim@elsewhere.test"))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"other@elsewhere.test"}, got.Content.To)
+}
