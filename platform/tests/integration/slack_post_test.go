@@ -45,6 +45,10 @@ type slackRooms struct {
 	posts []slackPosted
 	// reply answers a post in place of "it was posted", where it is set.
 	reply func(w http.ResponseWriter) bool
+	// wrote is what garam itself wrote, and lost that Slack does it and its
+	// answer does not come.
+	wrote []string
+	lost  bool
 }
 
 type slackPosted struct {
@@ -101,6 +105,10 @@ func newSlackRooms(t *testing.T) *slackRooms {
 		}
 		return map[string]any{"ok": true, "channels": found, "response_metadata": map[string]any{"next_cursor": next}}
 	}))
+	mux.HandleFunc("POST /person", about(func(r *http.Request) map[string]any {
+		name := map[string]string{"UCAL": "cal", "UBEA": "bea"}[r.PostFormValue("user")]
+		return map[string]any{"ok": name != "", "error": "user_not_found", "user": map[string]any{"profile": map[string]any{"display_name": name}}}
+	}))
 	mux.HandleFunc("POST /post", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -111,6 +119,20 @@ func newSlackRooms(t *testing.T) *slackRooms {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "ts": fmt.Sprintf("1700000000.%06d", len(s.posts))})
+	})
+	mux.HandleFunc("POST /own/{does}", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		of := r.PostFormValue("thread_ts")
+		if of == "" {
+			of = r.PostFormValue("ts")
+		}
+		s.wrote = append(s.wrote, strings.TrimSpace(r.PathValue("does")+" "+r.PostFormValue("channel")+" "+of+" "+r.PostFormValue("user")+r.PostFormValue("text")))
+		if s.lost {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "ts": fmt.Sprintf("1600000000.%06d", len(s.wrote))})
 	})
 	s.srv = httptest.NewTLSServer(mux)
 	t.Cleanup(s.srv.Close)
@@ -179,7 +201,7 @@ func newSlackPostWorld(t *testing.T, value connection.Value) *slackPostWorld {
 	w := &slackPostWorld{slackStack: newSlackStack(t), rooms: newSlackRooms(t), marker: &testMarker{}}
 	store := slackpg.New(w.pool, connectionpg.EndByItself)
 	w.channels = slackapp.NewChannels(slackapp.ChannelsConfig{Store: store,
-		Methods: slackapp.ChannelMethods{Info: w.rooms.srv.URL + "/info", List: w.rooms.srv.URL + "/list"}, Client: w.rooms.srv.Client(),
+		Methods: slackapp.ChannelMethods{Info: w.rooms.srv.URL + "/info", List: w.rooms.srv.URL + "/list", Person: w.rooms.srv.URL + "/person"}, Client: w.rooms.srv.Client(),
 		Token: func(ctx context.Context, at slackapp.Workspace) (string, error) {
 			token, err := w.service.AccessToken(ctx, at.Org, at.Connection)
 			return token.AccessToken, err

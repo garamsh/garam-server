@@ -86,6 +86,7 @@ export {
   type Connection,
   type ConnectionProvider,
 } from "./api/connections";
+export { listSlackChannels, type SlackChannel } from "./api/slack-channels";
 export { getMySlackLink, type SlackLink } from "./api/slack-link";
 export {
   readBotPlugins,

@@ -50,6 +50,9 @@ export function ConsentNotes({
   const name = { name: provider?.displayName ?? "" };
   return (
     <>
+      {provider?.slackApp && (
+        <p className="text-muted-foreground">{t("slackChannels.sends")}</p>
+      )}
       {provider?.everyScope && (
         <p className="text-muted-foreground">
           {t("connections.everyScope", name)}
@@ -107,7 +110,10 @@ export function ConnectionDetails({
               provider={connection.provider}
             />
           )}
-          {provider && <ConnectDialog org={org} provider={provider} another />}
+          {/* garam's Slack app takes one workspace. */}
+          {provider && !provider.slackApp && (
+            <ConnectDialog org={org} provider={provider} another />
+          )}
           <Disconnect org={org} name={connection.name} />
         </div>
       )}

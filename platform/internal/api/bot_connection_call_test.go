@@ -57,7 +57,7 @@ func TestBotConnectionCall_OnlyARunThatMayReachesTheRoutes(t *testing.T) {
 		{http.MethodGet, one, ""},
 	}
 	for _, kind := range []botrun.Kind{botrun.KindChat, botrun.KindOwner, botrun.KindGiven,
-		botrun.KindAutomation, botrun.KindWait} {
+		botrun.KindAutomation, botrun.KindWait, botrun.KindSlack} {
 		rec := d.as(t, botrun.Standing{Kind: kind}, http.MethodPost, calls, aCall(""))
 		assert.Equal(t, http.StatusOK, rec.Code, "%s: %s", kind, rec.Body)
 	}

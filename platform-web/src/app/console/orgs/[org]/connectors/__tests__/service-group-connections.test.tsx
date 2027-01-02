@@ -307,6 +307,71 @@ describe("the services group's connections", () => {
     expect(screen.queryByRole("list")).toBeNull();
   });
 
+  it("says of garam's Slack app what it does, and leads to its channels", async () => {
+    language.value = "en";
+    const slack = {
+      id: "slack",
+      displayName: "Slack",
+      scopes: [],
+      hosts: [],
+      slackApp: true,
+    };
+    const sends =
+      "Every message of a channel @garam is invited to is sent to garam.";
+    answer([], slack);
+    await renderServerComponent(page());
+    const user = userEvent.setup();
+
+    const [offered] = screen.getAllByRole("listitem");
+    expect(offered).toHaveTextContent("Receives and sends messages");
+    await user.click(screen.getByRole("button", { name: "Connect Slack" }));
+    expect(
+      within(screen.getByRole("dialog")).getByText(sends),
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/search/i);
+    cleanup();
+
+    answer(
+      [
+        {
+          ...connection("team-slack", "connected", { allBots: true, bots: [] }),
+          provider: "slack",
+          slackApp: true,
+        },
+      ],
+      slack,
+    );
+    await renderServerComponent(page());
+    const [row] = screen.getAllByRole("listitem");
+    expect(row).toHaveTextContent(
+      "team-slack, Receives and sends messages, Every bot of the organization",
+    );
+    expect(within(row).getByRole("link", { name: "Channels" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/connectors/connections/team-slack",
+    );
+    await user.click(within(row).getByRole("button", { name: "Slack" }));
+    expect(within(row).getByText(sends)).toBeInTheDocument();
+    // It takes one workspace.
+    expect(
+      screen.queryByRole("button", { name: "Connect another account" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Connect team-slack again" }),
+    ).toBeInTheDocument();
+  });
+
+  it("leads to no channels from any other service", async () => {
+    language.value = "en";
+    answer([
+      connection("eng-tracker", "connected", { allBots: true, bots: [] }),
+    ]);
+    await renderServerComponent(page());
+
+    expect(screen.queryByRole("link", { name: "Channels" })).toBeNull();
+    expect(screen.queryByText(/Receives and sends/)).toBeNull();
+  });
+
   it("words the page in Korean", async () => {
     language.value = "ko";
     answer([]);

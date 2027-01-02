@@ -194,6 +194,8 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
       // A mail domain is named by the identifier garam minted, not by
       // its name, which one that ended may share (ADR-0476).
       { segment: "mail-domains" },
+      // A connection is named by the name bots use it by.
+      { segment: "connections" },
     ],
   },
   {

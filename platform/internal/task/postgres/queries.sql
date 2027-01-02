@@ -398,7 +398,7 @@ WHERE owner_grn = @who AND org_grn = @org_grn::text AND task_id IS NOT NULL AND 
 
 -- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
-WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND gone_at IS NULL AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop') AND read_at IS NULL AND done_at IS NULL
+WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND gone_at IS NULL AND kind NOT IN ('mail', 'slack') AND of_type NOT IN ('email_send', 'email_stop') AND read_at IS NULL AND done_at IS NULL
     AND (@company::boolean OR kind <> 'company') AND (later IS NULL OR later <= now())
     AND (NOT @held::boolean OR task_id = ANY(@among::uuid[]) OR task_id IS NULL AND @links::boolean);
 

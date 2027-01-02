@@ -470,6 +470,8 @@ sit under the identifier and so take none,
 entries of their own,
 `…/connectors/mail-domains/{domain}` is a mail domain's, by the
 identifier garam minted, since a name that ended may be connected again,
+`…/connectors/connections/{connection}` is the page of garam's own Slack
+app, by the connection's name, and no other connection has one,
 and `…/permissions/{policy}` is a policy's.
 On such a page the column keeps the section's entry open and its row
 marked, and the page names the entry itself
@@ -590,6 +592,20 @@ A server that answers 404 draws no such section. Connecting a service
 opens its site in a new tab: the Connectors screen that tab comes back
 to tells the screen that waits, over a broadcast channel of the
 console's origin, how it ended.
+
+garam's own Slack app
+([ADR-0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md),
+garam ADR-0485) says in Connectors that it receives and sends messages,
+and before it is connected that it sends garam the messages of every
+channel it is invited to. Its page
+(`platform-web/src/app/console/orgs/[org]/connectors/connections/[connection]/`)
+lists those channels, each with the bots that can be called in it and
+the one that answers a call that names none. Edit gives the channel to a
+bot that has Slack and that the reader may configure, and sends each
+choice as it is made. A bot they may not configure is shown and cannot
+be taken out. A channel shared with another company, a private one the
+reader is not in, and one the app left say so and offer no Edit. A
+bot's own connectors count the channels it was given and lead there.
 
 A bot's mail is under its connectors on the same two pages
 ([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),

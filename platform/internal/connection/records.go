@@ -183,9 +183,10 @@ type Pressing struct {
 // CallStore keeps the calls.
 type CallStore interface {
 	openAsks
-	// Run answers the run of the bot, and botrun's ErrOver where it has
-	// ended or was told to stop.
-	Run(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (CallRun, error)
+	// Run answers the run of the bot, and botrun's ErrOver where it was told
+	// to stop or has ended. With last, one that ended by itself is no
+	// refusal (ADR-0478 decision 10).
+	Run(ctx context.Context, org, bot grn.GRN, run uuid.UUID, last bool) (CallRun, error)
 	// ForPerson reports whether a person asked for the run, whether it
 	// still stands or not, and false where it is kept no longer.
 	ForPerson(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (bool, error)

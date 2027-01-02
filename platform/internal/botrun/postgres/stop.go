@@ -39,7 +39,7 @@ func StopByThemselves(ctx context.Context, tx pgx.Tx, org, bot grn.GRN) error {
 // transaction of q has locked and no process began: the rows of given
 // work, and any other turn itself.
 func waitAgain(ctx context.Context, q *db.Queries, kind botrun.Kind, id pgtype.UUID) error {
-	if kind == botrun.KindGiven {
+	if kind.OfRows() {
 		return takeBack(ctx, q, id)
 	}
 	return unclaim(ctx, q, id)

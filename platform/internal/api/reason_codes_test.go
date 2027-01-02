@@ -104,11 +104,8 @@ func documentedReasons(t *testing.T) []string {
 // unbuiltReasons is each code that operations not built yet alone raise,
 // and one of those. The line goes as that is built.
 var unbuiltReasons = map[string]string{
-	"slack_channel_not_found": "giveBotSlackChannel",
-	"slack_channel_shared":    "giveBotSlackChannel",
-	"slack_not_given":         "giveBotSlackChannel",
-	"undo_none":               "undoOrgChange",
-	"undo_changed":            "undoOrgChange",
+	"undo_none":    "undoOrgChange",
+	"undo_changed": "undoOrgChange",
 }
 
 // TestReasonCodes_AreTheOnesTheSpecificationLists holds the reason

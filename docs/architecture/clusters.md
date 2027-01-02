@@ -308,9 +308,8 @@ instance, first met here.
     app's own end the connection, and a person's ends their link; the
     event's ID is kept for a day, and one of before the installation
     changes nothing. `sortMessage` says of a message whether a linked
-    member, somebody else or nobody calls the app. A call in a channel
-    starts no bot yet, so a message is counted
-    (`garam_slack_events_total`) and nothing of it is kept.
+    member, somebody else or nobody calls the app, and each is counted
+    (`garam_slack_events_total`). A call starts no bot yet.
   - **A member links their own account** on the console's
     `/console/slack-link`, which opens Slack's own sign-in with
     `startSlackLink`. That takes a browser's session alone. The state and
@@ -342,10 +341,67 @@ instance, first met here.
   - **`GET /slack/pictures/{picture}`**, on the api's listener beside the
     events, draws a bot's picture at an address of 128 random bits
     (`slack_pictures`), which says neither whose the bot is nor which.
-- **Decided, not built:** giving a bot a channel, which nobody can do yet,
-  and a linked member's call in a channel that starts a bot (ADR-0478
-  decisions 7 to 9, 13 and 15). The member's Inbox row about a link waits
-  for the Inbox's rows that are of no task.
+  - **Who may configure a bot gives it a channel** (`listSlackChannels`,
+    `giveBotSlackChannel`, `takeBotSlackChannel`), which Slack is asked
+    about then: one the app is not in, a private one their own account is
+    not in and one Slack does not answer for are not there, and one that
+    is shared with another company is refused. Anybody who may configure
+    the bot takes it out again. The bot has to have the connection. A
+    channel is a row (`slack_channels`) from the time it is first listed,
+    which gives it garam's ID, and a bot in it is one
+    (`slack_channel_bots`). Which of them answers a call that names none
+    (`setSlackChannelUnnamed`) is the one of a channel with one, and the
+    first as there come to be two. `org_changes` has each change by the
+    bot and garam's ID of the channel.
+  - **What a linked member writes to a bot is kept sealed for three days at
+    most** (`slackapp.WordStore`), in a channel a bot was given and nowhere
+    else. `callee` says which bot is called: the one named after the
+    mention, else the thread's last, else the channel's. A call writes
+    `slack_calls`, which is kept for 90 days and has no word, and
+    `slack_words`; what linked members answer in that thread is kept
+    beside it, and what anybody else does is a number
+    (`slack_threads.not_given`). Each message has the time it goes from
+    the start. A sweep each minute deletes what is over, and what runs
+    read a day after the last of them ended, unless an ask of one waits. A
+    message deleted or changed in Slack goes at once, and is not kept when
+    Slack tells of it again (`slack_words_gone`).
+  - **A bot's conversation goes with the first of the words it was given**,
+    whatever deletes them (`slack_words_given` and its trigger): its name
+    is among those the bot's process is told to forget, the run in it is
+    told to stop, and an ask of it ends.
+  - **A linked member's call starts a bot on a cluster**, as given work of
+    that member (`slackapp/call/postgres.Work`, which `givenwork` finds by
+    the same poll). It is a row of the kind `slack` in the bot's Inbox,
+    written in the event's transaction, and a run of its own of the kind
+    `slack`, whose one asker is who called. Two calls are never one run. A
+    thread is one conversation of the bot with one caller. An event that
+    does not say itself whose workspace it is of, or whether the channel
+    is shared, starts nothing ([ADR-0483](./adr/0483-a-members-call-from-slack-starts-a-bot-before-a-real-workspace-has-answered-and-one-whose-event-leaves-out-who-it-is-of-starts-nothing.md)).
+    The call goes to a process alone that says in its poll that it takes
+    `slack`, by which it says that it deletes what it is told to forget.
+  - **The turn holds no word of the call.** The run is given the words as it
+    begins, and reads them by `listBotInbox` with the token that names it
+    (`internal/api/slack_call.go`). Who called reads the same there and, of
+    the run, which channel it was. Who answers for the bot is told that
+    there was a call, and when. People and channels in a text are named as
+    the reader may see them (`slackapp.Channels.Readable`).
+  - **The bot's last words are posted in the thread by the one function of
+    calls**, with the run as the request (`slackcall.Answers`), so a run
+    answers once, and a bot that has to ask first asks here too. They are
+    kept sealed in `slack_answers` until they are handed over, an hour at
+    most. An answer to that ask begins no turn.
+  - **garam writes one line under a call** (`slackcall.Lines`,
+    `slack_lines`), which says how the work stands and goes once the answer
+    is there. Who is not linked, or named a bot that is not there or two, is
+    told so alone, once in ten minutes (`slack_notices`). These words are
+    Korean and English both, as an organization says no language of its own.
+  - **A run of a call keeps nothing of it**: it writes no memory and no wait
+    (`bot.run_restricted`).
+- **Decided, not built:** a call that starts a registered bot, which waits
+  for the contract to say how a computer says that it deletes
+  (garam ADR-0485 decision 12); `slack_calls` in `listAccessLog`; and the
+  member's Inbox row about a link, which waits for the Inbox's rows that
+  are of no task.
 - **A cluster's connector is handed a connection's access token for one
   of its workspaces**
   ([garam ADR-0344](https://github.com/garamsh/garam/blob/878f7a2d8b5945eab36c8c63c5de0c4c091a5d55/docs/architecture/adr/0344-a-clusters-connector-is-its-egress-gateways-token-broker-and-asks-garam-for-each-app-connection-token-by-interface-4-not-the-live-channel.md)).

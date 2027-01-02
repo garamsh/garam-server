@@ -103,6 +103,17 @@ func (r *rows) EndLinks(_ context.Context, _, eventID string, people []string, _
 	return true, r.err
 }
 
+// noWords keeps nothing.
+type noWords struct{}
+
+func (noWords) Hear(context.Context, slackapp.Heard) (slackapp.Hearing, error) {
+	return slackapp.HeardNothing, nil
+}
+func (noWords) Tell(context.Context, slackapp.Notice) error                              { return nil }
+func (noWords) PassBy(context.Context, slackapp.Workspace, string, string, string) error { return nil }
+func (noWords) Gone(context.Context, slackapp.Workspace, string, string) error           { return nil }
+func (noWords) SweepWords(context.Context, time.Time) error                              { return nil }
+
 func TestService_Take(t *testing.T) {
 	message := func(authorization, from, shared string) string {
 		return `{"type":"event_callback","api_app_id":"A1","event_id":"Ev1","event_time":2000,"team_id":"` + from + `",
@@ -137,7 +148,7 @@ func TestService_Take(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, came := &rows{}, ""
-			s := slackapp.NewService(slackapp.Config{App: slackapp.App{ID: "A1"}, Store: store, Count: func(_, cameTo string) { came = cameTo }})
+			s := slackapp.NewService(slackapp.Config{App: slackapp.App{ID: "A1"}, Store: store, Words: noWords{}, Count: func(_, cameTo string) { came = cameTo }})
 
 			challenge, err := s.Take(t.Context(), []byte(c.body))
 
@@ -151,7 +162,7 @@ func TestService_Take(t *testing.T) {
 }
 
 func TestService_TakeAnswersTheQuestionOfTheAddressAndNoOtherApp(t *testing.T) {
-	s := slackapp.NewService(slackapp.Config{App: slackapp.App{ID: "A1"}, Store: &rows{}})
+	s := slackapp.NewService(slackapp.Config{App: slackapp.App{ID: "A1"}, Store: &rows{}, Words: noWords{}})
 
 	challenge, err := s.Take(t.Context(), []byte(`{"type":"url_verification","challenge":"c1","token":"x"}`))
 	require.NoError(t, err)

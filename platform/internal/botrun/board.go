@@ -54,7 +54,8 @@ type Shown struct {
 
 // Whole reports whether v is told who asked and what the run holds
 // beside that it runs (garam ADR-0481): who asked, and who may
-// configure the bot of a run nobody's turn began. A kind this package
+// configure the bot of a run nobody's turn began. Of a call from Slack it
+// is who called alone (garam ADR-0485 decision 13). A kind this package
 // does not know is a turn's.
 func (v Viewer) Whole(s Shown) bool {
 	if s.Asked {
@@ -63,7 +64,7 @@ func (v Viewer) Whole(s Shown) bool {
 	switch s.Kind {
 	case KindGiven, KindAutomation, KindWait:
 		return v.Configures
-	case KindChat, KindOwner:
+	case KindChat, KindOwner, KindSlack:
 		return false
 	}
 	return false

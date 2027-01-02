@@ -75,6 +75,11 @@ export function BotConnectors({
                 bot={bot}
                 connection={c}
                 service={serviceOf(c)}
+                channels={
+                  read.slack?.connection === c.connection
+                    ? read.slack.channels
+                    : undefined
+                }
               />
             ))}
           </ul>
@@ -127,11 +132,14 @@ function ConnectionRow({
   bot,
   connection,
   service,
+  channels,
 }: {
   org: string;
   bot: string;
   connection: BotConnection;
   service: string;
+  /** Of garam's own Slack app, how many channels the bot was given. */
+  channels?: number;
 }) {
   const t = useTranslator();
   const hydrated = useHydrated();
@@ -149,6 +157,21 @@ function ConnectionRow({
         <span className="font-medium wrap-anywhere">{service}</span>
         {account && (
           <span className="text-muted-foreground wrap-anywhere">{account}</span>
+        )}
+        {channels !== undefined && (
+          <Link
+            href={orgHref(
+              org,
+              `connectors/connections/${connection.connection}`,
+            )}
+            className="w-fit underline underline-offset-4"
+          >
+            {channels === 0
+              ? t("slackChannels.countNone")
+              : channels === 1
+                ? t("slackChannels.countOne")
+                : t("slackChannels.count", { count: channels })}
+          </Link>
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1">

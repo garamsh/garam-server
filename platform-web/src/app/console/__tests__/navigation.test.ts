@@ -201,6 +201,18 @@ describe("a mail domain's page", () => {
   });
 });
 
+describe("a connection's page", () => {
+  it("reads as a page below Connectors, and nothing below it does", () => {
+    const page = "/console/orgs/acme/connectors/connections/slack";
+
+    expect(parseConsolePath(page)).toMatchObject({
+      group: "connections",
+      item: "slack",
+    });
+    expect(parseConsolePath(`${page}/deeper`)).toEqual({ kind: "unknown" });
+  });
+});
+
 describe("an installed app's instance page", () => {
   it("reads as an instance of the installation, not as a page of it", () => {
     const location = parseConsolePath(

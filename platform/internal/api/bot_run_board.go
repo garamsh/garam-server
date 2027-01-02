@@ -266,7 +266,7 @@ func (s *Server) stopsOthers(r *http.Request, a *runsAsked, run botrun.ToStop) e
 
 // runsAsAPI answers the runs as a is told them.
 func (s *Server) runsAsAPI(r *http.Request, a runsAsked, found []botrun.Shown) ([]apigen.BotRun, error) {
-	var people, tasks []string
+	var people, tasks, calls []string
 	for _, run := range found {
 		if !a.viewer.Whole(run) {
 			continue
@@ -274,6 +274,9 @@ func (s *Server) runsAsAPI(r *http.Request, a runsAsked, found []botrun.Shown) (
 		people = append(people, run.Askers...)
 		if run.Task != "" {
 			tasks = append(tasks, run.Task)
+		}
+		if run.Kind == botrun.KindSlack {
+			calls = append(calls, run.ID)
 		}
 	}
 	var names taskViewing
@@ -284,6 +287,10 @@ func (s *Server) runsAsAPI(r *http.Request, a runsAsked, found []botrun.Shown) (
 		}
 	}
 	readable, err := s.readableTasks(r, a.c, tasks)
+	if err != nil {
+		return nil, err
+	}
+	slack, err := s.slackOfRuns(r, a, calls)
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +317,7 @@ func (s *Server) runsAsAPI(r *http.Request, a runsAsked, found []botrun.Shown) (
 		if !a.viewer.Whole(run) {
 			continue
 		}
-		out[i].Outside = &run.Outside
+		out[i].Outside, out[i].Slack = &run.Outside, slack[run.ID]
 		if len(run.Askers) > 0 {
 			askers := names.people(run.Askers)
 			out[i].Askers = &askers

@@ -84,6 +84,24 @@ type ChannelStore interface {
 	Given(ctx context.Context, org, bot grn.GRN) ([]Given, error)
 	// Channels answers those of ids that are of the workspace.
 	Channels(ctx context.Context, w Workspace, ids []uuid.UUID) ([]Channel, error)
+	// Used answers the channels of the workspace that a bot was given.
+	Used(ctx context.Context, w Workspace) ([]Channel, error)
+	// Found keeps channels that Slack answered, all read at one time, and
+	// answers them with their IDs, which each that is new gets.
+	Found(ctx context.Context, w Workspace, channels []Channel) ([]Channel, error)
+	// Bots answers the bots of each of the channels.
+	Bots(ctx context.Context, channels []uuid.UUID) (map[uuid.UUID][]ChannelBot, error)
+	// Give gives a bot a channel, and where it is the second there leaves
+	// the first picked. It answers ErrBotNotGiven for a bot without the
+	// connection.
+	Give(ctx context.Context, g Giving) error
+	// Take takes a channel of the organization from a bot.
+	Take(ctx context.Context, org grn.GRN, channel uuid.UUID, bot grn.GRN) error
+	// Pick picks the bot that answers a call that names none, or none with
+	// the zero one, where the one that does now is had. Otherwise it picks
+	// nothing and answers who that is and false. It answers ErrBotNotGiven
+	// for a bot without the channel.
+	Pick(ctx context.Context, org grn.GRN, channel uuid.UUID, bot, had grn.GRN) (grn.GRN, bool, error)
 	// KeepChannels keeps what Slack answered of channels at their ReadAt.
 	KeepChannels(ctx context.Context, channels []Channel) error
 	// Person answers a linked member's account, or false where they have
@@ -108,14 +126,16 @@ type ChannelStore interface {
 }
 
 // ChannelMethods are the addresses of Slack's methods that answer what a
-// channel is, and which channels the app shares with a person, or is in.
-type ChannelMethods struct{ Info, List string }
+// channel is, which channels the app shares with a person, or is in, and who
+// a person is.
+type ChannelMethods struct{ Info, List, Person string }
 
-// SlackChannelMethods are Slack's (docs.slack.dev/reference/methods/conversations.info
-// and /users.conversations, read 2027-01-01).
+// SlackChannelMethods are Slack's (docs.slack.dev/reference/methods/conversations.info,
+// /users.conversations and /users.info, read 2027-01-01).
 var SlackChannelMethods = ChannelMethods{
-	Info: "https://slack.com/api/conversations.info",
-	List: "https://slack.com/api/users.conversations",
+	Info:   "https://slack.com/api/conversations.info",
+	List:   "https://slack.com/api/users.conversations",
+	Person: "https://slack.com/api/users.info",
 }
 
 // ChannelsConfig is what Channels are made with.
@@ -250,7 +270,7 @@ func (c *Channels) askFacts(ctx context.Context, w Workspace, channel string) (F
 	var answer struct {
 		Channel slackChannel `json:"channel"`
 	}
-	refused, err := c.ask(ctx, w, c.cfg.Methods.Info, url.Values{"channel": {channel}}, &answer)
+	refused, err := c.Ask(ctx, w, c.cfg.Methods.Info, url.Values{"channel": {channel}}, &answer)
 	switch {
 	case err != nil:
 		return Facts{}, err
@@ -334,7 +354,7 @@ func (c *Channels) askList(ctx context.Context, w Workspace, form url.Values) ([
 				Cursor string `json:"next_cursor"`
 			} `json:"response_metadata"`
 		}
-		refused, err := c.ask(ctx, w, c.cfg.Methods.List, form, &answer)
+		refused, err := c.Ask(ctx, w, c.cfg.Methods.List, form, &answer)
 		if err != nil {
 			return nil, err
 		}
@@ -482,9 +502,9 @@ func (c *Channels) unanswered(ctx context.Context, w Workspace, err error) {
 	}
 }
 
-// ask asks one of Slack's methods as the app in w, and answers the code it
+// Ask asks one of Slack's methods as the app in w, and answers the code it
 // refused with, empty where it answered out.
-func (c *Channels) ask(ctx context.Context, w Workspace, method string, form url.Values, out any) (string, error) {
+func (c *Channels) Ask(ctx context.Context, w Workspace, method string, form url.Values, out any) (string, error) {
 	token, err := c.cfg.Token(ctx, w)
 	if err != nil {
 		return "", err

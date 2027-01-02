@@ -505,13 +505,13 @@ func TestGivenWork_OnlyItsOwnTurnsAreBegunAndAnswered(t *testing.T) {
 	require.True(t, ok)
 	_, err := w.work.Begin(t.Context(), w.org, w.bot, typed.ID, typed.Cursor, w.may)
 	assert.ErrorIs(t, err, botrun.ErrTyped)
-	assert.ErrorIs(t, w.work.Answered(t.Context(), w.bot, typed.ID, typed.Cursor), botrun.ErrNotFound)
+	assert.ErrorIs(t, w.work.Answered(t.Context(), w.bot, typed.ID, typed.Cursor, ""), botrun.ErrNotFound)
 
 	w.give(w.ada)
 	turn, ok := w.poll(typed.Cursor)
 	require.True(t, ok)
 	require.False(t, w.begin(turn).Stop)
-	require.NoError(t, w.work.Answered(t.Context(), w.bot, turn.ID, turn.Cursor))
+	require.NoError(t, w.work.Answered(t.Context(), w.bot, turn.ID, turn.Cursor, ""))
 	assert.Equal(t, "done", w.ended(turn.Run))
 }
 
@@ -595,7 +595,7 @@ func TestGivenWork_ASwitchHoldsAtEveryWayIn(t *testing.T) {
 	require.True(t, ok)
 	w.declare(`"subscription"`)
 	execSQL(t, w.pool, `UPDATE bot_chat_turns SET claim_expires_at = now() - interval '1 minute'`)
-	_, err = w.turns.Claim(t.Context(), w.bot, "key", chat.TurnLease, 0, botrun.DefaultLimits)
+	_, err = w.turns.Claim(t.Context(), w.bot, botrun.KindGiven, "key", chat.TurnLease, 0, botrun.DefaultLimits)
 	assert.True(t, errorx.IsKind(err, errorx.KindNotFound), "%v", err)
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_runs`), "no hand-out, and no run for one")
 
@@ -619,7 +619,7 @@ func (w startWorld) expire() {
 
 // claim is a hand-out of a turn there already is, and of nothing new.
 func (w startWorld) claim() error {
-	_, err := w.turns.Claim(w.t.Context(), w.bot, "key", chat.TurnLease, 0, botrun.DefaultLimits)
+	_, err := w.turns.Claim(w.t.Context(), w.bot, botrun.KindGiven, "key", chat.TurnLease, 0, botrun.DefaultLimits)
 	return err
 }
 
@@ -695,7 +695,7 @@ func TestGivenWork_OneWhoWroteMidwayDoesNotGoOn(t *testing.T) {
 	_, err = w.tasks.Edit(w.by(w.cara), w.org, w.cara, made.ID, task.Edit{Version: cur.Version, Due: &due})
 	require.NoError(t, err)
 	require.Equal(t, 1, w.count(midway, first.Run, w.cara.ID))
-	require.NoError(t, w.work.Answered(t.Context(), w.bot, first.ID, first.Cursor))
+	require.NoError(t, w.work.Answered(t.Context(), w.bot, first.ID, first.Cursor, ""))
 	w.comment(w.cara, made.ID, "And what did you read?")
 
 	next, ok := w.poll(first.Cursor)

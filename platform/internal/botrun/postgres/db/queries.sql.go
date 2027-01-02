@@ -323,10 +323,10 @@ UPDATE bot_chat_turns t SET
     claim_id = $1, claim_holder = $2, claim_expires_at = now() + $3::interval, attempts = t.attempts + 1
 WHERE t.id = (
     SELECT r.id FROM bot_chat_turns r
-    WHERE r.bot_grn = $4 AND r.kind = 'given' AND r.completed_at IS NULL AND r.stopped_at IS NULL
-      AND r.begun_at IS NULL AND r.attempts < $5
+    WHERE r.bot_grn = $4 AND r.kind = $5::text AND r.completed_at IS NULL AND r.stopped_at IS NULL
+      AND r.begun_at IS NULL AND r.attempts < $6
       AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
-      AND r.created_at <= now() - $6::interval
+      AND r.created_at <= now() - $7::interval
       AND EXISTS (SELECT 1 FROM placed_bots p
           WHERE p.org_grn = r.org_grn AND p.grn = r.bot_grn AND p.id = grn_id(r.bot_grn))
     ORDER BY r.created_at, r.id
@@ -341,6 +341,7 @@ type ClaimGivenTurnParams struct {
 	Holder      pgtype.Text
 	Lease       pgtype.Interval
 	BotGrn      string
+	Kind        string
 	MaxAttempts int32
 	Waited      pgtype.Interval
 }
@@ -360,6 +361,7 @@ func (q *Queries) ClaimGivenTurn(ctx context.Context, arg ClaimGivenTurnParams) 
 		arg.Holder,
 		arg.Lease,
 		arg.BotGrn,
+		arg.Kind,
 		arg.MaxAttempts,
 		arg.Waited,
 	)
@@ -641,7 +643,7 @@ func (q *Queries) CutOffRun(ctx context.Context, id pgtype.UUID) error {
 }
 
 const deleteGivenTurn = `-- name: DeleteGivenTurn :exec
-DELETE FROM bot_chat_turns WHERE id = $1 AND kind = 'given' AND begun_at IS NULL
+DELETE FROM bot_chat_turns WHERE id = $1 AND kind IN ('given', 'slack') AND begun_at IS NULL
 `
 
 func (q *Queries) DeleteGivenTurn(ctx context.Context, id pgtype.UUID) error {
@@ -807,12 +809,17 @@ func (q *Queries) ForgetRuns(ctx context.Context, arg ForgetRunsParams) error {
 const hasUnbegunTurn = `-- name: HasUnbegunTurn :one
 SELECT EXISTS (
     SELECT 1 FROM bot_chat_turns
-    WHERE bot_grn = $1 AND kind = 'given' AND completed_at IS NULL AND begun_at IS NULL
+    WHERE bot_grn = $1 AND kind = $2::text AND completed_at IS NULL AND begun_at IS NULL
 )::boolean
 `
 
-func (q *Queries) HasUnbegunTurn(ctx context.Context, botGrn string) (bool, error) {
-	row := q.db.QueryRow(ctx, hasUnbegunTurn, botGrn)
+type HasUnbegunTurnParams struct {
+	BotGrn string
+	Kind   string
+}
+
+func (q *Queries) HasUnbegunTurn(ctx context.Context, arg HasUnbegunTurnParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasUnbegunTurn, arg.BotGrn, arg.Kind)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -1130,6 +1137,25 @@ func (q *Queries) MarkRun(ctx context.Context, id pgtype.UUID) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const movedOn = `-- name: MovedOn :one
+SELECT (CASE WHEN r.kind = 'slack' THEN NOT EXISTS (
+        SELECT 1 FROM bot_run_rows o JOIN inbox_rows i ON i.id = o.row_id JOIN slack_words w ON w.call_id = i.of_id
+        WHERE o.run_id = r.id)
+    ELSE t.id IS NULL OR t.outside IS NOT FALSE OR t.version IS DISTINCT FROM r.task_version END)::boolean
+FROM bot_runs r LEFT JOIN tasks t ON t.org_grn = r.org_grn AND t.id = r.task_id
+WHERE r.id = $1
+`
+
+// Whether the task of a run carries a mark, or stands otherwise than
+// when the run was made: written, ended, given to another or gone. What a
+// call from Slack said is there, or it was deleted since.
+func (q *Queries) MovedOn(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, movedOn, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const nameSince = `-- name: NameSince :many
 SELECT coalesce(instance_grn, bot_grn)::text AS grn, since FROM bot_run_places
 WHERE instance_grn = ANY ($1::text[]) OR bot_grn = ANY ($1::text[])
@@ -1301,13 +1327,14 @@ func (q *Queries) NewFollowRun(ctx context.Context, arg NewFollowRunParams) (pgt
 
 const newGivenRun = `-- name: NewGivenRun :one
 INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id, task_id, conversation, depth, outside, task_version)
-SELECT p.org_grn, p.grn, 'given', p.instance_grn, $1::uuid, $2::uuid, $3::text, $4::integer, false,
-    (SELECT t.version FROM tasks t WHERE t.org_grn = p.org_grn AND t.id = $2::uuid)
-FROM placed_bots p WHERE p.org_grn = $5 AND p.grn = $6 AND p.id = grn_id($6)
+SELECT p.org_grn, p.grn, $1, p.instance_grn, $2::uuid, $3::uuid, $4::text, $5::integer, false,
+    (SELECT t.version FROM tasks t WHERE t.org_grn = p.org_grn AND t.id = $3::uuid)
+FROM placed_bots p WHERE p.org_grn = $6 AND p.grn = $7 AND p.id = grn_id($7)
 RETURNING id
 `
 
 type NewGivenRunParams struct {
+	Kind         string
 	TurnID       pgtype.UUID
 	TaskID       pgtype.UUID
 	Conversation string
@@ -1319,6 +1346,7 @@ type NewGivenRunParams struct {
 // No row for a bot that is placed on no instance any more.
 func (q *Queries) NewGivenRun(ctx context.Context, arg NewGivenRunParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, newGivenRun,
+		arg.Kind,
 		arg.TurnID,
 		arg.TaskID,
 		arg.Conversation,
@@ -1333,19 +1361,20 @@ func (q *Queries) NewGivenRun(ctx context.Context, arg NewGivenRunParams) (pgtyp
 
 const newGivenTurn = `-- name: NewGivenTurn :one
 INSERT INTO bot_chat_turns (org_grn, bot_grn, kind, message_seq)
-VALUES ($1, $2, 'given', 9223372036854775807)
+VALUES ($1, $2, $3, 9223372036854775807)
 RETURNING id
 `
 
 type NewGivenTurnParams struct {
 	OrgGrn string
 	BotGrn string
+	Kind   string
 }
 
 // A turn of no message, which the chat's queries pass over. Its place
 // in the order of messages is past them all.
 func (q *Queries) NewGivenTurn(ctx context.Context, arg NewGivenTurnParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, newGivenTurn, arg.OrgGrn, arg.BotGrn)
+	row := q.db.QueryRow(ctx, newGivenTurn, arg.OrgGrn, arg.BotGrn, arg.Kind)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -1565,7 +1594,7 @@ const runFacts = `-- name: RunFacts :one
 SELECT coalesce(r.conversation, '')::text AS conversation,
     EXISTS (SELECT 1 FROM bot_runs b
         WHERE b.bot_grn = r.bot_grn AND b.conversation = r.conversation AND b.ended = 'done')::boolean AS continued,
-    coalesce((SELECT i.link FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
+    coalesce((SELECT i.link || CASE WHEN i.of_type = 'slack_call' THEN '#call=' || i.of_id ELSE '' END FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
         WHERE w.run_id = r.id LIMIT 1), '')::text AS link
 FROM bot_runs r WHERE r.id = $1
 `
@@ -1614,9 +1643,12 @@ func (q *Queries) RunGoneOn(ctx context.Context, id pgtype.UUID) (bool, error) {
 }
 
 const runHasRows = `-- name: RunHasRows :one
-SELECT EXISTS (SELECT 1 FROM bot_run_rows WHERE run_id = $1)
+SELECT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id WHERE w.run_id = $1
+    AND (i.of_type <> 'slack_call' OR EXISTS (SELECT 1 FROM slack_words s WHERE s.call_id = i.of_id)))
 `
 
+// Whether it can start on its rows again. What a call from Slack said may
+// be deleted since.
 func (q *Queries) RunHasRows(ctx context.Context, id pgtype.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, runHasRows, id)
 	var exists bool
@@ -2050,13 +2082,14 @@ SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
     EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked,
     (r.ended IS NOT NULL AND r.ended IN ('cut_off', 'set_aside') AND r.restarted_at IS NULL
-        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id)
+        AND EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id WHERE w.run_id = r.id
+            AND (i.of_type <> 'slack_call' OR EXISTS (SELECT 1 FROM slack_words s WHERE s.call_id = i.of_id)))
         AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS restartable
 FROM bot_runs r
 WHERE r.id = $2 AND r.org_grn = $3 AND r.bot_grn = $4
     AND (r.ended_at IS NULL OR r.ended_at > now() - $5::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
     AND (r.ended_at IS NULL
-        OR $6::boolean AND r.kind IN ('given', 'automation', 'wait')
+        OR $6::boolean AND r.kind IN ('given', 'automation', 'wait', 'slack')
         OR EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1))
 `
 
@@ -2113,13 +2146,14 @@ SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
     EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked,
     (r.ended IS NOT NULL AND r.ended IN ('cut_off', 'set_aside') AND r.restarted_at IS NULL
-        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id)
+        AND EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id WHERE w.run_id = r.id
+            AND (i.of_type <> 'slack_call' OR EXISTS (SELECT 1 FROM slack_words s WHERE s.call_id = i.of_id)))
         AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS restartable
 FROM bot_runs r
 WHERE r.org_grn = $2 AND r.bot_grn = $3
     AND (r.ended_at IS NULL OR r.ended_at > now() - $4::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
     AND (r.ended_at IS NULL
-        OR $5::boolean AND r.kind IN ('given', 'automation', 'wait')
+        OR $5::boolean AND r.kind IN ('given', 'automation', 'wait', 'slack')
         OR EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1))
     AND ($6::text IS NULL OR coalesce(r.ended, 'running') = $6::text)
     AND ($7::timestamptz IS NULL
@@ -2330,7 +2364,7 @@ const startsOfAsker = `-- name: StartsOfAsker :one
 SELECT count(*) AS many, coalesce(min(r.begun_at), now())::timestamptz AS oldest
 FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
 WHERE r.bot_grn = $1 AND a.who_grn = $2
-  AND r.kind IN ('given', 'automation', 'wait') AND r.begun_at > now() - interval '1 hour'
+  AND r.kind IN ('given', 'automation', 'wait', 'slack') AND r.begun_at > now() - interval '1 hour'
   AND r.split_from IS NULL
   AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
       WHERE w.run_id = r.id AND i.of_type = 'call')
@@ -2355,7 +2389,7 @@ func (q *Queries) StartsOfAsker(ctx context.Context, arg StartsOfAskerParams) (S
 
 const startsOfBot = `-- name: StartsOfBot :one
 SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
-WHERE bot_grn = $1 AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
+WHERE bot_grn = $1 AND kind IN ('given', 'automation', 'wait', 'slack') AND begun_at > now() - interval '1 hour'
   AND split_from IS NULL
   AND (ended IS DISTINCT FROM 'not_chosen' OR outside)
   AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
@@ -2376,7 +2410,7 @@ func (q *Queries) StartsOfBot(ctx context.Context, botGrn string) (StartsOfBotRo
 
 const startsOfOrg = `-- name: StartsOfOrg :one
 SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
-WHERE bot_runs.org_grn = $1 AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
+WHERE bot_runs.org_grn = $1 AND kind IN ('given', 'automation', 'wait', 'slack') AND begun_at > now() - interval '1 hour'
   AND split_from IS NULL
   AND (ended IS DISTINCT FROM 'not_chosen' OR outside)
   AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
@@ -2512,21 +2546,6 @@ type StopTurnsByThemselvesParams struct {
 func (q *Queries) StopTurnsByThemselves(ctx context.Context, arg StopTurnsByThemselvesParams) error {
 	_, err := q.db.Exec(ctx, stopTurnsByThemselves, arg.OrgGrn, arg.BotGrn)
 	return err
-}
-
-const taskMovedOn = `-- name: TaskMovedOn :one
-SELECT (t.id IS NULL OR t.outside IS NOT FALSE OR t.version IS DISTINCT FROM r.task_version)::boolean
-FROM bot_runs r LEFT JOIN tasks t ON t.org_grn = r.org_grn AND t.id = r.task_id
-WHERE r.id = $1
-`
-
-// Whether the task of a run carries a mark, or stands otherwise than
-// when the run was made: written, ended, given to another or gone.
-func (q *Queries) TaskMovedOn(ctx context.Context, id pgtype.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, taskMovedOn, id)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
 }
 
 const taskRowStarts = `-- name: TaskRowStarts :many
