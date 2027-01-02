@@ -242,7 +242,14 @@ for each image the change reaches; the suites run the images that built
 rather than building their own.
 
 A pull request into `dev` runs every module's gate and nothing slower:
-the suites and the image builds are the slow checks. The `full-ci`
+the suites and the image builds are the slow checks. One part of a suite
+is not slow and runs with the gates: the rule tests, which go over a
+module's whole schema or source tree, where a changed path reaches the
+module (`make -C <module> test-rules`, for each module whose
+`rules-parts` names a target; a CI job of their own, as they need the
+stack's database and `ci` does not). `tests/rule-tests.txt` lists them,
+and a test of the suite fails when one that reads the catalog or the
+sources is neither listed nor excused. The `full-ci`
 label has it run those its change reaches as well, which is how to see
 them before queueing. It then goes into `dev`'s merge queue, which runs
 the whole set on the commit that will land, or for a change to `docs/`
@@ -267,7 +274,8 @@ on the part it broke.
   language; take its version and inputs from its own docs.
 - **Checks**: run the targets, not the commands inside them: every
   module's `ci` and suites in the merge queue, on a promotion and by
-  hand; on a pull request `make -C <module> ci` over every module.
+  hand; on a pull request `make -C <module> ci` over every module and
+  the rule tests of those it reaches.
 - **Merge queue**: the workflow names `merge_group` among its triggers,
   and one job of one name reports both on the pull request and on the
   queue's commit, since the queue waits for a required check by name.

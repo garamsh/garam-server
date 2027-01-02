@@ -7,6 +7,7 @@ include ../tooling/make/go.mk
 include ../tooling/make/stack.mk
 
 .PHONY: leakcheck-remote ci format lint test build gen check-gen stack-up suites suites-parts integration
+.PHONY: test-rules rules-parts
 .PHONY: policy-service e2e rehearse-messages mutation compile-cache
 
 # A third tool directive on the terms go.mk states, and the only one no
@@ -91,6 +92,11 @@ stack-up:
 
 suites: integration e2e policy-service
 
+# The rule tests and their stack, as suites-parts names a suite's:
+# tooling/ci/affected.sh reads this where it leaves the suites out.
+rules-parts:
+	@echo test-rules db-up
+
 # The same suites in parts CI runs side by side, each with the verbs of
 # deploy/local that bring up what it needs: `integration` and
 # `policy-service` in shards, since on one runner each takes as long as
@@ -127,6 +133,17 @@ define integration-needs
 	@test -n '$(OPENBAO_HOST_ADDR)' && test -n '$(OPENBAO_CONTAINER)' || { echo "integration: no openbao published on this host — run make -C platform stack-up" >&2; exit 1; }
 	@test -n '$(RUSTFS_HOST_ADDR)' || { echo "integration: no rustfs published on this host — run make -C platform stack-up" >&2; exit 1; }
 endef
+
+# test-rules runs the integration tests that hold a rule over the whole
+# schema or source tree, those tests/rule-tests.txt names. They take
+# seconds, so a pull request runs them and no other test of the suite;
+# `integration` runs them as well.
+test-rules:
+	$(integration-needs)
+	@set -e; run=$$(sed -e 's/#.*//' -e '/^[[:space:]]*$$/d' tests/rule-tests.txt | paste -sd '|' -); \
+	test -n "$$run" || { echo 'test-rules: tests/rule-tests.txt names no test' >&2; exit 1; }; \
+	echo "test-rules: $$(echo "$$run" | tr '|' '\n' | wc -l) tests"; \
+	$(INTEGRATION_ENV) go test -count=1 -timeout $(INTEGRATION_TIMEOUT) -run "^($$run)\$$" ./tests/integration/
 
 # go-test-shard runs the k-th of n shards of a suite, given as <k>of<n>
 # with the suite's build tags and environment. Its test names are dealt
