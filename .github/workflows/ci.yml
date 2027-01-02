@@ -5,8 +5,8 @@ name: ci
 # together only while the comment ends with that version, so a note
 # appended to one leaves it naming a version the SHA is not.
 
-# A pull request runs every fast gate, and the rule tests of a module it
-# reaches, and nothing slower, whatever it changes. The slow checks, every suite and every image, run once, in the
+# A pull request runs every fast gate and nothing slower, whatever it
+# changes. The slow checks, every suite and every image, run once, in the
 # merge queue, on the commit that is about to land (ci.md §What runs
 # before and after a merge). The `full-ci` label has a pull request run
 # those its change reaches as well, to see them before it is queued, and
@@ -87,7 +87,6 @@ jobs:
       images: ${{ steps.affected.outputs.images }}
       passed: ${{ steps.queue.outputs.passed }}
       sharded: ${{ steps.affected.outputs.sharded }}
-      rules: ${{ steps.affected.outputs.rules }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -236,32 +235,6 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  # The rule tests of a module the change reaches, where its suites wait
-  # for the queue (`make -C <module> rules-parts`): the ones that go over
-  # the whole schema or source tree, which take seconds once the stack is
-  # up. The suites run them too, so this job is empty where those run.
-  rules:
-    needs: changes
-    if: needs.changes.outputs.rules != '[]'
-    name: ${{ matrix.rule.target }} (${{ matrix.rule.module }})
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        rule: ${{ fromJSON(needs.changes.outputs.rules) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-        with:
-          module: ${{ matrix.rule.module }}
-      - env:
-          STACK: ${{ matrix.rule.stack }}
-        run: for verb in $STACK; do make -C deploy/local "$verb"; done
-      - env:
-          MODULE: ${{ matrix.rule.module }}
-          TARGET: ${{ matrix.rule.target }}
-        run: make -C "$MODULE" "$TARGET"
-
   # Those that run the stack on this repository's images, which are the
   # ones `image` built and checked. The one that carries `gates` runs
   # those modules' fast gates first, on the clean tree, and fails for
@@ -337,7 +310,7 @@ jobs:
   ci-ok:
     name: ${{ github.event.pull_request.draft && 'draft, not checked (ci-ok)' || 'ci-ok' }}
     if: ${{ !cancelled() && !github.event.pull_request.draft && !needs.changes.outputs.passed }}
-    needs: [changes, ci, image, suites, stack-suites, rules]
+    needs: [changes, ci, image, suites, stack-suites]
     runs-on: ubuntu-24.04
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
@@ -346,8 +319,7 @@ jobs:
             ${{ needs.changes.outputs.ci == '[]' && 'ci,' || '' }}${{
             needs.changes.outputs.images == '[]' && 'image,' || '' }}${{
             needs.changes.outputs.suites == '[]' && 'suites,' || '' }}${{
-            needs.changes.outputs.stack-suites == '[]' && 'stack-suites,' || '' }}${{
-            needs.changes.outputs.rules == '[]' && 'rules' || '' }}
+            needs.changes.outputs.stack-suites == '[]' && 'stack-suites' || '' }}
           jobs: ${{ toJSON(needs) }}
       - if: needs.changes.outputs.sharded != '[]'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
