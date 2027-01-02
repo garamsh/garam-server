@@ -484,7 +484,8 @@ WHERE owner_grn = @who AND (kind <> 'mail' OR of_type = 'direct') AND of_type <>
 -- organization's data (ADR-0479 decision 8), which is asked for by
 -- company. An event of no organization has no org_grn. A link is
 -- ordered, among the links of one instant, by the ID its last 36
--- characters are. What administrators are told of the organization's
+-- characters are, and a conversation's, which ends in no ID, by the MD5
+-- of the link (task.InboxGroup.Key). What administrators are told of the organization's
 -- email is read as a matter of its data (garam ADR-0482 decision 3).
 
 -- name: ListInboxLinks :many
@@ -494,8 +495,9 @@ WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '
     AND gone_at IS NULL AND (done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR read_at IS NULL)
 GROUP BY link
 HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_at')::timestamptz
-    OR (max(at) = sqlc.narg('after_at')::timestamptz AND right(link, 36) > sqlc.narg('after_id')::text)
-ORDER BY max(at) DESC, right(link, 36)
+    OR (max(at) = sqlc.narg('after_at')::timestamptz AND CASE WHEN link LIKE 'grn:%/iam/direct-message/%' THEN md5(link)::uuid::text ELSE right(link, 36) END > sqlc.narg('after_id')::text)
+ORDER BY max(at) DESC,
+    CASE WHEN link LIKE 'grn:%/iam/direct-message/%' THEN md5(link)::uuid::text ELSE right(link, 36) END
 LIMIT @most;
 
 -- name: ListInboxLinkLatest :many

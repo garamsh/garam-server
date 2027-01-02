@@ -2011,8 +2011,9 @@ WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
     AND gone_at IS NULL AND (done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR read_at IS NULL)
 GROUP BY link
 HAVING $6::timestamptz IS NULL OR max(at) < $6::timestamptz
-    OR (max(at) = $6::timestamptz AND right(link, 36) > $7::text)
-ORDER BY max(at) DESC, right(link, 36)
+    OR (max(at) = $6::timestamptz AND CASE WHEN link LIKE 'grn:%/iam/direct-message/%' THEN md5(link)::uuid::text ELSE right(link, 36) END > $7::text)
+ORDER BY max(at) DESC,
+    CASE WHEN link LIKE 'grn:%/iam/direct-message/%' THEN md5(link)::uuid::text ELSE right(link, 36) END
 LIMIT $8
 `
 
@@ -2037,7 +2038,8 @@ type ListInboxLinksRow struct {
 // organization's data (ADR-0479 decision 8), which is asked for by
 // company. An event of no organization has no org_grn. A link is
 // ordered, among the links of one instant, by the ID its last 36
-// characters are. What administrators are told of the organization's
+// characters are, and a conversation's, which ends in no ID, by the MD5
+// of the link (task.InboxGroup.Key). What administrators are told of the organization's
 // email is read as a matter of its data (garam ADR-0482 decision 3).
 func (q *Queries) ListInboxLinks(ctx context.Context, arg ListInboxLinksParams) ([]ListInboxLinksRow, error) {
 	rows, err := q.db.Query(ctx, listInboxLinks,

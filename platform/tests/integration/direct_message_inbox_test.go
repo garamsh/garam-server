@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/golang-migrate/migrate/v4"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -199,4 +202,49 @@ func TestDirectMessage_ItsInboxMigrationGoesDownAndUp(t *testing.T) {
 	require.NoError(t, m.Steps(-2))
 	require.NoError(t, m.Steps(2))
 	row("mail", "direct", "NULL")
+}
+
+// A conversation's link ends in a person's identifier and not in a UUID,
+// and the next page is asked for after whichever group ended one.
+func TestDirectMessage_TheInboxPagesThroughConversationsAndTasks(t *testing.T) {
+	h := newDirectInbox(t)
+	want := []string{}
+	for _, sender := range []string{"104233", "7", "decl-9f3a", "local-ada", "reg-bob-2"} {
+		link := "grn:acme/iam/direct-message/user/" + sender
+		_, err := h.db.Exec(context.Background(), `INSERT INTO inbox_rows
+			(owner_grn, org_grn, kind, link, of_type, of_id) VALUES ($1, $2, 'mail', $3, 'direct', $4)`,
+			personGRN("bob").String(), h.acme.String(), link, uuid.New())
+		require.NoError(t, err)
+		want = append(want, link)
+	}
+	// Two conversations of one instant.
+	_, err := h.db.Exec(context.Background(), `UPDATE inbox_rows SET at = '2027-01-01T00:00:00Z'
+		WHERE link = ANY($1)`, want[:2])
+	require.NoError(t, err)
+	for _, title := range []string{"one", "two", "three"} {
+		h.task("ada", title, "bob")
+	}
+	_, all := h.inbox("bob", myInbox)
+	require.Len(t, all, len(want)+3)
+	want = want[:0]
+	for _, row := range all {
+		link, _, _ := strings.Cut(row["link"].(string), "#")
+		want = append(want, link)
+	}
+
+	var got []string
+	next := ""
+	for range len(want) + 1 {
+		body, rows := h.inbox("bob", myInbox+"?pageSize=1&pageToken="+url.QueryEscape(next))
+		for _, row := range rows {
+			link, _, _ := strings.Cut(row["link"].(string), "#")
+			got = append(got, link)
+		}
+		token, more := body["nextPageToken"].(string)
+		if !more {
+			break
+		}
+		next = token
+	}
+	assert.Equal(t, want, got)
 }
