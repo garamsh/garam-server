@@ -94,21 +94,9 @@ const nextConfig: NextConfig = {
   // proxy's rewrite is an absolute URL on the server's own host name,
   // which differs from the public one, so the server takes it for
   // another host, asks itself over HTTP and is redirected back.
-  // `/console/chat` with no organization is its own page.
   async rewrites() {
     return {
       beforeFiles: [
-        {
-          source: "/console/chat",
-          has: [
-            {
-              type: "query" as const,
-              key: "org",
-              value: "(?<org>[A-Za-z0-9_-]+)",
-            },
-          ],
-          destination: "/console/orgs/:org/chat",
-        },
         { source: "/console/documents", destination: "/console/shared" },
         {
           source: "/console/documents/:share",
@@ -176,8 +164,15 @@ const nextConfig: NextConfig = {
           destination: "/console/account",
           permanent: false,
         },
-        // The Inbox is done in the app (garam ADR-0475 decision 23).
-        ...["/console/inbox", "/console/orgs/:org/mail"].map((source) => ({
+        // The Inbox (garam ADR-0475 decision 23), chat and My bots (garam
+        // ADR-0476) are done in the app.
+        ...[
+          "/console/inbox",
+          "/console/orgs/:org/mail",
+          "/console/chat",
+          "/console/orgs/:org/chat",
+          "/console/bots",
+        ].map((source) => ({
           source,
           destination: "/console/in-app",
           permanent: false,

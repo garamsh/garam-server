@@ -67,10 +67,6 @@ export {
   type PortRefusal,
 } from "./api/bot-workspace-ports";
 export {
-  deletePersonalBot,
-  type DeletePersonalBotState,
-} from "./api/delete-personal-bot";
-export {
   suspendOrgMember,
   type SuspendOrgMemberState,
 } from "./api/suspend-org-member";
@@ -223,13 +219,6 @@ export {
   endBotRegistration,
   type RegistrationState,
 } from "./api/registration-writes";
-export {
-  deleteChat,
-  markChatRead,
-  postChatMessage,
-  setChatSettings,
-  type ChatPostState,
-} from "./api/chat-writes";
 export { sendOrgMail, type OrgMailState } from "./api/org-mail-writes";
 export {
   changeWorkItem,
@@ -258,9 +247,6 @@ export {
   sayInOrder,
   withdrawOrder,
 } from "./api/store-writes";
-// The shared Cowork screens' port is a client module over the page
-// actions, so it is reached from here as they are (ADR-0370).
-export { answerChatCard, type CardPressed } from "./api/chat-card-writes";
 export {
   commentsServedOn,
   readSharedPage,
@@ -294,7 +280,6 @@ export {
   readSkillText,
 } from "./api/cowork-reads";
 export { type Newest } from "./api/newest-message";
-export { getPage as readCoworkPage } from "./api/cowork-reads";
 export {
   createCoworkPort,
   CoworkError,

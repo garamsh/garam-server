@@ -224,11 +224,6 @@ export {
 } from "./api/registered-bots";
 export type { ListHow } from "./api/every-org";
 export {
-  lookupMyChatCards,
-  lookupChatCards,
-  type ChatCard,
-} from "./api/chat-cards";
-export {
   lookupFinishedTasks,
   lookupWorkBots,
   lookupWorkWaiting,
@@ -240,16 +235,9 @@ export {
 export {
   lookupChatBots,
   lookupChatMessages,
-  lookupChats,
-  lookupMyChats,
-  type MyChat,
-  type MyChatList,
-  type OrgRead,
   type ChatBot,
-  type ChatList,
   type ChatMessages,
   type ChatMessage,
-  type Conversation,
 } from "./api/chat";
 export {
   lookupLastActive,
@@ -299,7 +287,6 @@ export {
   type CoworkSharing,
   type PublishedRead,
 } from "./api/cowork-sharing";
-export { lookupPersonalBots, type PersonalBot } from "./api/personal-bots";
 export {
   lookupProductBoard,
   lookupProductOrder,

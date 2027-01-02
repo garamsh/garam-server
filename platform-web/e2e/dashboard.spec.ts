@@ -45,19 +45,14 @@ test.describe("signed in", () => {
     ).toHaveAttribute("title", signedIn.nickname);
   });
 
-  test("opens an organization on Chat when nothing is today's", async ({
-    page,
-    signedIn,
-  }) => {
+  test("opens an organization on its Home", async ({ page, signedIn }) => {
     await page.goto("/console/orgs");
     await page
       .getByRole("main")
       .getByRole("link", { name: signedIn.orgName })
       .click();
 
-    // Home holds the caller's today; with none, the organization opens
-    // on Chat (ADR-0358).
-    await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);
   });
 
   test("moves between the organization's sections from the menus", async ({
@@ -145,10 +140,10 @@ test.describe("signed in", () => {
     signedIn,
   }) => {
     // The backend redirects to `/console` after the OAuth callback. The
-    // caller's only organization opens, on Chat as it holds nothing.
+    // caller's only organization opens.
     await page.goto("/console");
 
-    await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);
   });
 
   test("skips the login page once signed in", async ({ page, signedIn }) => {
@@ -159,7 +154,7 @@ test.describe("signed in", () => {
 
     await page.goto("/login");
 
-    await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);
   });
 
   test("signs out back to the site's login page", async ({

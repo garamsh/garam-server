@@ -130,8 +130,8 @@ test.describe("a canvas", () => {
   });
 });
 
-test("chat, skills and settings draw", async ({ page, signedIn }) => {
-  for (const screen of ["chat", "skills", "settings"]) {
+test("skills and settings draw", async ({ page, signedIn }) => {
+  for (const screen of ["skills", "settings"]) {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/${screen}`);
     await expect(page.getByRole("main")).toBeVisible();
   }

@@ -38,7 +38,7 @@ test.describe("console shell", () => {
     await expect(page.getByRole("list", { name: "My space" })).toHaveCount(0);
 
     // The app's own screens keep the app's shell, which scrolls inside.
-    await page.goto(`/console/chat?org=${signedIn.orgSlug}`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}`);
     await expect(page.getByRole("list", { name: "My space" })).toBeVisible();
     await expect(settings).toHaveCount(0);
     const overflow = await page.evaluate(

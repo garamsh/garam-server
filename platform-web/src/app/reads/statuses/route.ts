@@ -5,7 +5,7 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
 import { clusterStandings } from "../../console/_components/bot-states";
-import { settle } from "../../console/_components/read-chats";
+import { settle } from "../../console/_components/settle";
 import { fromElsewhere } from "@/lib/request-origin";
 
 import { answer } from "../answer";

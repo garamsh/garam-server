@@ -8,7 +8,6 @@ export const botProfileKo: Record<keyof typeof botProfileEn, string> = {
   "botProfile.label": "프로필: {name}",
   "botProfile.close": "프로필 닫기",
   "botProfile.resize": "패널 너비",
-  "botProfile.chat": "대화하기",
   "botProfile.settings": "설정",
   "botProfile.runsOn": "실행 위치",
   "botProfile.owner": "소유자",

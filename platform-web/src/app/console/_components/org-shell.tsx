@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { forgetStatuses } from "./use-statuses";
@@ -10,64 +10,11 @@ import { CHOSEN_ORG_COOKIE } from "@/lib/chosen-org";
 import { parseConsolePath, type ConsoleLocation } from "./navigation";
 import type { OrgRole } from "./org-role";
 
-/** One chat of the caller as the list column and the dock draw it (ADR-0276). */
-export type ShellChat = {
-  /** The identifier and name of the organization the chat is in. */
-  org: string;
-  orgName: string;
-  /** Up to three of the other one's teams there, and how many more. */
-  teams: readonly string[];
-  moreTeams: number;
-  /** The GRN of the other participant, or of the group. */
-  with: string;
-  group: boolean;
-  /**
-   * The name the organization has for it, else the GRN's last segment;
-   * empty for a bot that is gone and left no name.
-   */
-  name: string;
-  /** The caller's own name for the chat. */
-  named?: string;
-  archived?: boolean;
-  /** The other one is a bot that is gone. */
-  gone?: boolean;
-  unread: number;
-  /** When the last message was said. */
-  at: string | null;
-};
-
-/**
- * The first page of the caller's conversations, the latest first, and
- * how many messages are unread over all of them. `next` is the cursor
- * of the page after it.
- */
-export type ShellChats = {
-  rows: readonly ShellChat[];
-  next: string | null;
-  unread: number;
-  /** What the times are read against: the moment and zone of the read. */
-  read: { now: string; timeZone: string };
-  /**
-   * The organizations whose chats this page is without, each with the
-   * token it was asked with, which reads them again.
-   */
-  missed: readonly { org: string; name: string; token: string | null }[];
-  /** Every organization the list is of, empty where it was not said. */
-  orgs: readonly { org: string; name: string }[];
-  /** Those whose chat the caller may not read, left out of `orgs`. */
-  denied: readonly string[];
-  /**
-   * Whether the organization has a bot to start a chat with; false
-   * leaves New chat out of the column. Left out where it was not read.
-   */
-  bots?: boolean;
-};
-
 /**
  * What the organization's layout read for the shell around its pages:
  * its name, who the caller is, their role and the sections the
- * server denies them, and their chats. A part whose read failed is
- * empty: no name, no user, no role, no entry left out, no chats.
+ * server denies them. A part whose read failed is empty: no name, no
+ * user, no role, no entry left out.
  */
 export type OrgShell = {
   org: string;
@@ -76,8 +23,6 @@ export type OrgShell = {
   role: OrgRole | null;
   /** Keys of the sections whose read the server denied. */
   hidden: readonly string[];
-  /** Null where the chats were not read or the server denied them. */
-  chats?: ShellChats | null;
 };
 
 // The organization's layout reads these; the list column and the palette
@@ -90,9 +35,6 @@ export type OrgShell = {
 // the menu of the one the tab was in.
 let reports: ReadonlyMap<string, OrgShell> = new Map();
 let onTab: string | null = null;
-// The chats are of every organization, so the last that were read stand
-// while another organization's report is on its way.
-let lastChats: ShellChats | undefined;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -133,11 +75,9 @@ export function ReportOrgShell({
           user: shell.user ?? last.user,
           role: shell.role ?? last.role,
           hidden: shell.hidden.length > 0 ? shell.hidden : last.hidden,
-          chats: shell.chats ?? last.chats,
         }
       : shell;
     reports = new Map(reports).set(next.org, next);
-    lastChats = newer(next.chats, lastChats);
     // A name is read from the caller's own list: no name, no claim that
     // the organization is theirs.
     if (next.name !== null && (!chosen || onTab === null)) {
@@ -158,7 +98,6 @@ export function ReportOrgShell({
     shell.user?.nickname,
     shell.role,
     shell.hidden,
-    shell.chats,
   ]);
   return null;
 }
@@ -167,41 +106,14 @@ export function ReportOrgShell({
 export function forgetOrgShells() {
   reports = new Map();
   onTab = null;
-  lastChats = undefined;
   forgetStatuses();
 }
 
 /**
- * The chats to list beside `org`: what it reported, else the last read
- * of any organization. Null where they could not be read, and undefined
- * while no report is in.
- */
-export function useMyChats(org: string | null): ShellChats | null | undefined {
-  const report = useOrgShell(org);
-  const last = useSyncExternalStore(
-    subscribe,
-    () => lastChats,
-    () => undefined,
-  );
-  // A report kept from an earlier visit is behind what was read since.
-  return newer(report?.chats, last) ?? (report ? null : undefined);
-}
-
-/** The later read of the two, of those there are. */
-function newer(
-  one: ShellChats | null | undefined,
-  other: ShellChats | undefined,
-): ShellChats | undefined {
-  if (!one) return other;
-  return other && other.read.now > one.read.now ? other : one;
-}
-
-/**
- * Where the pathname and its query are, read in the browser and on the
- * server alike.
+ * Where the pathname is, read in the browser and on the server alike.
  */
 export function useConsoleLocation(): ConsoleLocation {
-  return parseConsolePath(usePathname(), useSearchParams());
+  return parseConsolePath(usePathname());
 }
 
 /**

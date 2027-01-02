@@ -8,7 +8,6 @@ export const navigationEn = {
   "nav.registeredBots": "Registered bots",
   "nav.people": "People",
   "nav.members": "Members",
-  "nav.chat": "Chat",
   "nav.cowork": "Cowork",
   "nav.products": "Products",
   "nav.groups": "Teams",

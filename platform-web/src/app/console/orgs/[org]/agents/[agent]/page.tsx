@@ -29,7 +29,6 @@ import {
 } from "@/features/orgs";
 import { MemberMark } from "@/components/member-mark";
 import { StatusDot } from "@/components/status-dot";
-import { Button } from "@garam/design/ui/button";
 import { modelLabel } from "@garam/design/lib/models";
 import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { isGrnSegment } from "@/lib/grn";
@@ -50,7 +49,7 @@ import {
   presenceState,
 } from "../../../../_components/bot-states";
 import { ENGINES } from "../../../../_components/engine-names";
-import { chatHref, orgHref } from "../../../../_components/navigation";
+import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { ConsoleBotSkills } from "../../../../_components/skills/bot";
@@ -152,7 +151,6 @@ export default async function AgentPage({ params }: Params) {
     modelUsage,
     recordSettings,
     skills,
-    may,
     finished,
   ] = await Promise.all([
     getOrg(org),
@@ -166,7 +164,6 @@ export default async function AgentPage({ params }: Params) {
     readBotModelUsage(org),
     recordSettingsRead,
     readSkills(org),
-    checkPermissions(org, { post: { action: "iam:chat.post" } }),
     lookupFinishedTasks(org, agent),
   ]);
 
@@ -550,13 +547,6 @@ export default async function AgentPage({ params }: Params) {
         }
         actions={
           <>
-            {may.get("post") !== "denied" && (
-              <Button asChild variant="outline" className="h-9.5 px-4">
-                <Link href={chatHref(org, agentGrn)}>
-                  {t("agentPage.message")}
-                </Link>
-              </Button>
-            )}
             {/* Renaming writes the bot's record, which a declared bot
               no report names has none of: its name is its
               declaration's. Only a declared bot is stopped. */}

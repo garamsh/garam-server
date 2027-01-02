@@ -1,7 +1,7 @@
 import { mayApplySkills } from "@/features/orgs";
 
 import { listConsoleOrgs } from "../../../_components/console-orgs";
-import { settle } from "../../../_components/read-chats";
+import { settle } from "../../../_components/settle";
 import { TeamScreen } from "./_components/team-screen";
 
 type Props = {

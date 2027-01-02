@@ -10,7 +10,7 @@ import { HeldAccount } from "./held-account";
 import { SignOutAsking } from "./sign-out-asking";
 import { TermsLine } from "./terms-line";
 import { ShellChrome } from "./shell-sidebar";
-import { settle } from "./read-chats";
+import { settle } from "./settle";
 import { RefreshBehind } from "./refresh-behind";
 import { TimeZoneSync } from "./time-zone-sync";
 

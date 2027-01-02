@@ -108,19 +108,6 @@ describe("what a tab remembers of a page", () => {
     expect(at.refresh).toHaveBeenCalled();
   });
 
-  it("is dropped where an address names another organization", () => {
-    at.path = "/console/orgs/acme/cowork";
-    const shell = render(<CoworkKeeper user="ann" />);
-    const port = portFor("ann", "acme");
-    port.recall(PLAN);
-
-    at.path = "/console/chat";
-    at.query = "org=globex";
-    shell.rerender(<CoworkKeeper user="ann" />);
-
-    expect(port.wire("p-plan")).toBeUndefined();
-  });
-
   it("has the browser's copies dropped where something is lost", () => {
     at.path = "/console";
     render(<CoworkKeeper user="ann" />);

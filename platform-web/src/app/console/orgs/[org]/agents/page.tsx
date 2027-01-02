@@ -35,7 +35,7 @@ import { EmptyState } from "../../../_components/empty-state";
 import { InactiveButton } from "../../../_components/inactive-button";
 import { readMemberChoices } from "../../../_components/member-choices";
 import { MemberList, type MemberRow } from "../../../_components/member-list";
-import { chatHref, orgHref } from "../../../_components/navigation";
+import { orgHref } from "../../../_components/navigation";
 import { RefusedRead } from "../../../_components/refused-read";
 import {
   OrgSeats,
@@ -90,14 +90,12 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     lookupOperators(org),
     readMemberChoices(org, query.team, {
       create: { action: "iam:bot.create" },
-      post: { action: "iam:chat.post" },
     }),
     readLocale(),
   ]);
   const t = translator(locale);
   const reportedSetup = reportedSetups(org);
   // Where the server denies posting, no row leads to a conversation.
-  const mayPost = choices.may.get("post") !== "denied";
 
   const create =
     choices.may.get("create") === "denied" ? (
@@ -163,7 +161,6 @@ export default async function AgentsPage({ params, searchParams }: Params) {
         place: "cluster",
         placeName: holder?.name ?? null,
         owner: null,
-        chatHref: mayPost ? chatHref(org, entry.grn) : null,
         settingsHref: orgHref(org, `agents/${entry.identifier}`),
       },
     };
@@ -180,7 +177,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     ...records.filter((row) => !owned.some((bot) => bot.grn === row.grn)),
     ...(await Promise.all(
       declared.map((bot) =>
-        clusterBotRow(org, bot, presence, mayPost, placing, t, reportedSetup),
+        clusterBotRow(org, bot, presence, placing, t, reportedSetup),
       ),
     )),
     ...owned
@@ -312,7 +309,6 @@ async function clusterBotRow(
   org: string,
   bot: ChatBot,
   presence: Awaited<ReturnType<typeof lookupStatuses>>,
-  mayPost: boolean,
   placing: PermissionMap<string>,
   t: ReturnType<typeof translator>,
   reportedSetup: ReturnType<typeof reportedSetups>,
@@ -329,7 +325,7 @@ async function clusterBotRow(
     grn: bot.grn,
     identifier: slugFromGrn(bot.grn),
     name: bot.name,
-    href: chatHref(org, bot.grn),
+    href: orgHref(org, `agents/${slugFromGrn(bot.grn)}`),
     status: shown,
     runsOn: { key: slugFromGrn(bot.instance), label: bot.instanceName },
     declaredSettingsHref: settingsHref,
@@ -343,7 +339,6 @@ async function clusterBotRow(
       placeName: bot.instanceName,
       owner: null,
       look: bot.look,
-      chatHref: mayPost ? chatHref(org, bot.grn) : null,
       settingsHref,
     },
   };
@@ -360,7 +355,7 @@ function registeredBotRow(
   t: ReturnType<typeof translator>,
 ): MemberRow {
   const { tone, label, working } = registeredBotState(bot, presence, t);
-  // It does not chat: it is written to at its seat (ADR-0394).
+  // It is written to at its seat (ADR-0394).
   const writeHref = bot.seat
     ? orgHref(org, `teams?write=${encodeURIComponent(bot.seat)}`)
     : undefined;
@@ -382,7 +377,6 @@ function registeredBotRow(
       placeName: null,
       owner: bot.owner.name,
       look: bot.look,
-      chatHref: null,
       writeHref,
       settingsHref: null,
     },

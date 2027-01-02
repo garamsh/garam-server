@@ -186,7 +186,6 @@ describe("proxy /api/*", () => {
 
 describe("the addresses of the menu's upper group", () => {
   it.each([
-    ["/console/orgs/acme/chat?with=b", "/console/chat?with=b&org=acme"],
     ["/console/shared", "/console/documents"],
     ["/console/shared/s-1?comment=c", "/console/documents/s-1?comment=c"],
   ])("leads %s on to %s", (from, to) => {
@@ -196,26 +195,15 @@ describe("the addresses of the menu's upper group", () => {
     expect(response.headers.get("location")).toBe(`http://localhost:3000${to}`);
   });
 
-  it("puts an old address's organization over the one its query names", () => {
-    const response = proxy(
-      request("/console/orgs/acme/chat?org=beta", { signedIn: true }),
-    );
+  it.each(["/console/documents", "/console/documents/s-1"])(
+    "lets %s through for the server's rewrites",
+    (from) => {
+      const response = proxy(request(from, { signedIn: true }));
 
-    expect(response.headers.get("location")).toBe(
-      "http://localhost:3000/console/chat?org=acme",
-    );
-  });
-
-  it.each([
-    "/console/chat?org=acme&with=b",
-    "/console/documents",
-    "/console/documents/s-1",
-  ])("lets %s through for the server's rewrites", (from) => {
-    const response = proxy(request(from, { signedIn: true }));
-
-    expect(response.headers.get("location")).toBeNull();
-    expect(response.headers.get("x-middleware-rewrite")).toBeNull();
-  });
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+    },
+  );
 
   it.each([
     ["/console/documents", "/console/shared"],
@@ -232,27 +220,19 @@ describe("the addresses of the menu's upper group", () => {
     );
   });
 
-  // Next's test helper drops what a `has` condition captures, so what
-  // this one draws is read off the config; e2e follows them for real.
-  it.each([["/console/chat", "/console/orgs/:org/chat"]])(
-    "draws %s naming an organization with %s",
-    async (source, destination) => {
-      const rewrites = await nextConfig.rewrites?.();
-
-      expect(rewrites).toMatchObject({
-        beforeFiles: expect.arrayContaining([
-          expect.objectContaining({ source, destination }),
-        ]),
-      });
-    },
-  );
-
-  // garam ADR-0475 decision 23, answered as ADR-0476 decision 4 says.
+  // garam ADR-0475 decision 23 and ADR-0476, answered as ADR-0476
+  // decision 4 says.
   it.each([
     "/console/inbox",
     "/console/inbox?org=acme&open=acme%2Fp1",
     "/console/orgs/acme/mail",
     "/console/orgs/acme/mail?page=2",
+    "/console/chat",
+    "/console/chat?org=acme&with=grn%3Aacme%2Fiam%2Fagent%2Fa",
+    "/console/orgs/acme/chat",
+    "/console/orgs/acme/chat?with=b",
+    "/console/bots",
+    "/console/bots?bot=b",
   ])("sends %s, a removed screen's, to the in-app page", async (from) => {
     const response = await unstable_getResponseFromNextConfig({
       url: `http://localhost:3000${from}`,
@@ -263,26 +243,27 @@ describe("the addresses of the menu's upper group", () => {
     expect(new URL(getRedirectUrl(response)!).pathname).toBe("/console/in-app");
   });
 
-  it.each(["/console/chat", "/console/chat?org=..%2Fx"])(
-    "leaves %s to its own page",
-    async (path) => {
-      const response = await unstable_getResponseFromNextConfig({
-        url: `http://localhost:3000${path}`,
-        nextConfig,
-      });
+  it.each(["/console/in-app", "/console/orgs/acme/members"])(
+    "leaves %s as it is",
+    (path) => {
+      const response = proxy(request(path, { signedIn: true }));
 
-      expect(getRewrittenUrl(response)).toBeNull();
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("x-middleware-rewrite")).toBeNull();
     },
   );
 
-  it.each([
-    "/console/chat",
-    "/console/chat?org=..%2Fx",
-    "/console/orgs/acme/members",
-  ])("leaves %s as it is", (path) => {
-    const response = proxy(request(path, { signedIn: true }));
+  it("draws the in-app page for who is signed in", () => {
+    const response = proxy(request("/console/in-app", { signedIn: true }));
 
     expect(response.headers.get("location")).toBeNull();
-    expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
+  it("asks who is not signed in to, and brings them back to it", () => {
+    const response = proxy(request("/console/in-app"));
+
+    expect(response.headers.get("location")).toBe(
+      "http://localhost:3000/auth/sign-in?next=%2Fconsole%2Fin-app",
+    );
   });
 });

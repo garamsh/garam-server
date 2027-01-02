@@ -1,16 +1,14 @@
 import {
   BookOpen,
-  Bot,
   FileText,
   NotebookText,
-  MessageCircle,
   Users,
   type LucideIcon,
 } from "lucide-react";
 
 import type { MessageKey } from "@/lib/messages";
 
-import { MY_BOTS, MY_DOCUMENTS, MY_SKILLS, orgHref } from "./navigation";
+import { MY_DOCUMENTS, MY_SKILLS, orgHref } from "./navigation";
 import type { OrgRole } from "./org-role";
 
 /** One list of a menu entry: where it leads and what it is called. */
@@ -29,7 +27,7 @@ export type ShellItem = {
 
 /** An entry of the menu (ADR-0399). */
 export type ShellEntry = {
-  id: "chat" | "bots" | "documents" | "skills" | "teams" | "cowork";
+  id: "documents" | "skills" | "teams" | "cowork";
   label: MessageKey;
   icon: LucideIcon;
   /** The page of an entry that lists no organization's section. */
@@ -42,24 +40,9 @@ export type ShellEntry = {
 
 /**
  * The person's own, the same whichever organization is chosen
- * (ADR-0399): the upper group. Chat lists every
- * organization's; its address names the one whose page is drawn.
+ * (ADR-0399): the upper group.
  */
 export const MY_MENU: readonly ShellEntry[] = [
-  {
-    id: "chat",
-    label: "shell.menu.chat",
-    icon: MessageCircle,
-    items: [{ label: "shell.chat.chat", segment: "chat" }],
-    action: { label: "chat.new", segment: "chat?new=1" },
-  },
-  {
-    id: "bots",
-    label: "shell.menu.mybots",
-    icon: Bot,
-    href: MY_BOTS,
-    items: [],
-  },
   {
     id: "documents",
     label: "shell.menu.documents",

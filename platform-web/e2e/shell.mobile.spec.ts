@@ -33,9 +33,9 @@ test.describe("console shell on a phone", () => {
     await expectHydrated(page);
     await page.getByRole("button", { name: "Sidebar", exact: true }).tap();
     await expect(nav).toBeVisible();
-    await nav.getByRole("link", { name: "My bots" }).tap();
+    await nav.getByRole("link", { name: "My documents" }).tap();
 
-    await expect(page).toHaveURL("/console/bots");
+    await expect(page).toHaveURL("/console/documents");
   });
 
   test("opens the console's menu as a sheet", async ({ page, signedIn }) => {
