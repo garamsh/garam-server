@@ -51,8 +51,12 @@ func (s *Store) Made(ctx context.Context, b botrun.Beginning) (botrun.Standing, 
 	if row.AfterID.Valid {
 		after = uuid.UUID(row.AfterID.Bytes).String()
 	}
-	asked := after == b.After && (!b.Outside || row.Outside)
-	if b.After == "" {
+	split := ""
+	if row.SplitFrom.Valid {
+		split = uuid.UUID(row.SplitFrom.Bytes).String()
+	}
+	asked := after == b.After && split == b.SplitFrom && (!b.Outside || row.Outside)
+	if b.After == "" && b.SplitFrom == "" {
 		asked = asked && row.Kind == string(botrun.KindGiven) &&
 			!slices.ContainsFunc(rows, func(r string) bool { return !slices.Contains(b.Rows, r) })
 	}
@@ -102,6 +106,89 @@ func (s *Store) Before(ctx context.Context, b botrun.Beginning) (botrun.Before, 
 	}
 	out.Askers, err = s.Askers(ctx, b.After)
 	return out, err
+}
+
+// SplitSource answers who asked in the run b is split from, where it is
+// one to split from, and botrun.ErrNotFound for one that is not the
+// bot's and the session's.
+func (s *Store) SplitSource(ctx context.Context, b botrun.Beginning) ([]string, error) {
+	var who []string
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		who, _, err = splitSource(ctx, db.New(tx), b)
+		return err
+	})
+	return who, err
+}
+
+// splitSource holds the run b is split from until the transaction ends,
+// and answers who asked in it and its ID.
+func splitSource(ctx context.Context, q *db.Queries, b botrun.Beginning) ([]string, pgtype.UUID, error) {
+	id, ok := parse(b.SplitFrom)
+	_, session, err := place(botrun.Place{Session: b.Session})
+	if !ok || err != nil {
+		return nil, id, cmp.Or(err, error(botrun.ErrNotFound))
+	}
+	// The task comes before the run, as a write of it takes them: one in
+	// flight that stops the run or adds to who asked is waited for.
+	if err := q.LockTaskOfRun(ctx, id); err != nil {
+		return nil, id, pgxerr.Classify(err, "hold the task of a run", nil, nil)
+	}
+	source, err := q.SplitSource(ctx, db.SplitSourceParams{
+		ID: id, BotGrn: b.Bot.String(), SessionID: session, RenewWithin: interval(botrun.RenewWithin),
+	})
+	if err != nil {
+		return nil, id, pgxerr.Classify(err, "read the run to split from", botrun.ErrNotFound, nil)
+	}
+	begun, err := q.ChainBegunAt(ctx, id)
+	if err != nil {
+		return nil, id, pgxerr.Classify(err, "read since when the work runs", nil, nil)
+	}
+	if !source.May || time.Since(begun.Time) >= botrun.GivenFor {
+		return nil, id, botrun.ErrState
+	}
+	who, err := q.RunAskers(ctx, id)
+	slices.Sort(who)
+	return who, id, pgxerr.Classify(err, "read who asked in a run", nil, nil)
+}
+
+// Split makes the run split from b.SplitFrom, where who asked in that one
+// is still asked, and answers its ID. It starts no row and counts in no
+// limit of starts.
+func (s *Store) Split(ctx context.Context, b botrun.Beginning, asked []string) (string, error) {
+	request, ok := parse(b.Request)
+	if !ok {
+		return "", botrun.ErrState
+	}
+	var run pgtype.UUID
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := LockDesk(ctx, tx, b); err != nil {
+			return err
+		}
+		q := db.New(tx)
+		who, source, err := splitSource(ctx, q, b)
+		if err != nil {
+			return err
+		}
+		if !slices.Equal(who, asked) {
+			return botrun.ErrState
+		}
+		if err := room(ctx, q, b); err != nil {
+			return err
+		}
+		run, err = q.NewSplitRun(ctx, db.NewSplitRunParams{Source: source, RequestID: request, Outside: b.Outside})
+		if err != nil {
+			return pgxerr.Classify(err, "split a bot run", botrun.ErrState, botrun.ErrState)
+		}
+		if err := q.CopyAskers(ctx, db.CopyAskersParams{FromRun: source, ToRun: run}); err != nil {
+			return pgxerr.Classify(err, "keep who asked for the run split from", nil, nil)
+		}
+		return keepDesk(ctx, q, b)
+	})
+	if err != nil {
+		return "", err
+	}
+	return uuid.UUID(run.Bytes).String(), nil
 }
 
 func (s *Store) rowsOf(ctx context.Context, q *db.Queries, run pgtype.UUID) ([]string, error) {
@@ -213,6 +300,17 @@ func GoOnAtDesk(ctx context.Context, tx pgx.Tx, b botrun.Beginning, g Given, l b
 
 // startable holds b to the open runs of a session and g to the limits.
 func startable(ctx context.Context, q *db.Queries, b botrun.Beginning, g Given, l botrun.Limits) error {
+	if err := room(ctx, q, b); err != nil {
+		return err
+	}
+	if err := q.LockStartsOf(ctx, g.Org); err != nil {
+		return pgxerr.Classify(err, "lock the starts of an organization", nil, nil)
+	}
+	return within(ctx, q, g, l)
+}
+
+// room holds b to the open runs of a session.
+func room(ctx context.Context, q *db.Queries, b botrun.Beginning) error {
 	_, session, err := place(botrun.Place{Session: b.Session})
 	if err != nil {
 		return err
@@ -224,10 +322,7 @@ func startable(ctx context.Context, q *db.Queries, b botrun.Beginning, g Given, 
 	if open >= botrun.MaxOpen {
 		return full()
 	}
-	if err := q.LockStartsOf(ctx, g.Org); err != nil {
-		return pgxerr.Classify(err, "lock the starts of an organization", nil, nil)
-	}
-	return within(ctx, q, g, l)
+	return nil
 }
 
 func newDeskRun(

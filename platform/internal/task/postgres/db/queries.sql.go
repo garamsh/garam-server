@@ -450,7 +450,8 @@ func (q *Queries) CountLiveTaskErrands(ctx context.Context, ownerGrn string) (in
 }
 
 const deferRows = `-- name: DeferRows :exec
-UPDATE inbox_rows SET weigh_after = now() + interval '1 minute' WHERE id = ANY($1::uuid[]) AND NOT started
+UPDATE inbox_rows SET weigh_after = now() + interval '1 minute', limit_until = NULL
+WHERE id = ANY($1::uuid[]) AND NOT started
 `
 
 func (q *Queries) DeferRows(ctx context.Context, ids []pgtype.UUID) error {
@@ -1913,7 +1914,7 @@ func (q *Queries) ListInboxLatest(ctx context.Context, arg ListInboxLatestParams
 const listInboxLinkLatest = `-- name: ListInboxLinkLatest :many
 SELECT l.id, l.link, l.of_type, l.of_id, l.locator, l.event, l.event_kind, l.company,
     coalesce(e.asked_by, CASE WHEN l.company = 'staff_ended' THEN g.ended_by ELSE g.allowed_by END, '')::text AS company_by, l.at, l.read_at, l.done_at, l.later FROM (
-    SELECT i.id, i.seq, i.owner_grn, i.org_grn, i.kind, i.link, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later, i.company, i.notice, i.subject, i.service, i.event, i.event_kind, i.locator, i.gone_at, i.thread_id, i.started, i.weigh_after, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
+    SELECT i.id, i.seq, i.owner_grn, i.org_grn, i.kind, i.link, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later, i.company, i.notice, i.subject, i.service, i.event, i.event_kind, i.locator, i.gone_at, i.thread_id, i.started, i.weigh_after, i.limit_until, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
     WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
         AND (i.of_type = 'event' OR $3::boolean AND i.of_type = 'company')
@@ -3168,6 +3169,20 @@ func (q *Queries) MergeChange(ctx context.Context, arg MergeChangeParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const noteRowsLimit = `-- name: NoteRowsLimit :exec
+UPDATE inbox_rows SET limit_until = now() + $1::interval WHERE id = ANY($2::uuid[]) AND NOT started
+`
+
+type NoteRowsLimitParams struct {
+	After pgtype.Interval
+	Ids   []pgtype.UUID
+}
+
+func (q *Queries) NoteRowsLimit(ctx context.Context, arg NoteRowsLimitParams) error {
+	_, err := q.db.Exec(ctx, noteRowsLimit, arg.After, arg.Ids)
+	return err
 }
 
 const openAskers = `-- name: OpenAskers :many

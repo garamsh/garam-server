@@ -42,6 +42,37 @@ func (s *Store) Shown(ctx context.Context, q botrun.ShownQuery) ([]botrun.Shown,
 	return out, nil
 }
 
+// Starts implements botrun.Board.
+func (s *Store) Starts(ctx context.Context, org grn.GRN, tasks []string) ([]botrun.Start, error) {
+	ids := make([]pgtype.UUID, 0, len(tasks))
+	for _, t := range tasks {
+		if id, ok := parse(t); ok {
+			ids = append(ids, id)
+		}
+	}
+	runs, err := s.q.TaskRunStarts(ctx, db.TaskRunStartsParams{OrgGrn: org.String(), Tasks: ids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read the runs on tasks", nil, nil)
+	}
+	rows, err := s.q.TaskRowStarts(ctx, db.TaskRowStartsParams{OrgGrn: org.String(), Tasks: ids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read what waits on tasks", nil, nil)
+	}
+	out := make([]botrun.Start, 0, len(runs)+len(rows))
+	for _, r := range runs {
+		out = append(out, botrun.Start{
+			Task: uuid.UUID(r.TaskID.Bytes).String(), Running: !r.Starting, Starting: r.Starting, Since: r.Since.Time,
+		})
+	}
+	for _, r := range rows {
+		out = append(out, botrun.Start{
+			Task: uuid.UUID(r.TaskID.Bytes).String(), Bot: r.OwnerGrn, Busy: r.Busy,
+			Since: r.Since.Time, Until: r.Until.Time,
+		})
+	}
+	return out, nil
+}
+
 // One implements botrun.Board.
 func (s *Store) One(ctx context.Context, org, bot grn.GRN, id string, v botrun.Viewer) (botrun.Shown, error) {
 	run, ok := parse(id)
@@ -98,6 +129,11 @@ func (s *Store) Stop(ctx context.Context, id string) error {
 		q := s.q.WithTx(tx)
 		if err := q.StopTurnOfRun(ctx, run); err != nil {
 			return pgxerr.Classify(err, "stop the turn of a bot run", nil, nil)
+		}
+		// Held first, so that the stop reads what was split from it while
+		// this waited.
+		if err := hold(ctx, q, run); err != nil {
+			return err
 		}
 		return pgxerr.Classify(q.TellRunToStop(ctx, run), "stop a bot run", nil, nil)
 	})
