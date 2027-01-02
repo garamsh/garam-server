@@ -41,7 +41,7 @@ func (s *Server) WithEmailSends(out *agentemail.Outbound) *Server {
 // in it, are read from garam's own rows and never from the request.
 func (s *Server) SendBotEmail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.BotSlug) {
 	o, bot := orgGRN(orgSlug), registration.NewBotGRN(orgGRN(orgSlug), slug)
-	asking, err := s.emailSender(r, bot)
+	sender, asking, err := s.emailSender(r, bot)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -64,7 +64,7 @@ func (s *Server) SendBotEmail(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeEmailSendError(w, err)
 		return
 	}
-	files, err := s.emailCopies(r, orgSlug, bot, asked.Attachments)
+	files, err := s.emailCopies(r, orgSlug, sender, asked.Attachments)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -225,25 +225,28 @@ func (s *Server) emailReader(r *http.Request, o, bot grn.GRN) (grn.GRN, error) {
 }
 
 // emailSender holds a request to the bot's own credential or token, and
-// answers what is known of the run it was made in. A credential names no
-// run.
-func (s *Server) emailSender(r *http.Request, bot grn.GRN) (agentemail.Asking, error) {
-	var u *user.User
+// answers the bot as it was admitted and what is known of the run it was
+// made in. A credential names no run.
+func (s *Server) emailSender(r *http.Request, bot grn.GRN) (*user.User, agentemail.Asking, error) {
+	var none agentemail.Asking
 	if delegatedPresented(r) {
-		var err error
-		if u, err = s.delegated(r); err != nil {
-			return agentemail.Asking{}, err
+		u, err := s.delegated(r)
+		if err != nil {
+			return nil, none, err
 		}
 		if u.GRN != bot {
-			return agentemail.Asking{}, registration.ErrBotNotFound
+			return nil, none, registration.ErrBotNotFound
 		}
 		if err := identity.RequireScope(u.Scope, org.ActionEmailSend); err != nil {
-			return agentemail.Asking{}, err
+			return nil, none, err
 		}
-		return agentemail.Asking{Run: u.BotRun, PersonBegan: u.BotRunByPerson, Outside: u.BotRunOutside}, nil
+		return u, agentemail.Asking{Run: u.BotRun, PersonBegan: u.BotRunByPerson, Outside: u.BotRunOutside}, nil
 	}
-	_, err := s.botWithCredential(r, apigen.Org(bot.Organization), apigen.RegisteredBotSlug(bot.Identifier))
-	return agentemail.Asking{}, err
+	held, err := s.botWithCredential(r, apigen.Org(bot.Organization), apigen.RegisteredBotSlug(bot.Identifier))
+	if err != nil {
+		return nil, none, err
+	}
+	return &user.User{GRN: held}, none, nil
 }
 
 // mayBotSend asks the policy for iam:email.send on the bot, of the bot
