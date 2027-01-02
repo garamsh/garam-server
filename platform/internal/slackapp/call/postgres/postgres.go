@@ -146,7 +146,7 @@ func (s *Work) Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate, 
 		if err != nil {
 			return err
 		}
-		if len(rows) != 1 || rows[0].Over || rows[0].UserGrn != c.Askers[0] {
+		if len(rows) != 1 || rows[0].Over {
 			return botrun.ErrState
 		}
 		conversation, err := conversationIn(ctx, q, rows[0].ThreadID, bot, c.Askers)

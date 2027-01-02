@@ -2051,8 +2051,7 @@ SELECT i.id, c.id AS call_id, c.user_grn, w.thread_id,
             JOIN slack_channels ch ON ch.id = b.channel_id
             JOIN slack_workspaces s ON s.team_id = ch.team_id
             JOIN connection_bots g ON g.org_grn = s.org_grn AND g.name = s.name AND g.bot_grn = b.bot_grn
-            WHERE b.channel_id = w.channel_id AND b.bot_grn = c.bot_grn)
-        OR NOT EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = c.org_grn AND p.grn = c.user_grn AND p.active))::boolean AS over
+            WHERE b.channel_id = w.channel_id AND b.bot_grn = c.bot_grn))::boolean AS over
 FROM inbox_rows i
 JOIN slack_calls c ON c.id = i.of_id
 LEFT JOIN slack_words w ON w.call_id = c.id
@@ -2079,8 +2078,8 @@ type WaitingCallsRow struct {
 
 // The calls of a bot that no run was started for, those never weighed
 // first. One is over where nothing may start any more: its words are gone,
-// the bot has the channel or the connection no more, who called is active
-// no more, or its row was put away.
+// the bot has the channel or the connection no more, or its row was put
+// away. Who called is asked about by who starts it.
 func (q *Queries) WaitingCalls(ctx context.Context, arg WaitingCallsParams) ([]WaitingCallsRow, error) {
 	rows, err := q.db.Query(ctx, waitingCalls,
 		arg.BotGrn,

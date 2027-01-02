@@ -21,6 +21,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/connection"
+	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -28,6 +29,7 @@ import (
 	slackcall "github.com/garamsh/garam-server/platform/internal/slackapp/call"
 	slackcallpg "github.com/garamsh/garam-server/platform/internal/slackapp/call/postgres"
 	slackpost "github.com/garamsh/garam-server/platform/internal/slackapp/post"
+	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -289,6 +291,7 @@ func TestSlackCall_WhatIsDeletedMeanwhile(t *testing.T) {
 		deletes(t, w)
 		_, there := w.poll(t, "")
 		assert.False(t, there)
+		assert.Equal(t, []string{"true"}, texts(t, w.pool, `SELECT started::text FROM inbox_rows WHERE kind = 'slack'`), "it is not weighed again")
 		assert.Equal(t, []string{"post C1 " + w.at(0) + " " + slackcall.Words(slackcall.SaysGone)}, w.writes(t))
 	})
 	t.Run("as it was handed out", func(t *testing.T) {
@@ -318,6 +321,16 @@ func TestSlackCall_WhatIsDeletedMeanwhile(t *testing.T) {
 		assert.Empty(t, w.rooms.posted(), "nothing comes of its answer")
 		assert.Equal(t, []string{"post C1 " + w.at(0) + " " + slackcall.Words(slackcall.SaysGone)}, w.writes(t))
 		assert.Empty(t, texts(t, w.pool, `SELECT call_id::text FROM slack_lines`))
+	})
+	t.Run("its workspace is disconnected while it runs", func(t *testing.T) {
+		w := newSlackCallWorld(t, botrun.Limits{})
+		w.says(t, "UCAL", "<@UT1> what is left?", 0, "")
+		turn := w.begun(t)
+		require.NoError(t, slackapp.EndBy(slackpg.New(w.pool, connectionpg.EndByItself))(t.Context(), w.workspace(t)))
+		w.answered(t, turn, "Here it is.")
+		require.NoError(t, w.answers.Post(t.Context()))
+		assert.Empty(t, w.rooms.posted())
+		assert.NotContains(t, []string{"open", "told"}, w.ended(t, turn.Run))
 	})
 	t.Run("between two runs of its conversation", func(t *testing.T) {
 		w := newSlackCallWorld(t, botrun.Limits{})
@@ -351,6 +364,9 @@ func TestSlackCall_IsHeldAndRefused(t *testing.T) {
 	for name, was := range map[string]func(t *testing.T, w *slackCallWorld){
 		"who called may not give the bot work": func(_ *testing.T, w *slackCallWorld) { w.refused[w.cal.String()] = true },
 		"the bot has the channel no more":      func(t *testing.T, w *slackCallWorld) { execSQL(t, w.pool, `DELETE FROM slack_channel_bots`) },
+		"the bot put its row away": func(t *testing.T, w *slackCallWorld) {
+			execSQL(t, w.pool, `UPDATE inbox_rows SET done_at = now() WHERE kind = 'slack'`)
+		},
 		"who called is suspended": func(t *testing.T, w *slackCallWorld) {
 			_, err := w.pool.Exec(orgchange.ByGaram(t.Context()), `UPDATE org_members SET suspended_at = now() WHERE user_grn = $1`, w.cal.String())
 			require.NoError(t, err)
