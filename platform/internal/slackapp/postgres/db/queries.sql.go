@@ -293,11 +293,17 @@ func (q *Queries) ChannelsOfRuns(ctx context.Context, arg ChannelsOfRunsParams) 
 const claimAnswer = `-- name: ClaimAnswer :one
 UPDATE slack_answers a SET next_at = now() + $1::interval
 FROM (
-    SELECT n.call_id FROM slack_answers n WHERE n.next_at <= now() ORDER BY n.next_at LIMIT 1 FOR UPDATE SKIP LOCKED
+    SELECT n.call_id FROM slack_answers n WHERE n.org_grn = $2 AND n.next_at <= $3 ORDER BY n.next_at LIMIT 1 FOR UPDATE SKIP LOCKED
 ) next, slack_channels c, slack_workspaces w
 WHERE a.call_id = next.call_id AND c.id = a.channel_id AND w.team_id = c.team_id
 RETURNING a.call_id, a.org_grn, a.bot_grn, a.run_id, a.channel_id, a.thread, a.said, a.key_version, a.said_at, w.name AS connection
 `
+
+type ClaimAnswerParams struct {
+	Lease  pgtype.Interval
+	OrgGrn string
+	Due    pgtype.Timestamptz
+}
 
 type ClaimAnswerRow struct {
 	CallID     pgtype.UUID
@@ -312,9 +318,9 @@ type ClaimAnswerRow struct {
 	Connection string
 }
 
-// The next answer to hand over, which no other replica takes meanwhile.
-func (q *Queries) ClaimAnswer(ctx context.Context, lease pgtype.Interval) (ClaimAnswerRow, error) {
-	row := q.db.QueryRow(ctx, claimAnswer, lease)
+// The next answer of an organization to hand over.
+func (q *Queries) ClaimAnswer(ctx context.Context, arg ClaimAnswerParams) (ClaimAnswerRow, error) {
+	row := q.db.QueryRow(ctx, claimAnswer, arg.Lease, arg.OrgGrn, arg.Due)
 	var i ClaimAnswerRow
 	err := row.Scan(
 		&i.CallID,
@@ -331,11 +337,12 @@ func (q *Queries) ClaimAnswer(ctx context.Context, lease pgtype.Interval) (Claim
 	return i, err
 }
 
-const claimLines = `-- name: ClaimLines :many
+const claimLine = `-- name: ClaimLine :one
 WITH next AS (
-    SELECT n.call_id FROM slack_lines n WHERE n.next_at <= now() ORDER BY n.next_at LIMIT $1 FOR UPDATE SKIP LOCKED
+    SELECT n.call_id FROM slack_lines n JOIN slack_calls o ON o.id = n.call_id
+    WHERE o.org_grn = $1 AND n.next_at <= $2 ORDER BY n.next_at LIMIT 1 FOR UPDATE OF n SKIP LOCKED
 ), held AS (
-    UPDATE slack_lines l SET next_at = now() + $2::interval FROM next WHERE l.call_id = next.call_id
+    UPDATE slack_lines l SET next_at = now() + $3::interval FROM next WHERE l.call_id = next.call_id
     RETURNING l.call_id, l.channel_id, l.thread, l.closed, l.answer, l.says, l.ts, l.starts
 )
 SELECT h.call_id, h.channel_id, h.thread, coalesce(h.closed, '')::text AS closed, coalesce(h.answer, '')::text AS answer, h.says, coalesce(h.ts, '')::text AS ts, h.starts,
@@ -363,12 +370,13 @@ LEFT JOIN LATERAL (
 LEFT JOIN connection_calls made ON made.org_grn = c.org_grn AND made.bot_grn = c.bot_grn AND made.request_id = run.id
 `
 
-type ClaimLinesParams struct {
-	Most  int32
-	Lease pgtype.Interval
+type ClaimLineParams struct {
+	OrgGrn string
+	Due    pgtype.Timestamptz
+	Lease  pgtype.Interval
 }
 
-type ClaimLinesRow struct {
+type ClaimLineRow struct {
 	CallID      pgtype.UUID
 	ChannelID   pgtype.UUID
 	Thread      string
@@ -394,49 +402,37 @@ type ClaimLinesRow struct {
 	MadeOver    bool
 }
 
-// The next lines to look at, and how the work of their calls stands.
-func (q *Queries) ClaimLines(ctx context.Context, arg ClaimLinesParams) ([]ClaimLinesRow, error) {
-	rows, err := q.db.Query(ctx, claimLines, arg.Most, arg.Lease)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ClaimLinesRow
-	for rows.Next() {
-		var i ClaimLinesRow
-		if err := rows.Scan(
-			&i.CallID,
-			&i.ChannelID,
-			&i.Thread,
-			&i.Closed,
-			&i.Answer,
-			&i.Says,
-			&i.Ts,
-			&i.Starts,
-			&i.Channel,
-			&i.TeamID,
-			&i.OrgGrn,
-			&i.Name,
-			&i.BotUser,
-			&i.InstalledAt,
-			&i.CalledAt,
-			&i.Words,
-			&i.Deleted,
-			&i.Answering,
-			&i.HasRun,
-			&i.Ended,
-			&i.Begun,
-			&i.Made,
-			&i.MadeOver,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+// The next line of an organization to look at, and how the work of its call
+// stands.
+func (q *Queries) ClaimLine(ctx context.Context, arg ClaimLineParams) (ClaimLineRow, error) {
+	row := q.db.QueryRow(ctx, claimLine, arg.OrgGrn, arg.Due, arg.Lease)
+	var i ClaimLineRow
+	err := row.Scan(
+		&i.CallID,
+		&i.ChannelID,
+		&i.Thread,
+		&i.Closed,
+		&i.Answer,
+		&i.Says,
+		&i.Ts,
+		&i.Starts,
+		&i.Channel,
+		&i.TeamID,
+		&i.OrgGrn,
+		&i.Name,
+		&i.BotUser,
+		&i.InstalledAt,
+		&i.CalledAt,
+		&i.Words,
+		&i.Deleted,
+		&i.Answering,
+		&i.HasRun,
+		&i.Ended,
+		&i.Begun,
+		&i.Made,
+		&i.MadeOver,
+	)
+	return i, err
 }
 
 const closeCalls = `-- name: CloseCalls :exec
@@ -654,6 +650,21 @@ type EndTryParams struct {
 
 func (q *Queries) EndTry(ctx context.Context, arg EndTryParams) error {
 	_, err := q.db.Exec(ctx, endTry, arg.Ended, arg.ID)
+	return err
+}
+
+const endTurn = `-- name: EndTurn :exec
+DELETE FROM slack_turns WHERE org_grn = $1 AND sort = $2 AND holder = $3
+`
+
+type EndTurnParams struct {
+	OrgGrn string
+	Sort   string
+	Holder pgtype.UUID
+}
+
+func (q *Queries) EndTurn(ctx context.Context, arg EndTurnParams) error {
+	_, err := q.db.Exec(ctx, endTurn, arg.OrgGrn, arg.Sort, arg.Holder)
 	return err
 }
 
@@ -1372,6 +1383,32 @@ func (q *Queries) KeepRooms(ctx context.Context, arg KeepRoomsParams) error {
 	return err
 }
 
+const keepTurn = `-- name: KeepTurn :execrows
+UPDATE slack_turns SET until = now() + $1::interval
+WHERE org_grn = $2 AND sort = $3 AND holder = $4 AND until > now()
+`
+
+type KeepTurnParams struct {
+	Lease  pgtype.Interval
+	OrgGrn string
+	Sort   string
+	Holder pgtype.UUID
+}
+
+// No row where the turn is another's.
+func (q *Queries) KeepTurn(ctx context.Context, arg KeepTurnParams) (int64, error) {
+	result, err := q.db.Exec(ctx, keepTurn,
+		arg.Lease,
+		arg.OrgGrn,
+		arg.Sort,
+		arg.Holder,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const linkPerson = `-- name: LinkPerson :execrows
 INSERT INTO slack_people (team_id, slack_user, org_grn, user_grn, linked_at)
 VALUES ($1, $2, $3, $4, $5)
@@ -1961,6 +1998,35 @@ func (q *Queries) SpendTry(ctx context.Context, arg SpendTryParams) (SpendTryRow
 	return i, err
 }
 
+const takeAnswerTurn = `-- name: TakeAnswerTurn :one
+INSERT INTO slack_turns AS t (org_grn, sort, holder, until)
+SELECT a.org_grn, 'answers', $1::uuid, now() + $2::interval
+FROM slack_answers a
+WHERE a.next_at <= now()
+  AND NOT EXISTS (SELECT 1 FROM slack_turns h WHERE h.org_grn = a.org_grn AND h.sort = 'answers' AND h.until > now())
+ORDER BY a.next_at LIMIT 1
+ON CONFLICT (org_grn, sort) DO UPDATE SET holder = excluded.holder, until = excluded.until WHERE t.until <= now()
+RETURNING t.org_grn, now()::timestamptz AS at
+`
+
+type TakeAnswerTurnParams struct {
+	Holder pgtype.UUID
+	Lease  pgtype.Interval
+}
+
+type TakeAnswerTurnRow struct {
+	OrgGrn string
+	At     pgtype.Timestamptz
+}
+
+// As TakeLineTurn, for the bots' answers.
+func (q *Queries) TakeAnswerTurn(ctx context.Context, arg TakeAnswerTurnParams) (TakeAnswerTurnRow, error) {
+	row := q.db.QueryRow(ctx, takeAnswerTurn, arg.Holder, arg.Lease)
+	var i TakeAnswerTurnRow
+	err := row.Scan(&i.OrgGrn, &i.At)
+	return i, err
+}
+
 const takeChannel = `-- name: TakeChannel :exec
 DELETE FROM slack_channel_bots WHERE channel_id = $1 AND bot_grn = $2
 `
@@ -1985,6 +2051,36 @@ func (q *Queries) TakeEvent(ctx context.Context, eventID string) (int64, error) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const takeLineTurn = `-- name: TakeLineTurn :one
+INSERT INTO slack_turns AS t (org_grn, sort, holder, until)
+SELECT c.org_grn, 'lines', $1::uuid, now() + $2::interval
+FROM slack_lines l JOIN slack_calls c ON c.id = l.call_id
+WHERE l.next_at <= now()
+  AND NOT EXISTS (SELECT 1 FROM slack_turns h WHERE h.org_grn = c.org_grn AND h.sort = 'lines' AND h.until > now())
+ORDER BY l.next_at LIMIT 1
+ON CONFLICT (org_grn, sort) DO UPDATE SET holder = excluded.holder, until = excluded.until WHERE t.until <= now()
+RETURNING t.org_grn, now()::timestamptz AS at
+`
+
+type TakeLineTurnParams struct {
+	Holder pgtype.UUID
+	Lease  pgtype.Interval
+}
+
+type TakeLineTurnRow struct {
+	OrgGrn string
+	At     pgtype.Timestamptz
+}
+
+// The turn to write the lines of the organization whose line has waited for
+// the longest, of those whose turn nobody has.
+func (q *Queries) TakeLineTurn(ctx context.Context, arg TakeLineTurnParams) (TakeLineTurnRow, error) {
+	row := q.db.QueryRow(ctx, takeLineTurn, arg.Holder, arg.Lease)
+	var i TakeLineTurnRow
+	err := row.Scan(&i.OrgGrn, &i.At)
+	return i, err
 }
 
 const takeNotices = `-- name: TakeNotices :many

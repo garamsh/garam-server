@@ -233,6 +233,7 @@ slack_notices: team_id channel slack_user thread says
 slack_people: team_id slack_user org_grn user_grn name rooms
 slack_pictures: id team_id look
 slack_threads: thread bot_grn
+slack_turns: org_grn sort
 slack_words: org_grn ts user_grn
 slack_words_given: org_grn bot_grn
 slack_words_gone: ts

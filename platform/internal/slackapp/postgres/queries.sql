@@ -411,19 +411,52 @@ UPDATE slack_lines SET answer = sqlc.narg('answer'), next_at = now() WHERE call_
 -- name: DropAnswer :exec
 DELETE FROM slack_answers WHERE call_id = @call_id AND run_id = @run_id;
 
+-- name: TakeLineTurn :one
+-- The turn to write the lines of the organization whose line has waited for
+-- the longest, of those whose turn nobody has.
+INSERT INTO slack_turns AS t (org_grn, sort, holder, until)
+SELECT c.org_grn, 'lines', @holder::uuid, now() + @lease::interval
+FROM slack_lines l JOIN slack_calls c ON c.id = l.call_id
+WHERE l.next_at <= now()
+  AND NOT EXISTS (SELECT 1 FROM slack_turns h WHERE h.org_grn = c.org_grn AND h.sort = 'lines' AND h.until > now())
+ORDER BY l.next_at LIMIT 1
+ON CONFLICT (org_grn, sort) DO UPDATE SET holder = excluded.holder, until = excluded.until WHERE t.until <= now()
+RETURNING t.org_grn, now()::timestamptz AS at;
+
+-- name: TakeAnswerTurn :one
+-- As TakeLineTurn, for the bots' answers.
+INSERT INTO slack_turns AS t (org_grn, sort, holder, until)
+SELECT a.org_grn, 'answers', @holder::uuid, now() + @lease::interval
+FROM slack_answers a
+WHERE a.next_at <= now()
+  AND NOT EXISTS (SELECT 1 FROM slack_turns h WHERE h.org_grn = a.org_grn AND h.sort = 'answers' AND h.until > now())
+ORDER BY a.next_at LIMIT 1
+ON CONFLICT (org_grn, sort) DO UPDATE SET holder = excluded.holder, until = excluded.until WHERE t.until <= now()
+RETURNING t.org_grn, now()::timestamptz AS at;
+
+-- name: KeepTurn :execrows
+-- No row where the turn is another's.
+UPDATE slack_turns SET until = now() + @lease::interval
+WHERE org_grn = @org_grn AND sort = @sort AND holder = @holder AND until > now();
+
+-- name: EndTurn :exec
+DELETE FROM slack_turns WHERE org_grn = @org_grn AND sort = @sort AND holder = @holder;
+
 -- name: ClaimAnswer :one
--- The next answer to hand over, which no other replica takes meanwhile.
+-- The next answer of an organization to hand over.
 UPDATE slack_answers a SET next_at = now() + @lease::interval
 FROM (
-    SELECT n.call_id FROM slack_answers n WHERE n.next_at <= now() ORDER BY n.next_at LIMIT 1 FOR UPDATE SKIP LOCKED
+    SELECT n.call_id FROM slack_answers n WHERE n.org_grn = @org_grn AND n.next_at <= @due ORDER BY n.next_at LIMIT 1 FOR UPDATE SKIP LOCKED
 ) next, slack_channels c, slack_workspaces w
 WHERE a.call_id = next.call_id AND c.id = a.channel_id AND w.team_id = c.team_id
 RETURNING a.call_id, a.org_grn, a.bot_grn, a.run_id, a.channel_id, a.thread, a.said, a.key_version, a.said_at, w.name AS connection;
 
--- name: ClaimLines :many
--- The next lines to look at, and how the work of their calls stands.
+-- name: ClaimLine :one
+-- The next line of an organization to look at, and how the work of its call
+-- stands.
 WITH next AS (
-    SELECT n.call_id FROM slack_lines n WHERE n.next_at <= now() ORDER BY n.next_at LIMIT @most FOR UPDATE SKIP LOCKED
+    SELECT n.call_id FROM slack_lines n JOIN slack_calls o ON o.id = n.call_id
+    WHERE o.org_grn = @org_grn AND n.next_at <= @due ORDER BY n.next_at LIMIT 1 FOR UPDATE OF n SKIP LOCKED
 ), held AS (
     UPDATE slack_lines l SET next_at = now() + @lease::interval FROM next WHERE l.call_id = next.call_id
     RETURNING l.call_id, l.channel_id, l.thread, l.closed, l.answer, l.says, l.ts, l.starts

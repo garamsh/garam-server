@@ -172,9 +172,10 @@ func NoticeWords(s slackapp.NoticeSays) string { return notices[s] }
 
 // LineStore keeps garam's lines and notices.
 type LineStore interface {
-	// NextLines answers the lines to look at now, which no other replica
-	// looks at meanwhile.
-	NextLines(ctx context.Context) ([]Line, error)
+	Turns
+	// NextLine answers one of the turn t to look at, or false where there is
+	// none or t was taken by another since.
+	NextLine(ctx context.Context, t Turn) (Line, bool, error)
 	// KeepLine keeps what the line of a call says, by its time in Slack, and
 	// looks at it again after after.
 	KeepLine(ctx context.Context, call uuid.UUID, says Saying, ts string, after time.Duration) error
@@ -221,30 +222,13 @@ func NewLines(store LineStore, channels *slackapp.Channels, methods LineMethods,
 // Run writes what there is every every until ctx is done. A failure is
 // handed to warn.
 func (l *Lines) Run(ctx context.Context, every time.Duration, warn func(error)) {
-	tick := time.NewTicker(every)
-	defer tick.Stop()
-	for {
-		if err := l.Write(ctx); err != nil && ctx.Err() == nil {
-			warn(err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	repeat(ctx, every, l.Write, warn)
 }
 
 // Write writes the lines and sends the notices that there are now. One that
 // fails leaves the others theirs.
 func (l *Lines) Write(ctx context.Context) error {
-	lines, err := l.store.NextLines(ctx)
-	failed := []error{err}
-	for _, line := range lines {
-		if err := l.write(ctx, line); err != nil {
-			failed = append(failed, fmt.Errorf("garam's line about a slack call: %w", err))
-		}
-	}
+	failed := []error{inTurns(ctx, l.store, SortLines, l.writeIn)}
 	notices, err := l.store.Notices(ctx)
 	failed = append(failed, err)
 	for _, n := range notices {
@@ -255,7 +239,20 @@ func (l *Lines) Write(ctx context.Context) error {
 	return errors.Join(failed...)
 }
 
-// LineLease is how long the lines a replica took are left to it.
+func (l *Lines) writeIn(ctx context.Context, t Turn) error {
+	var failed []error
+	for {
+		line, found, err := l.store.NextLine(ctx, t)
+		if err != nil || !found {
+			return errors.Join(append(failed, err)...)
+		}
+		if err := l.write(ctx, line); err != nil {
+			failed = append(failed, fmt.Errorf("garam's line about a slack call: %w", err))
+		}
+	}
+}
+
+// LineLease is how long the line a replica took is left to it.
 const LineLease = 30 * time.Second
 
 // How soon a line is looked at again: one whose call is new, and another.
@@ -275,7 +272,7 @@ func (l *Lines) write(ctx context.Context, line Line) error {
 		}
 		if !said {
 			// Another post has this second, and the line the next look's.
-			return l.store.KeepLine(ctx, line.Call, line.Says, line.TS, 0)
+			return l.store.KeepLine(ctx, line.Call, line.Says, line.TS, LinesEvery)
 		}
 		line.TS = ts
 	}

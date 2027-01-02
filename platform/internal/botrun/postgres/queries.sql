@@ -462,6 +462,11 @@ WHERE bot_grn = @bot_grn AND kind IN ('given', 'automation', 'wait', 'slack') AN
   AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
       WHERE w.run_id = bot_runs.id AND i.of_type = 'call');
 
+-- name: StartsFromSlack :one
+-- The calls of an organization's Slack workspace, of which it has one.
+SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
+WHERE org_grn = @org_grn AND kind = 'slack' AND begun_at > now() - interval '1 minute' AND split_from IS NULL;
+
 -- name: StartsOfAsker :one
 SELECT count(*) AS many, coalesce(min(r.begun_at), now())::timestamptz AS oldest
 FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id

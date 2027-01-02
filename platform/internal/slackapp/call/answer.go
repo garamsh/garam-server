@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -35,9 +36,10 @@ type Said struct {
 
 // AnswerStore keeps the answers that wait to be posted.
 type AnswerStore interface {
-	// NextAnswer answers one, which no other replica takes meanwhile, or
-	// false.
-	NextAnswer(ctx context.Context) (Said, bool, error)
+	Turns
+	// NextAnswer answers one of the turn t, or false where there is none or
+	// t was taken by another since.
+	NextAnswer(ctx context.Context, t Turn) (Said, bool, error)
 	// EndAnswer forgets a's words, which are a call of the connection now,
 	// or, refused, are not posted.
 	EndAnswer(ctx context.Context, a Said, refused bool) error
@@ -74,32 +76,22 @@ const (
 // Run hands over what there is every every until ctx is done. A failure is
 // handed to warn.
 func (a *Answers) Run(ctx context.Context, every time.Duration, warn func(error)) {
-	tick := time.NewTicker(every)
-	defer tick.Stop()
-	for {
-		if err := a.Post(ctx); err != nil && ctx.Err() == nil {
-			warn(err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	repeat(ctx, every, a.Post, warn)
 }
 
 // Post hands over the answers there are, each once whatever fails: the run
 // is the key of its call.
 func (a *Answers) Post(ctx context.Context) error {
-	for {
-		said, found, err := a.store.NextAnswer(ctx)
-		if err != nil || !found {
-			return err
+	return inTurns(ctx, a.store, SortAnswers, func(ctx context.Context, t Turn) error {
+		var failed []error
+		for {
+			said, found, err := a.store.NextAnswer(ctx, t)
+			if err != nil || !found {
+				return errors.Join(append(failed, err)...)
+			}
+			failed = append(failed, a.post(ctx, said))
 		}
-		if err := a.post(ctx, said); err != nil {
-			return err
-		}
-	}
+	})
 }
 
 func (a *Answers) post(ctx context.Context, said Said) error {

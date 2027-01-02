@@ -2360,6 +2360,24 @@ func (q *Queries) StartRunRows(ctx context.Context, runID pgtype.UUID) error {
 	return err
 }
 
+const startsFromSlack = `-- name: StartsFromSlack :one
+SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
+WHERE org_grn = $1 AND kind = 'slack' AND begun_at > now() - interval '1 minute' AND split_from IS NULL
+`
+
+type StartsFromSlackRow struct {
+	Many   int64
+	Oldest pgtype.Timestamptz
+}
+
+// The calls of an organization's Slack workspace, of which it has one.
+func (q *Queries) StartsFromSlack(ctx context.Context, orgGrn string) (StartsFromSlackRow, error) {
+	row := q.db.QueryRow(ctx, startsFromSlack, orgGrn)
+	var i StartsFromSlackRow
+	err := row.Scan(&i.Many, &i.Oldest)
+	return i, err
+}
+
 const startsOfAsker = `-- name: StartsOfAsker :one
 SELECT count(*) AS many, coalesce(min(r.begun_at), now())::timestamptz AS oldest
 FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id

@@ -404,6 +404,7 @@ slack_notices: team_id channel thread says
 slack_people: team_id org_grn
 slack_pictures: id team_id look
 slack_threads: thread
+slack_turns: org_grn sort
 slack_words: org_grn ts
 slack_words_given: org_grn
 slack_words_gone: ts

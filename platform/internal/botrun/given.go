@@ -27,10 +27,13 @@ type Limits struct {
 	// Org is over all bots of an organization, Bot over one bot, and
 	// Asker over one bot and one who asked, a person or another bot.
 	Org, Bot, Asker int
+	// Slack is over the calls of one organization's Slack workspace, in
+	// the last minute (ADR-0478 decision 15).
+	Slack int
 }
 
-// DefaultLimits are the numbers of the ADR.
-var DefaultLimits = Limits{Org: 600, Bot: 60, Asker: 20}
+// DefaultLimits are the numbers of the ADRs.
+var DefaultLimits = Limits{Org: 600, Bot: 60, Asker: 20, Slack: 60}
 
 // Candidate is work of one task that waits for a bot: the rows of its
 // Inbox that one run would start on, and who asked for them.

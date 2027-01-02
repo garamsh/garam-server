@@ -119,7 +119,8 @@ func BeginGiven(ctx context.Context, tx pgx.Tx, g Given, l botrun.Limits) error 
 	return pgxerr.Classify(q.StartRunRows(ctx, run), "mark the rows started", nil, nil)
 }
 
-// within counts the starts of the last hour against l.
+// within counts the starts of the last hour against l, and those from Slack
+// of the last minute.
 func within(ctx context.Context, q *db.Queries, g Given, l botrun.Limits) error {
 	org, err := q.StartsOfOrg(ctx, g.Org)
 	if err != nil {
@@ -130,10 +131,19 @@ func within(ctx context.Context, q *db.Queries, g Given, l botrun.Limits) error 
 		return pgxerr.Classify(err, "count the starts", nil, nil)
 	}
 	if org.Many >= int64(l.Org) {
-		return past(botrun.ErrTooMany, org.Oldest.Time)
+		return past(botrun.ErrTooMany, org.Oldest.Time, time.Hour)
 	}
 	if bot.Many >= int64(l.Bot) {
-		return past(botrun.ErrTooMany, bot.Oldest.Time)
+		return past(botrun.ErrTooMany, bot.Oldest.Time, time.Hour)
+	}
+	if g.Kind == botrun.KindSlack {
+		calls, err := q.StartsFromSlack(ctx, g.Org)
+		if err != nil {
+			return pgxerr.Classify(err, "count the starts", nil, nil)
+		}
+		if calls.Many >= int64(l.Slack) {
+			return past(botrun.ErrTooMany, calls.Oldest.Time, time.Minute)
+		}
 	}
 	for _, who := range g.Askers {
 		n, err := q.StartsOfAsker(ctx, db.StartsOfAskerParams{BotGrn: g.Bot.String(), WhoGrn: who})
@@ -141,7 +151,7 @@ func within(ctx context.Context, q *db.Queries, g Given, l botrun.Limits) error 
 			return pgxerr.Classify(err, "count the starts", nil, nil)
 		}
 		if n.Many >= int64(l.Asker) {
-			return past(botrun.ErrTooManyAsked, n.Oldest.Time)
+			return past(botrun.ErrTooManyAsked, n.Oldest.Time, time.Hour)
 		}
 	}
 	return nil

@@ -364,6 +364,7 @@ const (
 	envGivenOrgLimit             envName = "GARAM_GIVEN_WORK_PER_ORG"
 	envGivenBotLimit             envName = "GARAM_GIVEN_WORK_PER_BOT"
 	envGivenAskerLimit           envName = "GARAM_GIVEN_WORK_PER_ASKER"
+	envSlackCallLimit            envName = "GARAM_SLACK_CALLS_PER_WORKSPACE"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"
 	envPluginRegistryKeyFile     envName = "GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE"
 	envConnectionProvidersFile   envName = "GARAM_CONNECTION_PROVIDERS_FILE"
@@ -523,13 +524,16 @@ func instanceRegistrationLimit() (int, error) {
 
 // givenLimits reads how much given work begins in an hour, over an
 // organization's bots, over one bot, and between one who asks and one
-// bot; one unset is zero, which is the default.
+// bot, and how much in a minute from one Slack workspace; one unset is
+// zero, which is the default.
 func givenLimits() (botrun.Limits, error) {
 	var l botrun.Limits
 	for _, v := range []struct {
 		env envName
 		to  *int
-	}{{envGivenOrgLimit, &l.Org}, {envGivenBotLimit, &l.Bot}, {envGivenAskerLimit, &l.Asker}} {
+		per string
+	}{{envGivenOrgLimit, &l.Org, "an hour"}, {envGivenBotLimit, &l.Bot, "an hour"}, {envGivenAskerLimit, &l.Asker, "an hour"},
+		{envSlackCallLimit, &l.Slack, "a minute"}} {
 		raw := envOr(v.env, "")
 		if raw == "" {
 			continue
@@ -537,7 +541,7 @@ func givenLimits() (botrun.Limits, error) {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 {
 			return botrun.Limits{}, errorx.New(errorx.KindInvalidArgument,
-				string(v.env)+" is a positive whole number of starts an hour")
+				string(v.env)+" is a positive whole number of starts "+v.per)
 		}
 		*v.to = n
 	}

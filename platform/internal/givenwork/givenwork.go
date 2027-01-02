@@ -100,7 +100,8 @@ type Service struct {
 // New constructs the service. A zero limit is the ADR's.
 func New(turns Turns, work Work, limits botrun.Limits) *Service {
 	d := botrun.DefaultLimits
-	limits = botrun.Limits{Org: cmp.Or(limits.Org, d.Org), Bot: cmp.Or(limits.Bot, d.Bot), Asker: cmp.Or(limits.Asker, d.Asker)}
+	limits = botrun.Limits{Org: cmp.Or(limits.Org, d.Org), Bot: cmp.Or(limits.Bot, d.Bot), Asker: cmp.Or(limits.Asker, d.Asker),
+		Slack: cmp.Or(limits.Slack, d.Slack)}
 	return &Service{turns: turns, work: work, limits: limits}
 }
 

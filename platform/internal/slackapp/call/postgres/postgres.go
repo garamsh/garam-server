@@ -254,17 +254,18 @@ func answerAt(org string, id uuid.UUID) sealedtext.Place {
 	return sealedtext.Place{Org: org, ID: id, Column: call.ColumnAnswer, Row: id.String()}
 }
 
-// answerLease is how long the answer a replica took is left to it.
-const answerLease = 90 * time.Second
-
-// NextAnswer implements call.AnswerStore.
-func (s *Work) NextAnswer(ctx context.Context) (call.Said, bool, error) {
+// NextAnswer implements call.AnswerStore. The answer is left to who took it
+// for as long as the turn is.
+func (s *Work) NextAnswer(ctx context.Context, t call.Turn) (call.Said, bool, error) {
 	const op = "read a bot's answer to a slack call"
 	var out call.Said
+	if mine, err := s.keepTurn(ctx, t); err != nil || !mine {
+		return out, false, err
+	}
 	found := false
 	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
 		found = false
-		row, err := db.New(tx).ClaimAnswer(ctx, interval(answerLease))
+		row, err := db.New(tx).ClaimAnswer(ctx, db.ClaimAnswerParams{Lease: interval(call.TurnLease), OrgGrn: t.Org, Due: pgtype.Timestamptz{Time: t.At, Valid: true}})
 		if err != nil {
 			return ignored(err)
 		}
@@ -429,30 +430,68 @@ func (s *Work) ChannelsOf(ctx context.Context, org grn.GRN, runs []string) (map[
 	return out, nil
 }
 
-// linesMost is how many lines one look takes, and how many notices.
-const linesMost = 50
+// Turn implements call.Turns.
+func (s *Work) Turn(ctx context.Context, sort call.Sort) (call.Turn, bool, error) {
+	const op = "take the turn to write in slack"
+	out, q := call.Turn{Sort: sort, Holder: uuid.New()}, db.New(s.pool)
+	var at pgtype.Timestamptz
+	var err error
+	switch sort {
+	case call.SortLines:
+		var row db.TakeLineTurnRow
+		row, err = q.TakeLineTurn(ctx, db.TakeLineTurnParams{Holder: uid(out.Holder), Lease: interval(call.TurnLease)})
+		out.Org, at = row.OrgGrn, row.At
+	case call.SortAnswers:
+		var row db.TakeAnswerTurnRow
+		row, err = q.TakeAnswerTurn(ctx, db.TakeAnswerTurnParams{Holder: uid(out.Holder), Lease: interval(call.TurnLease)})
+		out.Org, at = row.OrgGrn, row.At
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return call.Turn{}, false, nil
+	}
+	out.At = at.Time
+	return out, err == nil, classified(err, op)
+}
 
-// NextLines implements call.LineStore.
-func (s *Work) NextLines(ctx context.Context) ([]call.Line, error) {
-	const op = "read garam's lines in slack"
-	rows, err := db.New(s.pool).ClaimLines(ctx, db.ClaimLinesParams{Lease: interval(call.LineLease), Most: linesMost})
+// keepTurn keeps t for another lease, and is false where it is another's.
+func (s *Work) keepTurn(ctx context.Context, t call.Turn) (bool, error) {
+	n, err := db.New(s.pool).KeepTurn(ctx, db.KeepTurnParams{OrgGrn: t.Org, Sort: string(t.Sort), Holder: uid(t.Holder),
+		Lease: interval(call.TurnLease)})
+	return n == 1, classified(err, "keep the turn to write in slack")
+}
+
+// EndTurn implements call.Turns.
+func (s *Work) EndTurn(ctx context.Context, t call.Turn) error {
+	return classified(db.New(s.pool).EndTurn(ctx, db.EndTurnParams{OrgGrn: t.Org, Sort: string(t.Sort), Holder: uid(t.Holder)}),
+		"end the turn to write in slack")
+}
+
+// noticesMost is how many notices one look takes.
+const noticesMost = 50
+
+// NextLine implements call.LineStore.
+func (s *Work) NextLine(ctx context.Context, t call.Turn) (call.Line, bool, error) {
+	const op = "read garam's line in slack"
+	if mine, err := s.keepTurn(ctx, t); err != nil || !mine {
+		return call.Line{}, false, err
+	}
+	r, err := db.New(s.pool).ClaimLine(ctx, db.ClaimLineParams{Lease: interval(call.LineLease), OrgGrn: t.Org, Due: pgtype.Timestamptz{Time: t.At, Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return call.Line{}, false, nil
+	}
 	if err != nil {
-		return nil, classified(err, op)
+		return call.Line{}, false, classified(err, op)
 	}
-	out := make([]call.Line, len(rows))
-	for i, r := range rows {
-		w, err := workspaceOf(r.TeamID, r.OrgGrn, r.Name, r.BotUser, r.InstalledAt)
-		if err != nil {
-			return nil, classified(err, op)
-		}
-		out[i] = call.Line{
-			Call: r.CallID.Bytes, Workspace: w, Channel: slackapp.Channel{ID: r.ChannelID.Bytes, Slack: r.Channel}, Thread: r.Thread,
-			Says: call.Saying(r.Says), TS: r.Ts, CalledAt: r.CalledAt.Time, Closed: call.Closed(r.Closed), Words: r.Words, Deleted: r.Deleted, Starts: int(r.Starts),
-			Run: r.HasRun, Begun: r.Begun, Ended: botrun.Ending(r.Ended), Answering: r.Answering,
-			Made: connection.CallState(r.Made), Over: r.MadeOver, Silent: r.Answer == answerNone, Withheld: r.Answer == answerRefused,
-		}
+	w, err := workspaceOf(r.TeamID, r.OrgGrn, r.Name, r.BotUser, r.InstalledAt)
+	if err != nil {
+		return call.Line{}, false, classified(err, op)
 	}
-	return out, nil
+	return call.Line{
+		Call: r.CallID.Bytes, Workspace: w, Channel: slackapp.Channel{ID: r.ChannelID.Bytes, Slack: r.Channel}, Thread: r.Thread,
+		Says: call.Saying(r.Says), TS: r.Ts, CalledAt: r.CalledAt.Time, Closed: call.Closed(r.Closed), Words: r.Words, Deleted: r.Deleted, Starts: int(r.Starts),
+		Run: r.HasRun, Begun: r.Begun, Ended: botrun.Ending(r.Ended), Answering: r.Answering,
+		Made: connection.CallState(r.Made), Over: r.MadeOver, Silent: r.Answer == answerNone, Withheld: r.Answer == answerRefused,
+	}, true, nil
 }
 
 func workspaceOf(team, org, name, botUser string, installedAt pgtype.Timestamptz) (slackapp.Workspace, error) {
@@ -475,7 +514,7 @@ func (s *Work) EndLine(ctx context.Context, l call.Line) error {
 func (s *Work) Notices(ctx context.Context) ([]slackapp.Notice, error) {
 	const op = "read garam's notices in slack"
 	q := db.New(s.pool)
-	rows, err := q.TakeNotices(ctx, linesMost)
+	rows, err := q.TakeNotices(ctx, noticesMost)
 	if err != nil {
 		return nil, classified(err, op)
 	}

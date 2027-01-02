@@ -544,6 +544,7 @@ or a name here that the source no longer reads.
 | `GARAM_GIVEN_WORK_PER_ORG` | How many starts of given work an organization's bots get in an hour (garam ADR-0481 decision 16). The binary's default is the ADR's, 600, and the chart asks no deployment to choose another. |
 | `GARAM_GIVEN_WORK_PER_BOT` | Same, for one bot: the default is 60. |
 | `GARAM_GIVEN_WORK_PER_ASKER` | Same, between one who asks and one bot: the default is 20. |
+| `GARAM_SLACK_CALLS_PER_WORKSPACE` | How many calls from one organization's Slack start a bot in a minute (ADR-0478 decision 15). The binary's default is the ADR's, 60. |
 | `GARAM_ADAPTER_AGENT` | The adapter is not one of garam's workloads: it runs beside one agent, in that agent's pod, deployed by whoever runs the agent (`docs/architecture/adapter.md`). |
 | `GARAM_ADAPTER_MACHINE_URL` | Same: the adapter's own deployment. |
 | `GARAM_ADAPTER_GATEWAY_URL` | Same: the adapter's own deployment. |

@@ -389,6 +389,20 @@ func TestSlackCall_IsHeldAndRefused(t *testing.T) {
 			refused(t, w, c.says)
 		})
 	}
+	t.Run("past the workspace's calls a minute it waits for the next", func(t *testing.T) {
+		w := newSlackCallWorld(t, botrun.Limits{Slack: 1})
+		w.says(t, "UCAL", "<@UT1> what is left?", 0, "")
+		w.answered(t, w.begun(t), "ok")
+		w.says(t, "UCAL", "<@UT1> and now?", 1, "")
+		_, there := w.poll(t, "")
+		assert.False(t, there)
+		assert.Contains(t, w.writes(t), "post C1 "+w.at(1)+" "+slackcall.Words(slackcall.SaysLater))
+		held := texts(t, w.pool, `SELECT (limit_until <= now() + interval '1 minute')::text FROM inbox_rows WHERE limit_until IS NOT NULL`)
+		assert.Equal(t, []string{"true"}, held, "who reads its Inbox sees until when")
+		execSQL(t, w.pool, `UPDATE bot_runs SET begun_at = begun_at - interval '1 minute'`)
+		execSQL(t, w.pool, `UPDATE inbox_rows SET weigh_after = NULL`)
+		assert.Equal(t, []string{"<@UT1> and now?"}, w.givenIn(t, w.begun(t).Run))
+	})
 	t.Run("past a limit it waits and its thread says so", func(t *testing.T) {
 		w := newSlackCallWorld(t, botrun.Limits{Asker: 1})
 		w.says(t, "UCAL", "<@UT1> what is left?", 0, "")
@@ -543,13 +557,70 @@ func TestSlackCall_GoesOnWhereSlackTellsOfAnAnswerUnderIt(t *testing.T) {
 func TestSlackCall_ALineIsKeptWhereItsCallWasStartedMeanwhile(t *testing.T) {
 	w := newSlackCallWorld(t, botrun.Limits{})
 	w.says(t, "UCAL", "<@UT1> what is left?", 0, "")
-	read, err := w.store.NextLines(t.Context())
+	turn, there, err := w.store.Turn(t.Context(), slackcall.SortLines)
 	require.NoError(t, err)
-	require.Len(t, read, 1)
+	require.True(t, there)
+	read, there, err := w.store.NextLine(t.Context(), turn)
+	require.NoError(t, err)
+	require.True(t, there)
+	require.NoError(t, w.store.EndTurn(t.Context(), turn))
 	w.begun(t)
-	require.NoError(t, w.store.EndLine(t.Context(), read[0]))
+	require.NoError(t, w.store.EndLine(t.Context(), read))
 	assert.Len(t, texts(t, w.pool, `SELECT call_id::text FROM slack_lines`), 1)
 	assert.Equal(t, []string{"post C1 " + w.at(0) + " " + slackcall.Words(slackcall.SaysWorking)}, w.writes(t))
+}
+
+// What is written for an organization goes one at a time: one has its turn,
+// and who had it before takes nothing more once it is another's.
+func TestSlackCall_OneHasTheTurnToWrite(t *testing.T) {
+	w := newSlackCallWorld(t, botrun.Limits{})
+	w.says(t, "UCAL", "<@UT1> what is left?", 0, "")
+	w.answered(t, w.begun(t), "The deck.")
+	for _, sort := range []slackcall.Sort{slackcall.SortLines, slackcall.SortAnswers} {
+		take := func() (slackcall.Turn, bool) {
+			turn, there, err := w.store.Turn(t.Context(), sort)
+			require.NoError(t, err)
+			return turn, there
+		}
+		next := func(turn slackcall.Turn) bool {
+			var there bool
+			var err error
+			if sort == slackcall.SortLines {
+				_, there, err = w.store.NextLine(t.Context(), turn)
+			} else {
+				_, there, err = w.store.NextAnswer(t.Context(), turn)
+			}
+			require.NoError(t, err)
+			return there
+		}
+		due := func() {
+			execSQL(t, w.pool, `UPDATE slack_lines SET next_at = now()`)
+			execSQL(t, w.pool, `UPDATE slack_answers SET next_at = now()`)
+		}
+		first, there := take()
+		require.True(t, there, sort)
+		assert.Equal(t, w.acme.String(), first.Org)
+		_, there = take()
+		assert.False(t, there, "somebody has the turn of %s", sort)
+		due()
+		assert.False(t, next(first), "what is due since is a later turn's")
+
+		execSQL(t, w.pool, `UPDATE slack_turns SET until = now()`)
+		second, there := take()
+		require.True(t, there, "nobody held on to it")
+		assert.False(t, next(first))
+		require.NoError(t, w.store.EndTurn(t.Context(), first))
+		_, there = take()
+		assert.False(t, there, "it is not the first's to end")
+		assert.True(t, next(second))
+		assert.False(t, next(second), "there was one")
+		require.NoError(t, w.store.EndTurn(t.Context(), second))
+		_, there = take()
+		assert.False(t, there, "nothing is due")
+		due()
+		_, there = take()
+		assert.True(t, there)
+	}
 }
 
 // An answer is kept for as long as what it answers, where nobody posts it.

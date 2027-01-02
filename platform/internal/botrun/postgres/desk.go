@@ -16,9 +16,10 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 )
 
-// past is the refusal of a limit whose oldest counted start was at.
-func past(which error, at time.Time) error {
-	return &botrun.Limited{Err: which, After: max(time.Second, time.Until(at.Add(time.Hour)))}
+// past is the refusal of a limit over the last within, whose oldest counted
+// start was at.
+func past(which error, at time.Time, within time.Duration) error {
+	return &botrun.Limited{Err: which, After: max(time.Second, time.Until(at.Add(within)))}
 }
 
 // full is the refusal of [botrun.MaxOpen]: one nobody renews is ended
