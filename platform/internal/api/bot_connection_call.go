@@ -92,7 +92,7 @@ func (s *Server) connectionRun(r *http.Request, orgSlug apigen.Org, botSlug apig
 	// The kinds are named one by one: one added later is restricted until
 	// it is put here.
 	if !slices.Contains([]botrun.Kind{botrun.KindChat, botrun.KindOwner, botrun.KindGiven,
-		botrun.KindAutomation, botrun.KindWait}, at.run.Kind) {
+		botrun.KindAutomation, botrun.KindWait, botrun.KindSlack}, at.run.Kind) {
 		return botRun{}, errRunRestricted
 	}
 	if of.id, err = uuid.Parse(at.run.ID); err != nil {

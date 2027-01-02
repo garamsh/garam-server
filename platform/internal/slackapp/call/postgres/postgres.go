@@ -262,8 +262,8 @@ func (s *Work) NextAnswer(ctx context.Context) (call.Said, bool, error) {
 			return err
 		}
 		at := answerAt(row.OrgGrn, row.CallID.Bytes)
-		said, err := sealedtext.Open(ctx, keys, sealedtext.Kept{Org: at.Org, ID: at.ID, Column: at.Column, Row: at.Row,
-			Sealed: row.Said, Version: row.KeyVersion})
+		said, err := sealedtext.Open(ctx, keys, sealedtext.Kept{Place: at,
+			Text: sealedtext.Text{Sealed: row.Said, Version: row.KeyVersion}})
 		if err != nil {
 			return err
 		}
@@ -288,6 +288,130 @@ func (s *Work) EndAnswer(ctx context.Context, a call.Said, refused bool) error {
 		}
 		return q.DropAnswer(ctx, db.DropAnswerParams{CallID: uid(a.Call), RunID: uid(a.Run)})
 	}), op)
+}
+
+// Listed answers the calls of bot that l asks for, the newest first, and how
+// many of those l is told of are unread.
+func (s *Work) Listed(ctx context.Context, org, bot grn.GRN, l call.Listing) ([]call.Call, int, error) {
+	const op = "list the slack calls of a bot"
+	var run pgtype.UUID
+	if l.Run != "" {
+		id, err := uuid.Parse(l.Run)
+		if err != nil {
+			return nil, 0, botrun.ErrNotFound
+		}
+		run = uid(id)
+	}
+	ask := db.ListCallsParams{BotGrn: bot.String(), OrgGrn: org.String(), RunID: run, Done: l.Done, Unread: l.Unread,
+		Link: l.Link, Most: int32(l.Max), PerLink: int64(l.PerLink)}
+	if l.Started != nil {
+		ask.Started = pgtype.Bool{Bool: *l.Started, Valid: true}
+	}
+	if !l.After.IsZero() {
+		ask.AfterAt, ask.AfterID = pgtype.Timestamptz{Time: l.After, Valid: true}, uid(l.AfterRow)
+	}
+	var out []call.Call
+	var unread int64
+	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		q := db.New(tx)
+		rows, err := q.ListCalls(ctx, ask)
+		if err != nil {
+			return err
+		}
+		if unread, err = q.CountUnreadCalls(ctx, db.CountUnreadCallsParams{BotGrn: ask.BotGrn, OrgGrn: ask.OrgGrn, RunID: run}); err != nil {
+			return err
+		}
+		out = make([]call.Call, len(rows))
+		for i, r := range rows {
+			if out[i], err = listed(r); err != nil {
+				return err
+			}
+		}
+		return fill(ctx, q, keys, out, l)
+	})
+	return out, int(unread), classified(err, op)
+}
+
+func listed(r db.ListCallsRow) (call.Call, error) {
+	out := call.Call{ID: r.ID.Bytes, Row: r.RowID.Bytes, Link: r.Link, Channel: r.ChannelID.Bytes, At: r.At.Time,
+		Read: r.ReadAt.Valid, Done: r.DoneAt.Valid, Started: r.Started, NotGiven: int(r.NotGiven)}
+	if r.Later.Valid {
+		out.Later = &r.Later.Time
+	}
+	var err error
+	if out.Caller, err = grn.Parse(r.UserGrn); err != nil {
+		return out, err
+	}
+	if r.TeamID.Valid {
+		out.Workspace, err = workspaceOf(r.TeamID.String, r.OrgGrn.String, r.Name.String, r.BotUser.String, r.InstalledAt)
+	}
+	return out, err
+}
+
+// fill puts into the calls that l is told whole what was said in them.
+func fill(ctx context.Context, q *db.Queries, keys seal.Keys, calls []call.Call, l call.Listing) error {
+	at := map[uuid.UUID]*call.Call{}
+	var whole []pgtype.UUID
+	for i := range calls {
+		if !l.Whole(calls[i]) {
+			calls[i].NotGiven = 0
+			continue
+		}
+		at[calls[i].ID] = &calls[i]
+		whole = append(whole, uid(calls[i].ID))
+	}
+	if len(whole) == 0 {
+		return nil
+	}
+	rows, err := q.WordsOfCalls(ctx, whole)
+	if err != nil {
+		return err
+	}
+	kept := make([]sealedtext.Kept, len(rows))
+	for i, r := range rows {
+		id := uuid.UUID(r.ID.Bytes)
+		kept[i] = sealedtext.Kept{Place: sealedtext.Place{Org: r.OrgGrn, ID: id, Column: slackapp.ColumnSaid, Row: id.String()},
+			Text: sealedtext.Text{Sealed: r.Said, Version: r.KeyVersion}}
+	}
+	said, err := sealedtext.Open(ctx, keys, kept...)
+	if err != nil {
+		return err
+	}
+	for i, r := range rows {
+		if said[i].Unreadable {
+			if l.Run != "" {
+				return sealedtext.ErrUnreadable
+			}
+			continue
+		}
+		who, err := grn.Parse(r.UserGrn)
+		if err != nil {
+			return err
+		}
+		c := at[r.OfCall.Bytes]
+		c.Messages = append(c.Messages, call.Message{Who: who, Text: said[i].Text, At: r.WrittenAt.Time,
+			Asks: r.CallID == r.OfCall, LeftOut: r.LeftOut})
+	}
+	return nil
+}
+
+// ChannelsOf answers in which channel, by garam's ID, each of the runs of org
+// that a call from Slack is of was called, zero where that is known no more.
+func (s *Work) ChannelsOf(ctx context.Context, org grn.GRN, runs []string) (map[string]uuid.UUID, error) {
+	const op = "read the slack channels of runs"
+	ids, err := rowIDs(runs)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.New(s.pool).ChannelsOfRuns(ctx, db.ChannelsOfRunsParams{Runs: ids, OrgGrn: org.String()})
+	if err != nil {
+		return nil, classified(err, op)
+	}
+	out := make(map[string]uuid.UUID, len(rows))
+	for _, r := range rows {
+		out[uuid.UUID(r.RunID.Bytes).String()] = r.ChannelID.Bytes
+	}
+	return out, nil
 }
 
 // linesMost is how many lines one look takes, and how many notices.

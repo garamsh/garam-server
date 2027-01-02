@@ -103,19 +103,12 @@ func (s signIn) whoSignedIn(ctx context.Context, code string, nonce []byte) (per
 	return person{team: claims.Team, user: claims.User}, nil
 }
 
-// nameOf is the name the person has in the workspace of the app's token:
-// the one they chose, or else their whole one.
+// nameOf is the name the person has in the workspace of the app's token.
 func (s signIn) nameOf(ctx context.Context, token, user string) (string, error) {
 	var answer struct {
 		OK    bool   `json:"ok"`
 		Error string `json:"error"`
-		User  struct {
-			RealName string `json:"real_name"`
-			Profile  struct {
-				DisplayName string `json:"display_name"`
-				RealName    string `json:"real_name"`
-			} `json:"profile"`
-		} `json:"user"`
+		slackPerson
 	}
 	if err := ask(ctx, s.Client, s.Endpoints.Person, url.Values{"user": {user}}, func(r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+token)
@@ -128,12 +121,28 @@ func (s signIn) nameOf(ctx context.Context, token, user string) (string, error) 
 	case !answer.OK:
 		return "", fmt.Errorf("slack refused a person's name: %s", Word(answer.Error))
 	}
-	for _, name := range []string{answer.User.Profile.DisplayName, answer.User.Profile.RealName, answer.User.RealName} {
+	return answer.name(), nil
+}
+
+// slackPerson is a person as Slack writes one.
+type slackPerson struct {
+	User struct {
+		RealName string `json:"real_name"`
+		Profile  struct {
+			DisplayName string `json:"display_name"`
+			RealName    string `json:"real_name"`
+		} `json:"profile"`
+	} `json:"user"`
+}
+
+// name is the one they chose, or else their whole one.
+func (p slackPerson) name() string {
+	for _, name := range []string{p.User.Profile.DisplayName, p.User.Profile.RealName, p.User.RealName} {
 		if name = strings.TrimSpace(name); name != "" {
-			return name, nil
+			return name
 		}
 	}
-	return "", nil
+	return ""
 }
 
 // unanswered is ErrNoAnswer, and why for a log alone.

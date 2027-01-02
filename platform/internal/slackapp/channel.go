@@ -126,14 +126,16 @@ type ChannelStore interface {
 }
 
 // ChannelMethods are the addresses of Slack's methods that answer what a
-// channel is, and which channels the app shares with a person, or is in.
-type ChannelMethods struct{ Info, List string }
+// channel is, which channels the app shares with a person, or is in, and who
+// a person is.
+type ChannelMethods struct{ Info, List, Person string }
 
-// SlackChannelMethods are Slack's (docs.slack.dev/reference/methods/conversations.info
-// and /users.conversations, read 2027-01-01).
+// SlackChannelMethods are Slack's (docs.slack.dev/reference/methods/conversations.info,
+// /users.conversations and /users.info, read 2027-01-01).
 var SlackChannelMethods = ChannelMethods{
-	Info: "https://slack.com/api/conversations.info",
-	List: "https://slack.com/api/users.conversations",
+	Info:   "https://slack.com/api/conversations.info",
+	List:   "https://slack.com/api/users.conversations",
+	Person: "https://slack.com/api/users.info",
 }
 
 // ChannelsConfig is what Channels are made with.

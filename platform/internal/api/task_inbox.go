@@ -631,23 +631,28 @@ func (s *Server) botInbox(r *http.Request, orgSlug apigen.Org, slug apigen.BotSl
 	}
 	// A bot's rows of no organization are of the copies shared with it.
 	var owner grn.GRN
+	var reads *user.User
 	if !botCredentialPresented(r) && !delegatedPresented(r) {
-		u, err := s.currentUser(r)
-		if err != nil {
+		if reads, err = s.currentUser(r); err != nil {
 			return out, err
 		}
-		owner = u.GRN
+		owner = reads.GRN
 	}
 	outside, err := s.outsideInboxIn(r, c.user, owner, ask, after)
 	if err != nil {
 		return out, err
 	}
-	part.unread += outside.unread
+	slack, err := s.slackInboxIn(r, c, o.Name, reads, ask, after)
+	if err != nil {
+		return out, err
+	}
+	part.unread += outside.unread + slack.unread
 	// What is of no organization starts no run.
 	if !ask.unstarted() {
 		part.entries = append(part.entries, outside.entries...)
-		slices.SortStableFunc(part.entries, func(a, b inboxEntry) int { return a.place.Compare(b.place) })
 	}
+	part.entries = append(part.entries, slack.entries...)
+	slices.SortStableFunc(part.entries, func(a, b inboxEntry) int { return a.place.Compare(b.place) })
 	for _, e := range part.entries {
 		for i := range e.rows {
 			started := !e.rows[i].unstarted

@@ -431,3 +431,29 @@ func TestBotRunBoard_TakesNoBotsToken(t *testing.T) {
 
 	w.listed(w.admin, "")
 }
+
+// A run of a call from Slack is who called's. Who may configure the bot is
+// told of each that there was one, whatever became of it, and nobody else of
+// any that is over (ADR-0478 decision 13).
+func TestBotRunBoard_ACallFromSlackIsWhoCalledsAlone(t *testing.T) {
+	w := newBoardWorld(t, "boardslack")
+	mine, others := w.run("slack", w.bot), w.run("slack", w.bot)
+	w.asked(mine, w.sender)
+	w.asked(others, w.owner)
+	w.ended(mine, "done")
+	w.ended(others, "done")
+
+	got, _ := w.listed(w.sender, "")
+	require.Len(t, got, 1)
+	assert.Equal(t, apigen.BotRunSlack, got[mine].Kind)
+	assert.NotNil(t, got[mine].Askers)
+	got, _ = w.listed(w.admin, "")
+	require.Len(t, got, 2)
+	for _, run := range got {
+		assert.Equal(t, apigen.BotRunSlack, run.Kind)
+		assert.NotNil(t, run.EndedAt)
+		assert.Nil(t, run.Askers)
+		assert.Nil(t, run.Outside)
+		assert.Nil(t, run.Slack)
+	}
+}

@@ -522,3 +522,67 @@ func TestSlackCall_WhoStartedNothingIsToldAlone(t *testing.T) {
 	_, there := w.poll(t, "")
 	assert.False(t, there)
 }
+
+// read is what l is answered of the bot's calls: who called, and what each
+// message says to who made the call.
+func (w *slackCallWorld) read(t *testing.T, l slackcall.Listing) ([]string, int) {
+	t.Helper()
+	l.Max, l.PerLink = 10, 10
+	calls, unread, err := w.store.Listed(t.Context(), w.acme, w.bot, l)
+	require.NoError(t, err)
+	out := []string{}
+	for _, c := range calls {
+		var said []string
+		for _, m := range c.Messages {
+			said = append(said, m.Text)
+		}
+		for i, text := range w.channels.Readable(t.Context(), c.Workspace, said, []grn.GRN{c.Caller}) {
+			mark := ""
+			if c.Messages[i].Asks {
+				mark = "!"
+			}
+			said[i] = mark + text
+		}
+		out = append(out, c.Caller.Identifier+": "+strings.Join(said, " | ")+strings.Repeat(" +", c.NotGiven))
+	}
+	return out, unread
+}
+
+// A call is read whole by its run and by who made it. Who answers for the bot
+// is told that there was one (ADR-0478 decision 13).
+func TestSlackCall_IsReadByItsRunAndWhoCalled(t *testing.T) {
+	w := newSlackCallWorld(t, botrun.Limits{})
+	w.rooms.set("C2", "plans", true, false, "UBEA")
+	w.says(t, "UCAL", "<@UT1> ask <@UBEA> and <@UNOBODY> in <#C1>", 0, "")
+	w.says(t, "UBEA", "see <https://a.example/x|the deck> &amp; <#C2|plans>", 1, w.at(0))
+	w.says(t, "UNOBODY", "an outsider's", 2, w.at(0))
+	w.says(t, "UBEA", "<@UT1> another", 3, "")
+	first := w.begun(t)
+
+	cal, bea := w.cal.Identifier, w.bea.Identifier
+	whole := cal + ": !@garam ask @bea and @someone in #general | see the deck (https://a.example/x) & a private channel +"
+	got, unread := w.read(t, slackcall.Listing{Run: first.Run})
+	assert.Equal(t, []string{whole}, got)
+	assert.Equal(t, 1, unread)
+	got, unread = w.read(t, slackcall.Listing{Reader: w.cal})
+	assert.Equal(t, []string{bea + ": ", whole}, got)
+	assert.Equal(t, 2, unread)
+	got, _ = w.read(t, slackcall.Listing{Reader: w.bea})
+	assert.Equal(t, []string{bea + ": !@garam another", cal + ": "}, got)
+	started := false
+	got, _ = w.read(t, slackcall.Listing{Reader: w.dan, Started: &started})
+	assert.Equal(t, []string{bea + ": "}, got)
+
+	calls, _, err := w.store.Listed(t.Context(), w.acme, w.bot, slackcall.Listing{Reader: w.cal, Max: 10, PerLink: 10})
+	require.NoError(t, err)
+	one := slackcall.Listing{Reader: w.cal, Link: calls[1].Link}
+	got, _ = w.read(t, one)
+	assert.Equal(t, []string{whole}, got)
+	got, _ = w.read(t, slackcall.Listing{Reader: w.cal, After: calls[0].At, AfterRow: calls[0].Row})
+	assert.Equal(t, []string{whole}, got, "a page goes on after the thread it ended with")
+
+	channels, err := w.store.ChannelsOf(t.Context(), w.acme, []string{first.Run})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]uuid.UUID{first.Run: calls[1].Channel}, channels)
+	assert.NotEqual(t, uuid.Nil, calls[1].Channel)
+}

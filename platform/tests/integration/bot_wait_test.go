@@ -428,6 +428,13 @@ func TestBotWait_TheBotAloneReachesThemAtItsRun(t *testing.T) {
 			assert.NotContains(t, body, secret)
 		}
 	}
+	// A wait outlives the three days that words of Slack are kept.
+	called := w.run("slack", w.bot)
+	w.asked(called, w.owner)
+	status, body = w.asBot(called, http.MethodPost, path, draft(), nil)
+	assert.Equal(t, http.StatusForbidden, status, body)
+	assert.Contains(t, body, "bot.run_restricted")
+
 	status, body = w.asBot("", http.MethodGet, path, nil, nil)
 	assert.GreaterOrEqual(t, status, http.StatusForbidden, body)
 	assert.NotContains(t, body, secret)

@@ -386,8 +386,9 @@ func serveAPI(cmd *cobra.Command) error {
 	asks := appconn.NewAsks(connections, calls,
 		appconn.PolicyRules{Policy: decisions})
 	connectionCalls := appconn.NewCalls(asks, botrunpg.New(pool))
+	slackCalls := slackcallpg.New(pool, documents, switchHolds(pool))
 	if slackChannels != nil {
-		writeInSlack(ctx, slackcallpg.New(pool, documents, switchHolds(pool)), slackChannels, connectionCalls, obs.logger)
+		writeInSlack(ctx, slackCalls, slackChannels, connectionCalls, obs.logger)
 	}
 	publicSkills, err := skillCatalog()
 	if err != nil {
@@ -552,7 +553,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool, documents)).
 		WithPlugins(plugins).
 		WithConnections(connections).
-		WithSlackLinks(slackLinks).WithSlackChannels(slackChannels).
+		WithSlackLinks(slackLinks).WithSlackChannels(slackChannels).WithSlackCalls(slackCalls).
 		WithConnectionAsks(asks).
 		WithConnectionCalls(connectionCalls).
 		// No domain connects where no mail service is set.

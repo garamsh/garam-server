@@ -474,16 +474,78 @@ RETURNING n.channel, n.slack_user, coalesce(n.thread, '')::text AS thread, n.say
 -- name: ForgetNotices :exec
 DELETE FROM slack_notices WHERE at <= now() - @every::interval;
 
--- name: WordsOfRun :many
--- What the bot was given in the run of a call, the earliest first.
-SELECT w.id, w.org_grn, w.user_grn, w.call_id, w.said, w.key_version, w.left_out, w.written_at
-FROM slack_words_given g JOIN slack_words w ON w.id = g.word_id
-WHERE g.run_id = @run_id
+-- name: ListCalls :many
+-- A bot's rows of calls, the latest per_link of each of the most threads
+-- that has such rows, that of the newest row first, from after the place
+-- given; with a link its rows alone, each listed for itself. With a run it
+-- is the row that the run is on and no other.
+WITH mine AS (
+    SELECT i.id, i.of_id, i.link, i.at, i.read_at, i.done_at, i.later, i.started,
+        CASE WHEN @link::text = '' THEN i.link ELSE i.id::text END AS together
+    FROM inbox_rows i
+    WHERE i.owner_grn = @bot_grn AND i.org_grn = @org_grn::text AND i.of_type = 'slack_call'
+        AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
+        AND (sqlc.narg('started')::boolean IS NULL OR i.started = sqlc.narg('started')::boolean)
+        AND (@link::text = '' OR i.link = @link::text)
+        AND (sqlc.narg('run_id')::uuid IS NULL
+            OR i.id IN (SELECT o.row_id FROM bot_run_rows o WHERE o.run_id = sqlc.narg('run_id')::uuid))
+), listed AS (
+    SELECT newest.together FROM (
+        SELECT DISTINCT ON (mine.together) mine.together, mine.at, mine.id FROM mine
+        ORDER BY mine.together, mine.at DESC, mine.id
+    ) newest
+    WHERE sqlc.narg('after_at')::timestamptz IS NULL OR newest.at < sqlc.narg('after_at')::timestamptz
+        OR (newest.at = sqlc.narg('after_at')::timestamptz AND newest.id > sqlc.narg('after_id')::uuid)
+    ORDER BY newest.at DESC, newest.id
+    LIMIT @most
+)
+SELECT r.id AS row_id, c.id, c.user_grn, r.link, r.at, r.read_at, r.done_at, r.later, r.started,
+    w.team_id, w.org_grn, w.name, w.bot_user, w.installed_at, ch.id AS channel_id,
+    coalesce(t.not_given, 0)::bigint AS not_given
+FROM (
+    SELECT mine.*, row_number() OVER (PARTITION BY mine.together ORDER BY mine.at DESC, mine.id) AS nth
+    FROM mine JOIN listed ON listed.together = mine.together
+) r
+JOIN slack_calls c ON c.id = r.of_id
+LEFT JOIN slack_workspaces w ON w.team_id = c.team_id AND w.org_grn = c.org_grn
+LEFT JOIN slack_channels ch ON ch.team_id = w.team_id AND ch.channel = c.channel
+LEFT JOIN slack_words said ON said.call_id = c.id
+LEFT JOIN slack_threads t ON t.id = said.thread_id
+WHERE r.nth <= @per_link::bigint
+ORDER BY r.at DESC, r.id;
+
+-- name: CountUnreadCalls :one
+SELECT count(*) FROM inbox_rows i
+WHERE i.owner_grn = @bot_grn AND i.org_grn = @org_grn::text AND i.of_type = 'slack_call'
+    AND i.read_at IS NULL AND i.done_at IS NULL AND (i.later IS NULL OR i.later <= now())
+    AND (sqlc.narg('run_id')::uuid IS NULL
+        OR i.id IN (SELECT o.row_id FROM bot_run_rows o WHERE o.run_id = sqlc.narg('run_id')::uuid));
+
+-- name: WordsOfCalls :many
+-- What was asked in each of the calls, and what the bot was given beside it,
+-- the earliest first.
+SELECT of.call_id::uuid AS of_call, w.id, w.org_grn, w.user_grn, w.call_id, w.said, w.key_version, w.left_out, w.written_at
+FROM (
+    SELECT own.call_id, own.id AS word_id FROM slack_words own WHERE own.call_id = ANY (@calls::uuid[])
+    UNION
+    SELECT i.of_id, g.word_id FROM inbox_rows i
+    JOIN bot_run_rows o ON o.row_id = i.id
+    JOIN slack_words_given g ON g.run_id = o.run_id
+    WHERE i.of_type = 'slack_call' AND i.of_id = ANY (@calls::uuid[])
+) of
+JOIN slack_words w ON w.id = of.word_id
 ORDER BY w.written_at, w.id;
 
--- name: WordsOfCall :many
--- What who called said there.
-SELECT id, org_grn, user_grn, call_id, said, key_version, left_out, written_at FROM slack_words WHERE call_id = @call_id;
+-- name: ChannelsOfRuns :many
+-- The channels that runs were called in, by garam's ID, where it is known
+-- still.
+SELECT o.run_id, ch.id AS channel_id
+FROM bot_run_rows o
+JOIN inbox_rows i ON i.id = o.row_id
+JOIN slack_calls c ON c.id = i.of_id
+LEFT JOIN slack_workspaces w ON w.team_id = c.team_id AND w.org_grn = c.org_grn
+LEFT JOIN slack_channels ch ON ch.team_id = w.team_id AND ch.channel = c.channel
+WHERE o.run_id = ANY (@runs::uuid[]) AND c.org_grn = @org_grn;
 
 -- name: ListCallable :many
 -- The names of the bots that answer a call in the channel now.

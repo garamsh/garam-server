@@ -248,6 +248,48 @@ func (q *Queries) CallOfRun(ctx context.Context, runID pgtype.UUID) (CallOfRunRo
 	return i, err
 }
 
+const channelsOfRuns = `-- name: ChannelsOfRuns :many
+SELECT o.run_id, ch.id AS channel_id
+FROM bot_run_rows o
+JOIN inbox_rows i ON i.id = o.row_id
+JOIN slack_calls c ON c.id = i.of_id
+LEFT JOIN slack_workspaces w ON w.team_id = c.team_id AND w.org_grn = c.org_grn
+LEFT JOIN slack_channels ch ON ch.team_id = w.team_id AND ch.channel = c.channel
+WHERE o.run_id = ANY ($1::uuid[]) AND c.org_grn = $2
+`
+
+type ChannelsOfRunsParams struct {
+	Runs   []pgtype.UUID
+	OrgGrn string
+}
+
+type ChannelsOfRunsRow struct {
+	RunID     pgtype.UUID
+	ChannelID pgtype.UUID
+}
+
+// The channels that runs were called in, by garam's ID, where it is known
+// still.
+func (q *Queries) ChannelsOfRuns(ctx context.Context, arg ChannelsOfRunsParams) ([]ChannelsOfRunsRow, error) {
+	rows, err := q.db.Query(ctx, channelsOfRuns, arg.Runs, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChannelsOfRunsRow
+	for rows.Next() {
+		var i ChannelsOfRunsRow
+		if err := rows.Scan(&i.RunID, &i.ChannelID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimAnswer = `-- name: ClaimAnswer :one
 UPDATE slack_answers a SET next_at = now() + $1::interval
 FROM (
@@ -410,6 +452,27 @@ func (q *Queries) CountNotGiven(ctx context.Context, arg CountNotGivenParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const countUnreadCalls = `-- name: CountUnreadCalls :one
+SELECT count(*) FROM inbox_rows i
+WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.of_type = 'slack_call'
+    AND i.read_at IS NULL AND i.done_at IS NULL AND (i.later IS NULL OR i.later <= now())
+    AND ($3::uuid IS NULL
+        OR i.id IN (SELECT o.row_id FROM bot_run_rows o WHERE o.run_id = $3::uuid))
+`
+
+type CountUnreadCallsParams struct {
+	BotGrn string
+	OrgGrn string
+	RunID  pgtype.UUID
+}
+
+func (q *Queries) CountUnreadCalls(ctx context.Context, arg CountUnreadCallsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnreadCalls, arg.BotGrn, arg.OrgGrn, arg.RunID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const deleteOldCalls = `-- name: DeleteOldCalls :exec
@@ -1417,6 +1480,129 @@ func (q *Queries) ListCallable(ctx context.Context, arg ListCallableParams) ([]s
 	return items, nil
 }
 
+const listCalls = `-- name: ListCalls :many
+WITH mine AS (
+    SELECT i.id, i.of_id, i.link, i.at, i.read_at, i.done_at, i.later, i.started,
+        CASE WHEN $1::text = '' THEN i.link ELSE i.id::text END AS together
+    FROM inbox_rows i
+    WHERE i.owner_grn = $2 AND i.org_grn = $3::text AND i.of_type = 'slack_call'
+        AND (i.done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR i.read_at IS NULL)
+        AND ($6::boolean IS NULL OR i.started = $6::boolean)
+        AND ($1::text = '' OR i.link = $1::text)
+        AND ($7::uuid IS NULL
+            OR i.id IN (SELECT o.row_id FROM bot_run_rows o WHERE o.run_id = $7::uuid))
+), listed AS (
+    SELECT newest.together FROM (
+        SELECT DISTINCT ON (mine.together) mine.together, mine.at, mine.id FROM mine
+        ORDER BY mine.together, mine.at DESC, mine.id
+    ) newest
+    WHERE $8::timestamptz IS NULL OR newest.at < $8::timestamptz
+        OR (newest.at = $8::timestamptz AND newest.id > $9::uuid)
+    ORDER BY newest.at DESC, newest.id
+    LIMIT $10
+)
+SELECT r.id AS row_id, c.id, c.user_grn, r.link, r.at, r.read_at, r.done_at, r.later, r.started,
+    w.team_id, w.org_grn, w.name, w.bot_user, w.installed_at, ch.id AS channel_id,
+    coalesce(t.not_given, 0)::bigint AS not_given
+FROM (
+    SELECT mine.id, mine.of_id, mine.link, mine.at, mine.read_at, mine.done_at, mine.later, mine.started, mine.together, row_number() OVER (PARTITION BY mine.together ORDER BY mine.at DESC, mine.id) AS nth
+    FROM mine JOIN listed ON listed.together = mine.together
+) r
+JOIN slack_calls c ON c.id = r.of_id
+LEFT JOIN slack_workspaces w ON w.team_id = c.team_id AND w.org_grn = c.org_grn
+LEFT JOIN slack_channels ch ON ch.team_id = w.team_id AND ch.channel = c.channel
+LEFT JOIN slack_words said ON said.call_id = c.id
+LEFT JOIN slack_threads t ON t.id = said.thread_id
+WHERE r.nth <= $11::bigint
+ORDER BY r.at DESC, r.id
+`
+
+type ListCallsParams struct {
+	Link    string
+	BotGrn  string
+	OrgGrn  string
+	Done    bool
+	Unread  bool
+	Started pgtype.Bool
+	RunID   pgtype.UUID
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+	PerLink int64
+}
+
+type ListCallsRow struct {
+	RowID       pgtype.UUID
+	ID          pgtype.UUID
+	UserGrn     string
+	Link        string
+	At          pgtype.Timestamptz
+	ReadAt      pgtype.Timestamptz
+	DoneAt      pgtype.Timestamptz
+	Later       pgtype.Timestamptz
+	Started     bool
+	TeamID      pgtype.Text
+	OrgGrn      pgtype.Text
+	Name        pgtype.Text
+	BotUser     pgtype.Text
+	InstalledAt pgtype.Timestamptz
+	ChannelID   pgtype.UUID
+	NotGiven    int64
+}
+
+// A bot's rows of calls, the latest per_link of each of the most threads
+// that has such rows, that of the newest row first, from after the place
+// given; with a link its rows alone, each listed for itself. With a run it
+// is the row that the run is on and no other.
+func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]ListCallsRow, error) {
+	rows, err := q.db.Query(ctx, listCalls,
+		arg.Link,
+		arg.BotGrn,
+		arg.OrgGrn,
+		arg.Done,
+		arg.Unread,
+		arg.Started,
+		arg.RunID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+		arg.PerLink,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCallsRow
+	for rows.Next() {
+		var i ListCallsRow
+		if err := rows.Scan(
+			&i.RowID,
+			&i.ID,
+			&i.UserGrn,
+			&i.Link,
+			&i.At,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.Later,
+			&i.Started,
+			&i.TeamID,
+			&i.OrgGrn,
+			&i.Name,
+			&i.BotUser,
+			&i.InstalledAt,
+			&i.ChannelID,
+			&i.NotGiven,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChannels = `-- name: ListChannels :many
 SELECT id, channel, private, other_company, app_in, name, read_at FROM slack_channels
 WHERE team_id = $1 AND id = ANY ($2::uuid[])
@@ -1926,59 +2112,22 @@ func (q *Queries) WaitingCalls(ctx context.Context, arg WaitingCallsParams) ([]W
 	return items, nil
 }
 
-const wordsOfCall = `-- name: WordsOfCall :many
-SELECT id, org_grn, user_grn, call_id, said, key_version, left_out, written_at FROM slack_words WHERE call_id = $1
-`
-
-type WordsOfCallRow struct {
-	ID         pgtype.UUID
-	OrgGrn     string
-	UserGrn    string
-	CallID     pgtype.UUID
-	Said       []byte
-	KeyVersion int32
-	LeftOut    bool
-	WrittenAt  pgtype.Timestamptz
-}
-
-// What who called said there.
-func (q *Queries) WordsOfCall(ctx context.Context, callID pgtype.UUID) ([]WordsOfCallRow, error) {
-	rows, err := q.db.Query(ctx, wordsOfCall, callID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []WordsOfCallRow
-	for rows.Next() {
-		var i WordsOfCallRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrgGrn,
-			&i.UserGrn,
-			&i.CallID,
-			&i.Said,
-			&i.KeyVersion,
-			&i.LeftOut,
-			&i.WrittenAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const wordsOfRun = `-- name: WordsOfRun :many
-SELECT w.id, w.org_grn, w.user_grn, w.call_id, w.said, w.key_version, w.left_out, w.written_at
-FROM slack_words_given g JOIN slack_words w ON w.id = g.word_id
-WHERE g.run_id = $1
+const wordsOfCalls = `-- name: WordsOfCalls :many
+SELECT of.call_id::uuid AS of_call, w.id, w.org_grn, w.user_grn, w.call_id, w.said, w.key_version, w.left_out, w.written_at
+FROM (
+    SELECT own.call_id, own.id AS word_id FROM slack_words own WHERE own.call_id = ANY ($1::uuid[])
+    UNION
+    SELECT i.of_id, g.word_id FROM inbox_rows i
+    JOIN bot_run_rows o ON o.row_id = i.id
+    JOIN slack_words_given g ON g.run_id = o.run_id
+    WHERE i.of_type = 'slack_call' AND i.of_id = ANY ($1::uuid[])
+) of
+JOIN slack_words w ON w.id = of.word_id
 ORDER BY w.written_at, w.id
 `
 
-type WordsOfRunRow struct {
+type WordsOfCallsRow struct {
+	OfCall     pgtype.UUID
 	ID         pgtype.UUID
 	OrgGrn     string
 	UserGrn    string
@@ -1989,17 +2138,19 @@ type WordsOfRunRow struct {
 	WrittenAt  pgtype.Timestamptz
 }
 
-// What the bot was given in the run of a call, the earliest first.
-func (q *Queries) WordsOfRun(ctx context.Context, runID pgtype.UUID) ([]WordsOfRunRow, error) {
-	rows, err := q.db.Query(ctx, wordsOfRun, runID)
+// What was asked in each of the calls, and what the bot was given beside it,
+// the earliest first.
+func (q *Queries) WordsOfCalls(ctx context.Context, calls []pgtype.UUID) ([]WordsOfCallsRow, error) {
+	rows, err := q.db.Query(ctx, wordsOfCalls, calls)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []WordsOfRunRow
+	var items []WordsOfCallsRow
 	for rows.Next() {
-		var i WordsOfRunRow
+		var i WordsOfCallsRow
 		if err := rows.Scan(
+			&i.OfCall,
 			&i.ID,
 			&i.OrgGrn,
 			&i.UserGrn,
