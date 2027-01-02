@@ -193,6 +193,9 @@ type Mailboxes interface {
 	// MayRead answers whether the person is an active member who
 	// answers for the bot or is among its readers. No role does.
 	MayRead(ctx context.Context, org, bot, person grn.GRN) (bool, error)
+	// PolicyKnows answers whether the policy service can be asked about
+	// the bot, which it cannot of one that is gone.
+	PolicyKnows(ctx context.Context, bot grn.GRN) (bool, error)
 	// Read answers a bot's email, version 0 of one never set, and
 	// ErrNoBot for a bot that can have none.
 	Read(ctx context.Context, org, bot grn.GRN) (Settings, error)
@@ -241,6 +244,12 @@ func (s *Recipients) MayReadAll(ctx context.Context, org, bot grn.GRN, askers []
 		}
 	}
 	return len(askers) > 0, nil
+}
+
+// PolicyKnows answers whether the policy service can be asked about the
+// bot.
+func (s *Recipients) PolicyKnows(ctx context.Context, bot grn.GRN) (bool, error) {
+	return s.repo.PolicyKnows(ctx, bot)
 }
 
 // Read answers a bot's email.

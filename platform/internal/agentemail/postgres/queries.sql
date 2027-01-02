@@ -177,6 +177,11 @@ SELECT EXISTS (SELECT 1 FROM bot_identifiers
 SELECT (EXISTS (SELECT 1 FROM placed_bots p WHERE p.grn = @bot_grn::text AND p.org_grn = @org_grn::text)
     OR EXISTS (SELECT 1 FROM bots b WHERE b.grn = @bot_grn::text AND b.org_grn = @org_grn::text))::boolean;
 
+-- PolicyKnows answers whether the policy service is told of the bot, as
+-- what it is told is read.
+-- name: PolicyKnows :one
+SELECT EXISTS (SELECT 1 FROM policy_entity_state('Iam::Bot', @bot_grn::text));
+
 -- name: GetSettings :one
 SELECT * FROM email_settings WHERE org_grn = $1 AND bot_grn = $2;
 
@@ -821,13 +826,14 @@ DELETE FROM email_send_addresses WHERE org_grn = @org_grn AND send_key = @send_k
 
 -- ReadThreads lists a bot's threads, the newest first: in the spam
 -- folder those with spam in them, and else those with an email that is
--- no spam, a send that went or one that waits.
+-- no spam or a send that went or is on its way. A send that a person
+-- ended may have gone, and is shown as one that did.
 -- name: ReadThreads :many
 SELECT t.id, t.last_at,
     ((SELECT count(*) FROM emails e WHERE e.org_grn = t.org_grn AND e.thread_id = t.id
             AND NOT e.held AND e.spam = @spam::boolean)
         + (SELECT count(*) FROM email_sends s WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
-            AND NOT @spam::boolean AND s.state IN ('sent', 'returned', 'unclear')))::integer AS count,
+            AND NOT @spam::boolean AND s.state IN ('sent', 'returned', 'unclear', 'ended')))::integer AS count,
     EXISTS (SELECT 1 FROM email_sends s WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
         AND s.state = 'waiting') AS waiting
 FROM email_threads t
@@ -839,17 +845,52 @@ WHERE t.org_grn = @org_grn AND t.bot_grn = @bot_grn
             AND NOT e.held AND e.spam = @spam::boolean)
         OR (NOT @spam::boolean AND EXISTS (SELECT 1 FROM email_sends s
             WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
-                AND s.state IN ('sent', 'returned', 'unclear', 'waiting', 'delayed'))))
+                AND s.state IN ('sent', 'returned', 'unclear', 'ended', 'waiting', 'delayed', 'sending'))))
 ORDER BY t.last_at DESC, t.id LIMIT @most::integer;
 
--- ThreadEmails is what came and went in a thread, the oldest first.
+-- ThreadEnds is the oldest and the newest of each thread in one folder,
+-- by which a thread is listed: of what came and went, and only where
+-- there is none of that, of what is still to go.
+-- name: ThreadEnds :many
+SELECT thread_id, of, sent, content_sealed, key_version FROM (
+    SELECT went.*,
+        row_number() OVER (PARTITION BY went.thread_id ORDER BY went.pending, went.at, went.of) AS oldest,
+        row_number() OVER (PARTITION BY went.thread_id ORDER BY went.pending, went.at DESC, went.of DESC) AS newest
+    FROM (
+        SELECT e.thread_id, e.id AS of, false AS sent, false AS pending, e.received_at AS at,
+            e.content_sealed, e.key_version
+        FROM emails e
+        WHERE e.org_grn = @org_grn AND e.thread_id = ANY(@threads::uuid[]) AND NOT e.held
+            AND e.spam = @spam::boolean
+        UNION ALL
+        SELECT s.thread_id, s.key AS of, true AS sent, s.state IN ('waiting', 'delayed', 'sending') AS pending,
+            coalesce((SELECT min(a.counted_at) FROM email_send_addresses a WHERE a.send_key = s.key),
+                s.created_at) AS at,
+            s.content_sealed, s.key_version
+        FROM email_sends s
+        WHERE s.org_grn = @org_grn AND s.thread_id = ANY(@threads::uuid[]) AND NOT @spam::boolean
+            AND s.state IN ('sent', 'returned', 'unclear', 'ended', 'waiting', 'delayed', 'sending')
+    ) went
+) ends
+WHERE oldest = 1 OR newest = 1
+ORDER BY thread_id, oldest;
+
+-- ThreadEmails is what came and went in a thread, the oldest first, each
+-- with the size of what is sealed of it. A send's time is when it was
+-- first counted as handed over, not when it was asked.
 -- name: ThreadEmails :many
-SELECT of, sent, at FROM (
-    SELECT e.id AS of, false AS sent, e.received_at AS at FROM emails e
+SELECT of, sent, at, size FROM (
+    SELECT e.id AS of, false AS sent, e.received_at AS at, octet_length(e.content_sealed)::bigint AS size
+    FROM emails e
     WHERE e.org_grn = @org_grn AND e.thread_id = @thread AND NOT e.held
     UNION ALL
-    SELECT s.key AS of, true AS sent, s.created_at AS at FROM email_sends s
-    WHERE s.org_grn = @org_grn AND s.thread_id = @thread AND s.state IN ('sent', 'returned', 'unclear')
+    SELECT s.key AS of, true AS sent,
+        coalesce((SELECT min(a.counted_at) FROM email_send_addresses a WHERE a.send_key = s.key),
+            s.created_at) AS at,
+        coalesce(octet_length(s.content_sealed), 0)::bigint AS size
+    FROM email_sends s
+    WHERE s.org_grn = @org_grn AND s.thread_id = @thread
+        AND s.state IN ('sent', 'returned', 'unclear', 'ended')
 ) went
 WHERE sqlc.narg(after_at)::timestamptz IS NULL OR at > sqlc.narg(after_at)
     OR (at = sqlc.narg(after_at) AND of > sqlc.narg(after_id)::uuid)

@@ -3102,6 +3102,19 @@ func (q *Queries) PendingDomains(ctx context.Context, name string) ([]EmailDomai
 	return items, nil
 }
 
+const policyKnows = `-- name: PolicyKnows :one
+SELECT EXISTS (SELECT 1 FROM policy_entity_state('Iam::Bot', $1::text))
+`
+
+// PolicyKnows answers whether the policy service is told of the bot, as
+// what it is told is read.
+func (q *Queries) PolicyKnows(ctx context.Context, botGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, policyKnows, botGrn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const pressDomain = `-- name: PressDomain :execrows
 UPDATE email_domains SET pressed_at = $1
 WHERE id = $2 AND (pressed_at IS NULL OR pressed_at <= $3)
@@ -3162,7 +3175,7 @@ SELECT t.id, t.last_at,
     ((SELECT count(*) FROM emails e WHERE e.org_grn = t.org_grn AND e.thread_id = t.id
             AND NOT e.held AND e.spam = $1::boolean)
         + (SELECT count(*) FROM email_sends s WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
-            AND NOT $1::boolean AND s.state IN ('sent', 'returned', 'unclear')))::integer AS count,
+            AND NOT $1::boolean AND s.state IN ('sent', 'returned', 'unclear', 'ended')))::integer AS count,
     EXISTS (SELECT 1 FROM email_sends s WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
         AND s.state = 'waiting') AS waiting
 FROM email_threads t
@@ -3174,7 +3187,7 @@ WHERE t.org_grn = $2 AND t.bot_grn = $3
             AND NOT e.held AND e.spam = $1::boolean)
         OR (NOT $1::boolean AND EXISTS (SELECT 1 FROM email_sends s
             WHERE s.org_grn = t.org_grn AND s.thread_id = t.id
-                AND s.state IN ('sent', 'returned', 'unclear', 'waiting', 'delayed'))))
+                AND s.state IN ('sent', 'returned', 'unclear', 'ended', 'waiting', 'delayed', 'sending'))))
 ORDER BY t.last_at DESC, t.id LIMIT $7::integer
 `
 
@@ -3197,7 +3210,8 @@ type ReadThreadsRow struct {
 
 // ReadThreads lists a bot's threads, the newest first: in the spam
 // folder those with spam in them, and else those with an email that is
-// no spam, a send that went or one that waits.
+// no spam or a send that went or is on its way. A send that a person
+// ended may have gone, and is shown as one that did.
 func (q *Queries) ReadThreads(ctx context.Context, arg ReadThreadsParams) ([]ReadThreadsRow, error) {
 	rows, err := q.db.Query(ctx, readThreads,
 		arg.Spam,
@@ -4016,12 +4030,18 @@ func (q *Queries) ThreadEmail(ctx context.Context, arg ThreadEmailParams) (Email
 }
 
 const threadEmails = `-- name: ThreadEmails :many
-SELECT of, sent, at FROM (
-    SELECT e.id AS of, false AS sent, e.received_at AS at FROM emails e
+SELECT of, sent, at, size FROM (
+    SELECT e.id AS of, false AS sent, e.received_at AS at, octet_length(e.content_sealed)::bigint AS size
+    FROM emails e
     WHERE e.org_grn = $1 AND e.thread_id = $2 AND NOT e.held
     UNION ALL
-    SELECT s.key AS of, true AS sent, s.created_at AS at FROM email_sends s
-    WHERE s.org_grn = $1 AND s.thread_id = $2 AND s.state IN ('sent', 'returned', 'unclear')
+    SELECT s.key AS of, true AS sent,
+        coalesce((SELECT min(a.counted_at) FROM email_send_addresses a WHERE a.send_key = s.key),
+            s.created_at) AS at,
+        coalesce(octet_length(s.content_sealed), 0)::bigint AS size
+    FROM email_sends s
+    WHERE s.org_grn = $1 AND s.thread_id = $2
+        AND s.state IN ('sent', 'returned', 'unclear', 'ended')
 ) went
 WHERE $3::timestamptz IS NULL OR at > $3
     OR (at = $3 AND of > $4::uuid)
@@ -4040,9 +4060,12 @@ type ThreadEmailsRow struct {
 	Of   pgtype.UUID
 	Sent bool
 	At   pgtype.Timestamptz
+	Size int64
 }
 
-// ThreadEmails is what came and went in a thread, the oldest first.
+// ThreadEmails is what came and went in a thread, the oldest first, each
+// with the size of what is sealed of it. A send's time is when it was
+// first counted as handed over, not when it was asked.
 func (q *Queries) ThreadEmails(ctx context.Context, arg ThreadEmailsParams) ([]ThreadEmailsRow, error) {
 	rows, err := q.db.Query(ctx, threadEmails,
 		arg.OrgGrn,
@@ -4058,7 +4081,80 @@ func (q *Queries) ThreadEmails(ctx context.Context, arg ThreadEmailsParams) ([]T
 	var items []ThreadEmailsRow
 	for rows.Next() {
 		var i ThreadEmailsRow
-		if err := rows.Scan(&i.Of, &i.Sent, &i.At); err != nil {
+		if err := rows.Scan(
+			&i.Of,
+			&i.Sent,
+			&i.At,
+			&i.Size,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const threadEnds = `-- name: ThreadEnds :many
+SELECT thread_id, of, sent, content_sealed, key_version FROM (
+    SELECT went.thread_id, went.of, went.sent, went.pending, went.at, went.content_sealed, went.key_version,
+        row_number() OVER (PARTITION BY went.thread_id ORDER BY went.pending, went.at, went.of) AS oldest,
+        row_number() OVER (PARTITION BY went.thread_id ORDER BY went.pending, went.at DESC, went.of DESC) AS newest
+    FROM (
+        SELECT e.thread_id, e.id AS of, false AS sent, false AS pending, e.received_at AS at,
+            e.content_sealed, e.key_version
+        FROM emails e
+        WHERE e.org_grn = $1 AND e.thread_id = ANY($2::uuid[]) AND NOT e.held
+            AND e.spam = $3::boolean
+        UNION ALL
+        SELECT s.thread_id, s.key AS of, true AS sent, s.state IN ('waiting', 'delayed', 'sending') AS pending,
+            coalesce((SELECT min(a.counted_at) FROM email_send_addresses a WHERE a.send_key = s.key),
+                s.created_at) AS at,
+            s.content_sealed, s.key_version
+        FROM email_sends s
+        WHERE s.org_grn = $1 AND s.thread_id = ANY($2::uuid[]) AND NOT $3::boolean
+            AND s.state IN ('sent', 'returned', 'unclear', 'ended', 'waiting', 'delayed', 'sending')
+    ) went
+) ends
+WHERE oldest = 1 OR newest = 1
+ORDER BY thread_id, oldest
+`
+
+type ThreadEndsParams struct {
+	OrgGrn  string
+	Threads []pgtype.UUID
+	Spam    bool
+}
+
+type ThreadEndsRow struct {
+	ThreadID      pgtype.UUID
+	Of            pgtype.UUID
+	Sent          bool
+	ContentSealed []byte
+	KeyVersion    int32
+}
+
+// ThreadEnds is the oldest and the newest of each thread in one folder,
+// by which a thread is listed: of what came and went, and only where
+// there is none of that, of what is still to go.
+func (q *Queries) ThreadEnds(ctx context.Context, arg ThreadEndsParams) ([]ThreadEndsRow, error) {
+	rows, err := q.db.Query(ctx, threadEnds, arg.OrgGrn, arg.Threads, arg.Spam)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ThreadEndsRow
+	for rows.Next() {
+		var i ThreadEndsRow
+		if err := rows.Scan(
+			&i.ThreadID,
+			&i.Of,
+			&i.Sent,
+			&i.ContentSealed,
+			&i.KeyVersion,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

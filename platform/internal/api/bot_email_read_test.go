@@ -16,13 +16,18 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 // namedReaders is the rows that say who reads a bot's email.
 type namedReaders struct {
 	agentemail.Mailboxes
-	named map[grn.GRN]bool
+	named, gone map[grn.GRN]bool
+}
+
+func (n namedReaders) PolicyKnows(_ context.Context, bot grn.GRN) (bool, error) {
+	return !n.gone[bot], nil
 }
 
 func (n namedReaders) MayRead(_ context.Context, _, _, person grn.GRN) (bool, error) {
@@ -37,9 +42,9 @@ func (c countedEmail) Threads(context.Context, grn.GRN, grn.GRN, agentemail.Fold
 	return []agentemail.Thread{{ID: uuid.New()}}, nil
 }
 
-func (c countedEmail) Thread(context.Context, grn.GRN, grn.GRN, uuid.UUID, listfilter.Filter) (agentemail.Thread, []agentemail.Message, error) {
+func (c countedEmail) Thread(context.Context, grn.GRN, grn.GRN, uuid.UUID, listfilter.Filter) (agentemail.Thread, []agentemail.Message, bool, error) {
 	*c.read++
-	return agentemail.Thread{ID: uuid.New()}, nil, nil
+	return agentemail.Thread{ID: uuid.New()}, nil, false, nil
 }
 
 // listedSends is the sends of a bot that has none.
@@ -56,6 +61,7 @@ type emailRead struct {
 	readers map[grn.GRN]bool
 	read    *int
 	denied  map[grn.GRN]bool
+	gone    map[grn.GRN]bool
 }
 
 func newEmailRead(t *testing.T) emailRead {
@@ -68,7 +74,7 @@ func newEmailRead(t *testing.T) emailRead {
 // newEmailReadSendingNone is newEmailRead of a server that sends no email.
 func newEmailReadSendingNone(t *testing.T) emailRead {
 	t.Helper()
-	d := emailRead{runReading: newRunReading(t), readers: map[grn.GRN]bool{}, read: new(int), denied: map[grn.GRN]bool{}}
+	d := emailRead{runReading: newRunReading(t), readers: map[grn.GRN]bool{}, read: new(int), denied: map[grn.GRN]bool{}, gone: map[grn.GRN]bool{}}
 	d.readers[userGRNOf("member-sub")] = true
 	d.f.probe = func(q policydecision.Question) bool {
 		return q.Action != org.ActionEmailRead || !d.denied[q.Subject]
@@ -76,7 +82,7 @@ func newEmailReadSendingNone(t *testing.T) emailRead {
 	d.f.grants = d.f.probe
 	d.held.askers = []string{userGRNOf("member-sub").String()}
 	d.f.server.
-		WithAgentEmail(agentemail.NewRecipients(namedReaders{named: d.readers}), nil).
+		WithAgentEmail(agentemail.NewRecipients(namedReaders{named: d.readers, gone: d.gone}), nil).
 		WithEmailReading(countedEmail{read: d.read})
 	return d
 }
@@ -111,6 +117,12 @@ func TestBotEmailThreads_ATokenReadsWhatEveryAskerOfItsRunReads(t *testing.T) {
 			d.readers[second], d.denied[second] = true, true
 		},
 		"a run nobody asked in": func(d emailRead) { d.held.askers = nil },
+		"the bot itself, which the policy denies": func(d emailRead) {
+			probe := func(q policydecision.Question) bool {
+				return q.Action != org.ActionEmailRead || (q.Subject != d.bot && q.Actor != d.bot)
+			}
+			d.f.probe, d.f.grants = probe, probe
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := newEmailRead(t)
@@ -190,5 +202,35 @@ func TestBotEmailThreads_AreReadWhereNothingIsSent(t *testing.T) {
 	for _, path := range d.emailPaths() {
 		rec := d.f.do(t, http.MethodGet, path, "", d.f.member)
 		assert.Equal(t, http.StatusOK, rec.Code, "%s %s", path, rec.Body.String())
+	}
+}
+
+// The policy decides nothing on a bot that is gone: its email is asked
+// on the organization, where a rule that forbids still holds.
+func TestBotEmailThreads_OfABotThatIsGoneAreAskedOnTheOrganization(t *testing.T) {
+	d := newEmailRead(t)
+	o := grn.Org(d.f.slug)
+	bot := registration.NewBotGRN(o, d.slug)
+	var denyOrg bool
+	probe := func(q policydecision.Question) bool {
+		if q.Action != org.ActionEmailRead {
+			return true
+		}
+		return q.Resource == o && !denyOrg
+	}
+	d.f.probe, d.f.grants = probe, probe
+	paths := append(d.emailPaths(), d.f.path("/bots/"+d.slug+"/email/sends"))
+	status := func(path string) int { return d.f.do(t, http.MethodGet, path, "", d.f.member).Code }
+
+	for _, path := range paths {
+		assert.Equal(t, http.StatusNotFound, status(path), "a bot that is there is asked of itself: %s", path)
+	}
+	d.gone[bot] = true
+	for _, path := range paths {
+		assert.Equal(t, http.StatusOK, status(path), path)
+	}
+	denyOrg = true
+	for _, path := range paths {
+		assert.Equal(t, http.StatusNotFound, status(path), path)
 	}
 }

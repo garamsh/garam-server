@@ -242,6 +242,10 @@ func (s *Sends) release(ctx context.Context, box mailbox, row db.EmailSend, send
 	if err := box.goes(ctx, &send, digestKey, digests); err != nil {
 		return none, err
 	}
+	// It goes now, and its thread is the newest again.
+	if err := box.q.TouchThread(ctx, db.TouchThreadParams{ID: id(send.Thread), At: at(now)}); err != nil {
+		return none, err
+	}
 	return box.closeSend(ctx, send, state, uuid.Nil, now)
 }
 

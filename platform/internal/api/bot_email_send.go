@@ -183,8 +183,7 @@ func (s *Server) AnswerBotEmailSend(w http.ResponseWriter, r *http.Request, orgS
 // emailReader holds a request to the session of the responsible person
 // or a reader. No role opens a bot's email, and whoever may not read it
 // is told nothing is there (garam's ADR-0482 decision 9). A bot's token
-// is no session and reads nothing yet: garam does not read who asked in
-// its run.
+// is no session: these routes take none yet.
 func (s *Server) emailReader(r *http.Request, o, bot grn.GRN) (grn.GRN, error) {
 	var none grn.GRN
 	u, c, err := s.emailMember(r, o)

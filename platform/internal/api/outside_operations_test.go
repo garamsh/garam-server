@@ -92,6 +92,8 @@ func (rowsProducts) List(context.Context, grn.GRN) ([]product.Product, error) { 
 
 type rowsReaders struct{ agentemail.Mailboxes }
 
+func (rowsReaders) PolicyKnows(context.Context, grn.GRN) (bool, error) { return true, nil }
+
 func (rowsReaders) MayRead(context.Context, grn.GRN, grn.GRN, grn.GRN) (bool, error) {
 	return true, nil
 }
@@ -102,8 +104,8 @@ func (rowsEmail) Threads(context.Context, grn.GRN, grn.GRN, agentemail.Folder, l
 	return []agentemail.Thread{{ID: uuid.New()}}, nil
 }
 
-func (rowsEmail) Thread(context.Context, grn.GRN, grn.GRN, uuid.UUID, listfilter.Filter) (agentemail.Thread, []agentemail.Message, error) {
-	return agentemail.Thread{ID: uuid.New()}, nil, nil
+func (rowsEmail) Thread(context.Context, grn.GRN, grn.GRN, uuid.UUID, listfilter.Filter) (agentemail.Thread, []agentemail.Message, bool, error) {
+	return agentemail.Thread{ID: uuid.New()}, nil, false, nil
 }
 
 // rowsAsked is a request for each operation that says itself what of its

@@ -37,7 +37,9 @@ type Thread struct {
 type Attachment struct {
 	Number     int
 	Name, Type string
-	Size       int64
+	// Size is of its content, where Sized says that it is known.
+	Size  int64
+	Sized bool
 	// Kept says that its content can be read.
 	Kept bool
 }
@@ -60,6 +62,10 @@ type Message struct {
 	Spam          bool
 }
 
+// ThreadPageBytes bounds what is sealed of the emails of one page of a
+// thread; a page has one email at least.
+const ThreadPageBytes = 4 << 20
+
 // Folder is which of a bot's email a request is for.
 type Folder struct {
 	// Spam lists the spam folder in place of the threads.
@@ -72,6 +78,8 @@ type Reading interface {
 	// Threads lists a bot's threads, the newest first.
 	Threads(ctx context.Context, org, bot grn.GRN, folder Folder, page listfilter.Filter) ([]Thread, error)
 	// Thread reads one thread with what came and went in it, the oldest
-	// first. It is ErrNoThread where the bot has none such.
-	Thread(ctx context.Context, org, bot grn.GRN, thread uuid.UUID, page listfilter.Filter) (Thread, []Message, error)
+	// first. It is ErrNoThread where the bot has none such. It answers
+	// true where it stopped short of the page for ThreadPageBytes.
+	Thread(ctx context.Context, org, bot grn.GRN, thread uuid.UUID,
+		page listfilter.Filter) (Thread, []Message, bool, error)
 }

@@ -87,7 +87,7 @@ func (s *Server) GetBotEmailThread(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	one, messages, err := s.emailReading.Thread(r.Context(), o, bot, id, page.Filter())
+	one, messages, short, err := s.emailReading.Thread(r.Context(), o, bot, id, page.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
@@ -99,6 +99,12 @@ func (s *Server) GetBotEmailThread(w http.ResponseWriter, r *http.Request, orgSl
 	messages, next := listfilter.Cut(messages, page, func(m agentemail.Message) listfilter.Cursor {
 		return listfilter.At(m.At, m.ID.String())
 	})
+	// A page that stopped short for its size has more after it.
+	if short && len(messages) > 0 {
+		last := messages[len(messages)-1]
+		token := listfilter.At(last.At, last.ID.String()).Token()
+		next = &token
+	}
 	out := apigen.EmailThreadDetail{
 		Thread: emailThread(one), Emails: make([]apigen.Email, 0, len(messages)), NextPageToken: next,
 	}
@@ -127,6 +133,24 @@ func (s *Server) emailThreadReader(r *http.Request, o, bot grn.GRN) error {
 		if u.BotRun == "" || s.runs == nil {
 			return agentemail.ErrNoThread
 		}
+		if s.emailRecipients == nil {
+			return agentemail.ErrUnconfigured
+		}
+		// The bot is asked too, with its owner where it has one, so that
+		// a rule that forbids it holds whoever asked (garam ADR-0482
+		// decision 17).
+		q := partiesOf(u)
+		q.Action = org.ActionEmailRead
+		if q.Resource, err = s.emailResource(r.Context(), o, bot); err != nil {
+			return err
+		}
+		allowed, err := s.decides(r, q)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return agentemail.ErrNoThread
+		}
 		askers, err := s.runs.Askers(r.Context(), u.BotRun)
 		if err != nil {
 			return err
@@ -137,9 +161,6 @@ func (s *Server) emailThreadReader(r *http.Request, o, bot grn.GRN) error {
 				return agentemail.ErrNoThread
 			}
 			readers = append(readers, person)
-		}
-		if s.emailRecipients == nil {
-			return agentemail.ErrUnconfigured
 		}
 	} else {
 		u, _, err := s.emailMember(r, o)
@@ -169,8 +190,12 @@ func (s *Server) mayReadEmail(ctx context.Context, o, bot grn.GRN, readers []grn
 	if err != nil || !may {
 		return false, err
 	}
+	resource, err := s.emailResource(ctx, o, bot)
+	if err != nil {
+		return false, err
+	}
 	for _, reader := range readers {
-		q := policydecision.Question{Subject: reader, Action: org.ActionEmailRead, Resource: bot}
+		q := policydecision.Question{Subject: reader, Action: org.ActionEmailRead, Resource: resource}
 		d, err := s.decisions.Evaluate(ctx, q)
 		if err != nil {
 			return false, s.issuer.Undecided(ctx, q, err)
@@ -180,6 +205,17 @@ func (s *Server) mayReadEmail(ctx context.Context, o, bot grn.GRN, readers []grn
 		}
 	}
 	return true, nil
+}
+
+// emailResource is what the policy is asked about for a bot's email: the
+// bot, and the organization where garam's rows say the policy is told of
+// no such bot, which it would refuse whoever asked. Its email stays.
+func (s *Server) emailResource(ctx context.Context, o, bot grn.GRN) (grn.GRN, error) {
+	known, err := s.emailRecipients.PolicyKnows(ctx, bot)
+	if err != nil || known {
+		return bot, err
+	}
+	return o, nil
 }
 
 func emailThread(t agentemail.Thread) apigen.EmailThread {
@@ -253,9 +289,12 @@ func emailMessage(m agentemail.Message) apigen.Email {
 	}
 	attachments := make([]apigen.EmailAttachment, 0, len(m.Attachments))
 	for _, a := range m.Attachments {
-		attachments = append(attachments, apigen.EmailAttachment{
-			Id: strconv.Itoa(a.Number), Name: &a.Name, Type: &a.Type, Size: &a.Size, Kept: &a.Kept,
-		})
+		one := apigen.EmailAttachment{Id: strconv.Itoa(a.Number), Name: &a.Name, Type: &a.Type, Kept: &a.Kept}
+		// The size of what was not stored is not known.
+		if a.Sized {
+			one.Size = &a.Size
+		}
+		attachments = append(attachments, one)
 	}
 	out.Attachments = &attachments
 	return out

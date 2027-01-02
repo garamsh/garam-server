@@ -35,13 +35,9 @@ func (s *Sends) Threads(ctx context.Context, org, bot grn.GRN, folder agentemail
 		if err != nil {
 			return err
 		}
-		out = make([]agentemail.Thread, 0, len(rows))
-		for _, row := range rows {
-			one, err := box.listed(ctx, row, all)
-			if err != nil {
-				return err
-			}
-			out = append(out, one)
+		out, err = box.listed(ctx, rows, folder.Spam, all)
+		if err != nil {
+			return err
 		}
 		return nil
 	})
@@ -50,18 +46,19 @@ func (s *Sends) Threads(ctx context.Context, org, bot grn.GRN, folder agentemail
 
 // Thread implements agentemail.Reading.
 func (s *Sends) Thread(ctx context.Context, org, bot grn.GRN, thread uuid.UUID,
-	page listfilter.Filter) (agentemail.Thread, []agentemail.Message, error) {
+	page listfilter.Filter) (agentemail.Thread, []agentemail.Message, bool, error) {
 	var out agentemail.Thread
 	var messages []agentemail.Message
+	var short bool
 	params := db.ThreadEmailsParams{OrgGrn: org.String(), Thread: id(thread), Most: int32(page.Limit)}
 	var err error
 	if params.AfterAt, params.AfterID, err = after(page.After); err != nil {
-		return out, nil, err
+		return out, nil, false, err
 	}
 	err = s.read(ctx, org, bot, "read an email thread", func(box mailbox, all []agentemail.Address) error {
 		// A thread of spam alone is in the spam folder.
 		var row db.ReadThreadsRow
-		found := false
+		found, folder := false, false
 		for _, spam := range []bool{false, true} {
 			rows, err := box.q.ReadThreads(ctx, db.ReadThreadsParams{
 				OrgGrn: org.String(), BotGrn: bot.String(), Thread: id(thread), Spam: spam, Most: 1,
@@ -70,32 +67,43 @@ func (s *Sends) Thread(ctx context.Context, org, bot grn.GRN, thread uuid.UUID,
 				return err
 			}
 			if len(rows) > 0 {
-				row, found = rows[0], true
+				row, found, folder = rows[0], true, spam
 				break
 			}
 		}
 		if !found {
 			return agentemail.ErrNoThread
 		}
-		var err error
-		if out, err = box.listed(ctx, row, all); err != nil {
+		listed, err := box.listed(ctx, []db.ReadThreadsRow{row}, folder, all)
+		if err != nil {
 			return err
 		}
+		out = listed[0]
 		went, err := box.q.ThreadEmails(ctx, params)
 		if err != nil {
 			return err
 		}
 		messages = make([]agentemail.Message, 0, len(went))
+		var size int64
 		for _, w := range went {
+			if size += w.Size; size > agentemail.ThreadPageBytes && len(messages) > 0 {
+				short = true
+				break
+			}
 			one, err := box.message(ctx, w.Of.Bytes, w.Sent, all)
+			// One deleted for its age since it was listed is left out.
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
 			if err != nil {
 				return err
 			}
+			one.At = w.At.Time
 			messages = append(messages, one)
 		}
 		return nil
 	})
-	return out, messages, err
+	return out, messages, short, err
 }
 
 // after is a cursor as a query compares to it.
@@ -114,40 +122,80 @@ func after(c listfilter.Cursor) (pgtype.Timestamptz, pgtype.UUID, error) {
 	return at(t), id(of), nil
 }
 
-// listed is a thread as a list shows it: its subject is the oldest
-// email's, and whom it is with the newest's.
-func (m mailbox) listed(ctx context.Context, row db.ReadThreadsRow, all []agentemail.Address) (agentemail.Thread, error) {
-	out := agentemail.Thread{ID: row.ID.Bytes, LastAt: row.LastAt.Time, Count: int(row.Count), Waiting: row.Waiting}
-	went, err := m.q.ThreadEmails(ctx, db.ThreadEmailsParams{OrgGrn: m.org.String(), Thread: row.ID, Most: maxThreadEnds})
-	if err != nil || len(went) == 0 {
-		return out, err
+// listed are threads as a list shows them in a folder: the subject is
+// the oldest email's, and whom it is with the newest's. It is one query
+// however many threads there are, and opens two of each at most.
+func (m mailbox) listed(ctx context.Context, rows []db.ReadThreadsRow, spam bool,
+	all []agentemail.Address) ([]agentemail.Thread, error) {
+	threads := make([]pgtype.UUID, len(rows))
+	for i, row := range rows {
+		threads[i] = row.ID
 	}
-	first, err := m.message(ctx, went[0].Of.Bytes, went[0].Sent, all)
+	ends, err := m.q.ThreadEnds(ctx, db.ThreadEndsParams{OrgGrn: m.org.String(), Threads: threads, Spam: spam})
 	if err != nil {
-		return out, err
+		return nil, err
 	}
-	out.Subject = first.Subject
-	last := first
-	if n := len(went) - 1; n > 0 {
-		if last, err = m.message(ctx, went[n].Of.Bytes, went[n].Sent, all); err != nil {
-			return out, err
+	of := map[pgtype.UUID][]db.ThreadEndsRow{}
+	for _, end := range ends {
+		of[end.ThreadID] = append(of[end.ThreadID], end)
+	}
+	out := make([]agentemail.Thread, 0, len(rows))
+	for _, row := range rows {
+		one := agentemail.Thread{ID: row.ID.Bytes, LastAt: row.LastAt.Time, Count: int(row.Count), Waiting: row.Waiting}
+		if mine := of[row.ID]; len(mine) > 0 {
+			first, err := m.end(ctx, mine[0])
+			if err != nil {
+				return nil, err
+			}
+			last := first
+			if len(mine) > 1 {
+				if last, err = m.end(ctx, mine[len(mine)-1]); err != nil {
+					return nil, err
+				}
+			}
+			one.Subject = first.subject
+			for _, a := range last.with {
+				if !slices.ContainsFunc(all, func(own agentemail.Address) bool { return strings.EqualFold(own.Address, a.Address) }) {
+					one.With = append(one.With, a)
+				}
+			}
 		}
-	}
-	with := last.To
-	if last.Send == uuid.Nil && last.From != nil {
-		with = []letter.Address{*last.From}
-	}
-	for _, a := range slices.Concat(with, last.Cc) {
-		if !slices.ContainsFunc(all, func(own agentemail.Address) bool { return strings.EqualFold(own.Address, a.Address) }) {
-			out.With = append(out.With, a)
-		}
+		out = append(out, one)
 	}
 	return out, nil
 }
 
-// maxThreadEnds bounds what is looked through for the two ends of a
-// thread.
-const maxThreadEnds = 1000
+// threadEnd is what a list takes from one end of a thread.
+type threadEnd struct {
+	subject string
+	with    []letter.Address
+}
+
+// end opens one end of a thread, without what is attached to it.
+func (m mailbox) end(ctx context.Context, row db.ThreadEndsRow) (threadEnd, error) {
+	var out threadEnd
+	if row.Sent {
+		var content agentemail.SendContent
+		if err := m.open(ctx, row.Of.Bytes, agentemail.ColumnSend, row.KeyVersion, row.ContentSealed, &content); err != nil {
+			return out, err
+		}
+		out.subject = content.Subject
+		for _, to := range content.To {
+			out.with = append(out.with, letter.Address{Address: to})
+		}
+		return out, nil
+	}
+	var content said
+	if err := m.open(ctx, row.Of.Bytes, agentemail.ColumnEmail, row.KeyVersion, row.ContentSealed, &content); err != nil {
+		return out, err
+	}
+	out.subject, out.with = content.Subject, content.To
+	if len(content.From) > 0 {
+		out.with = content.From[:1]
+	}
+	out.with = slices.Concat(out.with, content.Cc)
+	return out, nil
+}
 
 // message is one email that came or went, opened.
 func (m mailbox) message(ctx context.Context, of uuid.UUID, sent bool, all []agentemail.Address) (agentemail.Message, error) {
@@ -181,10 +229,11 @@ func (m mailbox) message(ctx context.Context, of uuid.UUID, sent bool, all []age
 	for _, a := range rows {
 		kept[int(a.Number)] = a.Size
 	}
+	// What came is not said to be kept until there is a way to read it.
 	for i, named := range content.Attachments {
 		size, has := kept[i]
 		out.Attachments = append(out.Attachments, agentemail.Attachment{
-			Number: i, Name: named.Name, Type: named.Type, Size: size, Kept: has,
+			Number: i, Name: named.Name, Type: named.Type, Size: size, Sized: has,
 		})
 	}
 	return out, nil
@@ -210,12 +259,9 @@ func (m mailbox) wentOut(ctx context.Context, key uuid.UUID, all []agentemail.Ad
 	for _, to := range send.Content.To {
 		out.To = append(out.To, letter.Address{Address: to})
 	}
-	if send.Content.ReplyTo != "" {
-		out.ReplyTo = &letter.Address{Address: send.Content.ReplyTo}
-	}
 	for _, f := range send.Files {
 		out.Attachments = append(out.Attachments, agentemail.Attachment{
-			Number: f.Number, Name: f.Name, Type: f.Type, Size: f.Size, Kept: true,
+			Number: f.Number, Name: f.Name, Type: f.Type, Size: f.Size, Sized: true, Kept: true,
 		})
 	}
 	return out, nil
