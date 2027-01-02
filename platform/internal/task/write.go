@@ -24,6 +24,8 @@ type Draft struct {
 	// Helpers are members, bots or the addresses of seats a bot is in
 	// (garam ADR-0521).
 	Helpers []string
+	// MadeIn is the ID of the page it is made in, which its maker writes.
+	MadeIn string
 	// RequestedBy is the one the maker asks for: the owner a personal bot
 	// gives it for, or the one person of the turns an organization's bot
 	// holds. Empty is the maker.
@@ -53,6 +55,7 @@ type draftSaid struct {
 	Ask         *questionAsk `json:"ask,omitempty"`
 	Links       []string     `json:"links,omitempty"`
 	Helpers     []string     `json:"helpers,omitempty"`
+	MadeIn      string       `json:"madeIn,omitempty"`
 }
 
 type (
@@ -73,7 +76,7 @@ func (d Draft) Digest() string {
 	said := draftSaid{
 		Title: d.Title, Text: d.Text, Due: d.Due, Origin: d.Origin,
 		Assignee: d.Assignee, Accountable: d.Accountable, RequestedBy: d.RequestedBy,
-		Helpers: d.Helpers,
+		Helpers: d.Helpers, MadeIn: d.MadeIn,
 	}
 	if d.Ask != nil {
 		ask := questionAsk{Text: d.Ask.Text}
@@ -111,7 +114,7 @@ func AsMade(made Record, move Moved, by Actor, d Draft) (State, error) {
 		Record: Record{
 			Org: made.Org, ID: made.ID, Version: 1, MadeAt: made.MadeAt, MovedAt: made.MadeAt,
 			Head: Head{Title: d.Title, Due: d.Due, Origin: d.Origin, Task: t}, Text: d.Text,
-			Links: d.Links,
+			Links: d.Links, MadeIn: d.MadeIn,
 		},
 		Last: Moved{ID: move.ID, Kind: MovedAssign, By: by.ID, At: move.At, Status: t.Status, To: assignee},
 	}, nil

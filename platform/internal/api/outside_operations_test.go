@@ -160,6 +160,7 @@ var rowsAsked = map[string]string{
 	"GET /bots/{bot}/finished-tasks":                                        ``,
 	"GET /bots/{bot}/inbox":                                                 ``,
 	"POST /links/preview":                                                   `{"links":["grn:ORG/iam/document/PAGE"]}`,
+	"GET /page-tasks?page=PAGE":                                             ``,
 	"GET /tasks/{task}":                                                     ``,
 	"PATCH /tasks/{task}":                                                   `{"version":1,"title":"Count"}`,
 	"POST /tasks":                                                           `{"id":"NEW","title":"Count","assignee":"PERSON"}`,

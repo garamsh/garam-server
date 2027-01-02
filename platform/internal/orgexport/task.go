@@ -18,6 +18,7 @@ type Task struct {
 	Next        string         `json:"next,omitempty"`
 	RequestedBy string         `json:"requestedBy,omitempty"`
 	Origin      string         `json:"origin,omitempty"`
+	MadeIn      string         `json:"madeIn,omitempty"`
 	MadeAt      time.Time      `json:"madeAt"`
 	MovedAt     time.Time      `json:"movedAt"`
 	DoneAt      *time.Time     `json:"doneAt,omitempty"`

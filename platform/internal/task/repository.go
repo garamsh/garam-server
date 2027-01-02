@@ -51,6 +51,10 @@ type Repository interface {
 	// Those answers the tasks of ids that viewer is in, in the order
 	// asked. It says nothing of the others.
 	Those(ctx context.Context, org grn.GRN, viewer string, ids []string) ([]State, error)
+	// MadeIn answers at most max tasks made in page, the oldest first,
+	// from after the place given, whoever is in them: the caller asks
+	// whether viewer reads the page, and answers no more than their lines.
+	MadeIn(ctx context.Context, org grn.GRN, viewer, page string, after *Place, max int) ([]State, error)
 	// Linking answers at most max tasks viewer is in that link target,
 	// the latest move first, from after the place given.
 	Linking(ctx context.Context, org grn.GRN, viewer, target string, after *Place, max int) ([]State, error)

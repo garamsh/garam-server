@@ -67,6 +67,9 @@ type Record struct {
 	Text    string
 	// Links are what it links, the first added first.
 	Links []Link
+	// MadeIn is the ID of the page it was made in, empty where it was made
+	// in none (garam ADR-0521).
+	MadeIn string
 	// Readers are those added to read beside its parties.
 	Readers []string
 	// Comments is how many it holds.

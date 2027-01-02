@@ -546,6 +546,10 @@ func (s *runTasks) Linking(context.Context, grn.GRN, string, string, *task.Place
 	return s.listed, nil
 }
 
+func (s *runTasks) MadeIn(context.Context, grn.GRN, string, string, *task.Place, int) ([]task.State, error) {
+	return s.listed, nil
+}
+
 func (s *runTasks) List(context.Context, grn.GRN, task.Listing) (task.Listed, error) {
 	return task.Listed{Tasks: s.listed}, nil
 }

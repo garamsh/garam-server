@@ -17696,6 +17696,18 @@ type WriteOperatorDelegationParams struct {
 	ContractVersion ContractVersion `json:"Garam-Contract-Version"`
 }
 
+// ListPageTasksParams defines parameters for ListPageTasks.
+type ListPageTasksParams struct {
+	// Page The page's ID.
+	Page string `form:"page" json:"page"`
+
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ExplainPermissionParams defines parameters for ExplainPermission.
 type ExplainPermissionParams struct {
 	// Action The action asked about.
@@ -20263,6 +20275,9 @@ type ServerInterface interface {
 	// SetOperatorManager Link a control service to its cluster manager, once. Requires `iam:operator.register`.
 	// (PUT /v1/orgs/{org}/operators/{operator}/manager)
 	SetOperatorManager(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug)
+	// ListPageTasks Read the lines of the tasks made in a page. Requires reading the page.
+	// (GET /v1/orgs/{org}/page-tasks)
+	ListPageTasks(w http.ResponseWriter, r *http.Request, org Org, params ListPageTasksParams)
 	// CheckPermissions Ask whether the signed-in caller may take each of a list of actions. Requires membership.
 	// (POST /v1/orgs/{org}/permission-checks)
 	CheckPermissions(w http.ResponseWriter, r *http.Request, org Org)
@@ -36835,6 +36850,74 @@ func (siw *ServerInterfaceWrapper) SetOperatorManager(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListPageTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListPageTasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPageTasksParams
+
+	// ------------- Required query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPageTasks(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CheckPermissions operation middleware
 func (siw *ServerInterfaceWrapper) CheckPermissions(w http.ResponseWriter, r *http.Request) {
 
@@ -45027,6 +45110,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/sends/{send}/answer", wrapper.AnswerBotEmailSend)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/inbox", wrapper.ListBotInbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/inbox", wrapper.MarkBotInbox)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/page-tasks", wrapper.ListPageTasks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/links/preview", wrapper.PreviewLinks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/links/preview", wrapper.PreviewMyLinks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/services", wrapper.ListOrgServices)

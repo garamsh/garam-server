@@ -378,9 +378,13 @@ func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]
 	if err != nil {
 		return nil, err
 	}
+	pages := s.madeInRead(r, c, tasks)
 	out := make([]apigen.Task, 0, len(tasks))
 	for _, t := range tasks {
 		one := v.task(t, c.org.Identifier, o.Name, mayWrite)
+		if pages[t.MadeIn] {
+			one.MadeIn = &t.MadeIn
+		}
 		one.Start = startOf(t, starts[t.ID])
 		out = append(out, one)
 	}
@@ -577,6 +581,12 @@ func (s *Server) CreateTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 	if d.Origin, err = s.taskOrigin(r, c, chatQuery(body.Origin)); err != nil {
 		writeError(w, err)
 		return
+	}
+	if body.MadeIn != nil {
+		if d.MadeIn, err = s.writtenPage(r, c, *body.MadeIn); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	if d.Asker, err = s.taskAsker(r, c, by); err != nil {
 		writeError(w, err)

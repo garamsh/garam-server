@@ -79,6 +79,7 @@ func (o ofOrg) tasks(ctx context.Context, viewer string, ids []uuid.UUID) ([]tas
 		rows[r.ID.Bytes] = db.LockTaskRow{
 			Version: r.Version, MadeAt: r.MadeAt, MovedAt: r.MovedAt, DoneAt: r.DoneAt,
 			Head: r.Head, Text: r.Text, KeyVersion: r.KeyVersion, Outside: r.Outside,
+			MadeIn: r.MadeIn,
 		}
 	}
 	for _, id := range ids {
@@ -94,6 +95,30 @@ func (o ofOrg) tasks(ctx context.Context, viewer string, ids []uuid.UUID) ([]tas
 			return nil, err
 		}
 		out = append(out, state)
+	}
+	return out, nil
+}
+
+// MadeIn implements task.Repository.
+func (s *Store) MadeIn(ctx context.Context, org grn.GRN, viewer, page string, after *task.Place, max int) ([]task.State, error) {
+	afterAt, afterID, err := at(after)
+	if err != nil {
+		return nil, err
+	}
+	var out []task.State
+	err = s.reading(ctx, org, viewer, "read the tasks made in a page", func(o ofOrg) error {
+		rows, err := o.q.ListMadeIn(ctx, db.ListMadeInParams{
+			OrgGrn: org.String(), MadeIn: pageID(page), AfterAt: afterAt, AfterID: afterID, Most: int32(max),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "read the tasks made in a page", nil, nil)
+		}
+		// The page's readers see the line, whoever is in the task.
+		out, err = o.tasks(ctx, "", ids(rows))
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }

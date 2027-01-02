@@ -187,6 +187,9 @@ func (t onTask) assemble(ctx context.Context, row db.LockTaskRow, parts *taskPar
 	if row.DoneAt.Valid {
 		out.DoneAt = &row.DoneAt.Time
 	}
+	if row.MadeIn.Valid {
+		out.MadeIn = uuid.UUID(row.MadeIn.Bytes).String()
+	}
 	if err := addPeople(&out, parts.people); err != nil {
 		return task.State{}, err
 	}
@@ -762,7 +765,7 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 			return err
 		}
 		if err := t.q.InsertTask(ctx, db.InsertTaskParams{
-			OrgGrn: t.org(), ID: t.id(), Head: head, Text: text, KeyVersion: version,
+			OrgGrn: t.org(), ID: t.id(), Head: head, Text: text, KeyVersion: version, MadeIn: pageID(d.MadeIn),
 		}); err != nil {
 			return errorx.Wrap(err, "make a task")
 		}
@@ -1297,4 +1300,14 @@ func (s *Store) Open(ctx context.Context, org grn.GRN) error {
 		}
 		return nil
 	})
+}
+
+// pageID is the page a task is made in as its column holds it, null where
+// it was made in none.
+func pageID(id string) pgtype.UUID {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		return pgtype.UUID{}
+	}
+	return uid(parsed)
 }

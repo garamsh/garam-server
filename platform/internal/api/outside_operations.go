@@ -67,6 +67,7 @@ var botOperations = map[string]gives{
 	"GET /v1/orgs/{org}/bots/{bot}/tasks":                            givesRows,
 	"GET /v1/orgs/{org}/bots/{bot}/inbox":                            givesRows,
 	"GET /v1/orgs/{org}/tasks/{task}":                                givesRows,
+	"GET /v1/orgs/{org}/page-tasks":                                  givesRows,
 	"PATCH /v1/orgs/{org}/tasks/{task}":                              givesRows,
 	"POST /v1/orgs/{org}/tasks":                                      givesRows,
 	"PUT /v1/orgs/{org}/tasks/{task}/readers":                        givesRows,
@@ -290,6 +291,7 @@ var heldOperations = map[string]holds{
 
 	// The policy service decides, and is asked of who asked.
 	"GET /v1/orgs/{org}/cowork/pages":                                       heldByPolicy,
+	"GET /v1/orgs/{org}/page-tasks":                                         heldByPolicy,
 	"POST /v1/orgs/{org}/cowork/pages":                                      heldByPolicy,
 	"GET /v1/orgs/{org}/cowork/pages/{page}":                                heldByPolicy,
 	"PATCH /v1/orgs/{org}/cowork/pages/{page}":                              heldByPolicy,

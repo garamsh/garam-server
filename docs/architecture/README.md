@@ -3640,3 +3640,6 @@ ADRs:
   — a task's helpers are kept in its sealed head and are parties of it,
   a join and a leave are moves, and a write that leaves a bot nothing to
   do stops its runs; amends 0470; accepted, built
+- [0508](./adr/0508-a-tasks-page-is-written-once-and-its-line-is-asked-of-the-page-at-every-read.md)
+  — the page a task is made in is written once, and its line is answered
+  to whoever reads the page at that read; accepted, built

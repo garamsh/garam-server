@@ -151,7 +151,7 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 	execSQL(t, w.pool, `DELETE FROM tasks WHERE org_grn = $1`, w.org.String())
 	tasks := taskpg.New(w.store.Scoped(seal.Tasks))
 	ada, bob := task.Actor{ID: w.owner.String()}, task.Actor{ID: w.sender.String()}
-	made, err := tasks.Make(ctx, w.org, ada, task.Draft{ID: uuid.NewString(), Title: word + " errand", Text: word + " what to do", Assignee: bob.ID})
+	made, err := tasks.Make(ctx, w.org, ada, task.Draft{ID: uuid.NewString(), Title: word + " errand", Text: word + " what to do", Assignee: bob.ID, MadeIn: w.child})
 	require.NoError(t, err)
 	asked, err := tasks.Move(ctx, w.org, bob, made.ID, task.Step{Move: rules.MoveAsk, Over: made.Last.ID, Note: word + " step", Ask: &rules.Question{Text: word + " which"}})
 	require.NoError(t, err)

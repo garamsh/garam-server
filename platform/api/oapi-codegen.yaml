@@ -22,6 +22,5 @@ output-options:
     - listBotEmailRunPages
     - listBotForgets
     - listEmailAddresses
-    - listPageTasks
     - restoreBotEmail
     - setBotAutomationPages

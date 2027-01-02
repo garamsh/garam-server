@@ -20,22 +20,23 @@ ORDER BY m.seq
 LIMIT 1;
 
 -- name: LockTask :one
-SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside, made_in FROM tasks
 WHERE org_grn = @org_grn AND id = @id FOR UPDATE;
 
 -- name: ShareTask :one
 -- Holds a task as it is while it is read.
-SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside, made_in FROM tasks
 WHERE org_grn = @org_grn AND id = @id FOR SHARE;
 
 -- name: SeeTask :one
 -- ShareTask where the transaction reads at one instant, which needs no
 -- hold.
-SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside, made_in FROM tasks
 WHERE org_grn = @org_grn AND id = @id;
 
 -- name: InsertTask :exec
-INSERT INTO tasks (org_grn, id, head, text, key_version) VALUES (@org_grn, @id, @head, @text, @key_version);
+INSERT INTO tasks (org_grn, id, head, text, key_version, made_in)
+VALUES (@org_grn, @id, @head, @text, @key_version, sqlc.narg('made_in'));
 
 -- name: UpdateTask :exec
 -- Both sealed columns are written, since a row names one key version.
@@ -429,8 +430,17 @@ WHERE id = ANY(@ids::uuid[]);
 -- for holding more of them.
 
 -- name: GetTasks :many
-SELECT id, version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+SELECT id, version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside, made_in FROM tasks
 WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
+
+-- name: ListMadeIn :many
+-- The tasks made in a page, the oldest first, from after the place given.
+SELECT id FROM tasks
+WHERE org_grn = @org_grn AND made_in = @made_in
+    AND (sqlc.narg('after_at')::timestamptz IS NULL
+        OR (made_at, id) > (sqlc.narg('after_at')::timestamptz, sqlc.narg('after_id')::uuid))
+ORDER BY made_at, id
+LIMIT @most;
 
 -- name: TasksPeople :many
 -- TaskPeople of each of the tasks given.

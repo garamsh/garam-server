@@ -855,7 +855,7 @@ func (q *Queries) GetTaskErrandQuestion(ctx context.Context, arg GetTaskErrandQu
 
 const getTasks = `-- name: GetTasks :many
 
-SELECT id, version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+SELECT id, version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside, made_in FROM tasks
 WHERE org_grn = $1 AND id = ANY($2::uuid[])
 `
 
@@ -874,6 +874,7 @@ type GetTasksRow struct {
 	Text       []byte
 	KeyVersion int32
 	Outside    bool
+	MadeIn     pgtype.UUID
 }
 
 // The reads of many tasks at once, so that a list asks no more queries
@@ -897,6 +898,7 @@ func (q *Queries) GetTasks(ctx context.Context, arg GetTasksParams) ([]GetTasksR
 			&i.Text,
 			&i.KeyVersion,
 			&i.Outside,
+			&i.MadeIn,
 		); err != nil {
 			return nil, err
 		}
@@ -1481,7 +1483,8 @@ func (q *Queries) InsertQuestion(ctx context.Context, arg InsertQuestionParams) 
 }
 
 const insertTask = `-- name: InsertTask :exec
-INSERT INTO tasks (org_grn, id, head, text, key_version) VALUES ($1, $2, $3, $4, $5)
+INSERT INTO tasks (org_grn, id, head, text, key_version, made_in)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type InsertTaskParams struct {
@@ -1490,6 +1493,7 @@ type InsertTaskParams struct {
 	Head       []byte
 	Text       []byte
 	KeyVersion int32
+	MadeIn     pgtype.UUID
 }
 
 func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) error {
@@ -1499,6 +1503,7 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) error {
 		arg.Head,
 		arg.Text,
 		arg.KeyVersion,
+		arg.MadeIn,
 	)
 	return err
 }
@@ -2525,6 +2530,50 @@ func (q *Queries) ListLinks(ctx context.Context, arg ListLinksParams) ([]ListLin
 	return items, nil
 }
 
+const listMadeIn = `-- name: ListMadeIn :many
+SELECT id FROM tasks
+WHERE org_grn = $1 AND made_in = $2
+    AND ($3::timestamptz IS NULL
+        OR (made_at, id) > ($3::timestamptz, $4::uuid))
+ORDER BY made_at, id
+LIMIT $5
+`
+
+type ListMadeInParams struct {
+	OrgGrn  string
+	MadeIn  pgtype.UUID
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+}
+
+// The tasks made in a page, the oldest first, from after the place given.
+func (q *Queries) ListMadeIn(ctx context.Context, arg ListMadeInParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listMadeIn,
+		arg.OrgGrn,
+		arg.MadeIn,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMoves = `-- name: ListMoves :many
 SELECT m.id, m.by_grn, m.at, m.said, m.key_version FROM task_moves m
 WHERE m.org_grn = $1 AND m.task_id = $2
@@ -2960,7 +3009,7 @@ func (q *Queries) LockInboxRows(ctx context.Context, arg LockInboxRowsParams) ([
 }
 
 const lockTask = `-- name: LockTask :one
-SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside, made_in FROM tasks
 WHERE org_grn = $1 AND id = $2 FOR UPDATE
 `
 
@@ -2978,6 +3027,7 @@ type LockTaskRow struct {
 	Text       []byte
 	KeyVersion int32
 	Outside    bool
+	MadeIn     pgtype.UUID
 }
 
 func (q *Queries) LockTask(ctx context.Context, arg LockTaskParams) (LockTaskRow, error) {
@@ -2992,6 +3042,7 @@ func (q *Queries) LockTask(ctx context.Context, arg LockTaskParams) (LockTaskRow
 		&i.Text,
 		&i.KeyVersion,
 		&i.Outside,
+		&i.MadeIn,
 	)
 	return i, err
 }
@@ -3603,7 +3654,7 @@ func (q *Queries) SeatParty(ctx context.Context, arg SeatPartyParams) (SeatParty
 }
 
 const seeTask = `-- name: SeeTask :one
-SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside, made_in FROM tasks
 WHERE org_grn = $1 AND id = $2
 `
 
@@ -3621,6 +3672,7 @@ type SeeTaskRow struct {
 	Text       []byte
 	KeyVersion int32
 	Outside    bool
+	MadeIn     pgtype.UUID
 }
 
 // ShareTask where the transaction reads at one instant, which needs no
@@ -3637,12 +3689,13 @@ func (q *Queries) SeeTask(ctx context.Context, arg SeeTaskParams) (SeeTaskRow, e
 		&i.Text,
 		&i.KeyVersion,
 		&i.Outside,
+		&i.MadeIn,
 	)
 	return i, err
 }
 
 const shareTask = `-- name: ShareTask :one
-SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside, made_in FROM tasks
 WHERE org_grn = $1 AND id = $2 FOR SHARE
 `
 
@@ -3660,6 +3713,7 @@ type ShareTaskRow struct {
 	Text       []byte
 	KeyVersion int32
 	Outside    bool
+	MadeIn     pgtype.UUID
 }
 
 // Holds a task as it is while it is read.
@@ -3675,6 +3729,7 @@ func (q *Queries) ShareTask(ctx context.Context, arg ShareTaskParams) (ShareTask
 		&i.Text,
 		&i.KeyVersion,
 		&i.Outside,
+		&i.MadeIn,
 	)
 	return i, err
 }

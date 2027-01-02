@@ -1119,6 +1119,14 @@ page nothing narrows, and that what a page says is sealed
   its own with its own rights. A write that ends the task, gives it on,
   deletes it or takes a bot off stops that bot's runs, and giving it on
   starts no helper again. The organization's data file names them.
+- **A task made in a page shows its line to the page's readers** (garam
+  ADR-0521,
+  [ADR-0508](./adr/0508-a-tasks-page-is-written-once-and-its-line-is-asked-of-the-page-at-every-read.md)).
+  `createTask` takes `madeIn` from who may write the page, once.
+  `GET /v1/orgs/{org}/page-tasks` answers title, assignee, helpers,
+  status and due date to whoever reads the page at that call, and a task
+  says `madeIn` to them alone. A link or an origin adds nothing to the
+  list.
 - **Links are previewed as they are now** (garam ADR-0475 decision 14).
   `POST /v1/orgs/{org}/links/preview` answers a page of the
   organization to who may read it and a task to who is in it, and

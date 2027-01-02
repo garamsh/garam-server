@@ -517,6 +517,7 @@ tasks/*.json .doneAt
 tasks/*.json .id
 tasks/*.json .links
 tasks/*.json .madeAt
+tasks/*.json .madeIn
 tasks/*.json .movedAt
 tasks/*.json .moves
 tasks/*.json .moves[].at
