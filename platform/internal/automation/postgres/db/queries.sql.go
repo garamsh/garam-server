@@ -11,6 +11,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const automationOfRun = `-- name: AutomationOfRun :one
+SELECT r.org_grn, t.automation_id FROM bot_runs r LEFT JOIN bot_chat_turns t ON t.id = r.turn_id
+WHERE r.id = $1 AND r.bot_grn = $2 AND r.kind = 'automation'
+`
+
+type AutomationOfRunParams struct {
+	ID     pgtype.UUID
+	BotGrn string
+}
+
+type AutomationOfRunRow struct {
+	OrgGrn       string
+	AutomationID pgtype.UUID
+}
+
+// The automation that began a run of the bot, which may be gone since,
+// with the turn it was of. No row where none began it.
+func (q *Queries) AutomationOfRun(ctx context.Context, arg AutomationOfRunParams) (AutomationOfRunRow, error) {
+	row := q.db.QueryRow(ctx, automationOfRun, arg.ID, arg.BotGrn)
+	var i AutomationOfRunRow
+	err := row.Scan(&i.OrgGrn, &i.AutomationID)
+	return i, err
+}
+
 const delete = `-- name: Delete :exec
 DELETE FROM bot_automations WHERE id = $1
 `
@@ -47,6 +71,66 @@ func (q *Queries) DraftVersion(ctx context.Context, arg DraftVersionParams) (Dra
 	var i DraftVersionRow
 	err := row.Scan(&i.Version, &i.DraftedIn)
 	return i, err
+}
+
+const due = `-- name: Due :many
+SELECT a.id, a.org_grn, a.bot_grn, a.maker_grn, a.every, a.interval_n, a.at_time, a.days, a.time_zone, a.switched_on, a.off_because, a.due_at, a.ran_at, a.words, a.key_version, a.version, a.created_at, a.drafted_in, a.drafted_new FROM bot_automations a
+JOIN orgs o ON o.grn = a.org_grn
+LEFT JOIN bot_work_settings s ON s.org_grn = a.org_grn AND s.bot_grn = a.bot_grn
+WHERE a.switched_on AND a.due_at <= now() AND NOT o.bot_work_stopped AND coalesce(s.switched_on, true)
+  AND NOT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = a.org_grn AND d.erasing_at IS NOT NULL)
+  AND ($1::timestamptz IS NULL OR (a.due_at, a.id) > ($1::timestamptz, $2::uuid))
+ORDER BY a.due_at, a.id
+LIMIT $3::integer
+`
+
+type DueParams struct {
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+}
+
+// Those that are due and that no switch holds, the longest due first,
+// past the mark. One that is held stays due, so that the times it missed
+// are one.
+func (q *Queries) Due(ctx context.Context, arg DueParams) ([]BotAutomation, error) {
+	rows, err := q.db.Query(ctx, due, arg.AfterAt, arg.AfterID, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BotAutomation
+	for rows.Next() {
+		var i BotAutomation
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.BotGrn,
+			&i.MakerGrn,
+			&i.Every,
+			&i.IntervalN,
+			&i.AtTime,
+			&i.Days,
+			&i.TimeZone,
+			&i.SwitchedOn,
+			&i.OffBecause,
+			&i.DueAt,
+			&i.RanAt,
+			&i.Words,
+			&i.KeyVersion,
+			&i.Version,
+			&i.CreatedAt,
+			&i.DraftedIn,
+			&i.DraftedNew,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const find = `-- name: Find :one
@@ -186,6 +270,64 @@ func (q *Queries) HoldDraft(ctx context.Context, arg HoldDraftParams) (BotAutoma
 	return i, err
 }
 
+const holdDue = `-- name: HoldDue :one
+SELECT id, org_grn, bot_grn, maker_grn, every, interval_n, at_time, days, time_zone, switched_on, off_because, due_at, ran_at, words, key_version, version, created_at, drafted_in, drafted_new FROM bot_automations
+WHERE id = $1 AND version = $2 AND switched_on AND due_at <= now()
+FOR UPDATE SKIP LOCKED
+`
+
+type HoldDueParams struct {
+	ID      pgtype.UUID
+	Version int32
+}
+
+// One that is due as it was read. Another process that is at it has it.
+func (q *Queries) HoldDue(ctx context.Context, arg HoldDueParams) (BotAutomation, error) {
+	row := q.db.QueryRow(ctx, holdDue, arg.ID, arg.Version)
+	var i BotAutomation
+	err := row.Scan(
+		&i.ID,
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.MakerGrn,
+		&i.Every,
+		&i.IntervalN,
+		&i.AtTime,
+		&i.Days,
+		&i.TimeZone,
+		&i.SwitchedOn,
+		&i.OffBecause,
+		&i.DueAt,
+		&i.RanAt,
+		&i.Words,
+		&i.KeyVersion,
+		&i.Version,
+		&i.CreatedAt,
+		&i.DraftedIn,
+		&i.DraftedNew,
+	)
+	return i, err
+}
+
+const holdMaker = `-- name: HoldMaker :one
+SELECT (suspended_at IS NOT NULL)::boolean AS suspended FROM org_members
+WHERE org_grn = $1 AND user_grn = $2
+FOR SHARE
+`
+
+type HoldMakerParams struct {
+	OrgGrn   string
+	MakerGrn string
+}
+
+// Holds how the maker stands in the organization until the transaction ends.
+func (q *Queries) HoldMaker(ctx context.Context, arg HoldMakerParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdMaker, arg.OrgGrn, arg.MakerGrn)
+	var suspended bool
+	err := row.Scan(&suspended)
+	return suspended, err
+}
+
 const holdMakersTurn = `-- name: HoldMakersTurn :one
 SELECT (r.kind = 'chat' AND NOT r.outside AND r.ended_at IS NULL AND r.stop_at IS NULL
     AND (SELECT array_agg(a.who_grn) FROM bot_run_askers a WHERE a.run_id = r.id) = ARRAY[$1::text])::boolean
@@ -276,6 +418,21 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) (BotAutomation, 
 		&i.DraftedNew,
 	)
 	return i, err
+}
+
+const lastWaits = `-- name: LastWaits :one
+SELECT EXISTS (
+    SELECT 1 FROM bot_chat_turns
+    WHERE automation_id = $1::uuid AND completed_at IS NULL AND stopped_at IS NULL AND begun_at IS NULL
+)::boolean
+`
+
+// Whether a turn of it waits that no process began.
+func (q *Queries) LastWaits(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, lastWaits, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const list = `-- name: List :many
@@ -399,6 +556,22 @@ func (q *Queries) LockOfMaker(ctx context.Context, arg LockOfMakerParams) error 
 	return err
 }
 
+const nextDue = `-- name: NextDue :exec
+UPDATE bot_automations SET due_at = $1, ran_at = CASE WHEN $2::boolean THEN now() ELSE ran_at END WHERE id = $3
+`
+
+type NextDueParams struct {
+	DueAt pgtype.Timestamptz
+	Ran   bool
+	ID    pgtype.UUID
+}
+
+// Its version stays: nobody changed what it is.
+func (q *Queries) NextDue(ctx context.Context, arg NextDueParams) error {
+	_, err := q.db.Exec(ctx, nextDue, arg.DueAt, arg.Ran, arg.ID)
+	return err
+}
+
 const now = `-- name: Now :one
 SELECT now()::timestamptz
 `
@@ -438,6 +611,20 @@ type RecordByAnotherParams struct {
 // Who did it and by which operation are the transaction's setting.
 func (q *Queries) RecordByAnother(ctx context.Context, arg RecordByAnotherParams) error {
 	_, err := q.db.Exec(ctx, recordByAnother, arg.OrgGrn, arg.BotGrn)
+	return err
+}
+
+const turnOff = `-- name: TurnOff :exec
+UPDATE bot_automations SET switched_on = false, off_because = $1, due_at = NULL, version = version + 1 WHERE id = $2
+`
+
+type TurnOffParams struct {
+	OffBecause pgtype.Text
+	ID         pgtype.UUID
+}
+
+func (q *Queries) TurnOff(ctx context.Context, arg TurnOffParams) error {
+	_, err := q.db.Exec(ctx, turnOff, arg.OffBecause, arg.ID)
 	return err
 }
 

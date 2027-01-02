@@ -417,13 +417,36 @@ func (s *Store) End(ctx context.Context, id string, bot grn.GRN, session string,
 // which asker wrote, and answers its ID. What the turn was handed out
 // with before is cut off: its holder's tokens open nothing from here on.
 func BeginChat(ctx context.Context, tx pgx.Tx, org string, bot grn.GRN, turn pgtype.UUID, asker string) (string, error) {
+	return beginTurn(ctx, tx, db.BeginTurnRunParams{OrgGrn: org, BotGrn: bot.String(), Kind: string(botrun.KindChat), TurnID: turn},
+		asker, botrun.EndedCutOff)
+}
+
+// BeginAutomation is [BeginChat] for the turn of an automation that
+// maker made, which begins with the mark outside. It is
+// [botrun.ErrTooMany] past a limit of l: each hand-out is a start.
+func BeginAutomation(
+	ctx context.Context, tx pgx.Tx, org string, bot grn.GRN, turn pgtype.UUID, maker string, outside bool, l botrun.Limits,
+) (string, error) {
 	q := db.New(tx)
-	if err := EndChat(ctx, tx, turn, botrun.EndedCutOff); err != nil {
+	if err := q.LockStartsOf(ctx, org); err != nil {
+		return "", pgxerr.Classify(err, "lock the starts of an organization", nil, nil)
+	}
+	if err := within(ctx, q, Given{Org: org, Bot: bot, Askers: []string{maker}}, l); err != nil {
 		return "", err
 	}
-	run, err := q.BeginTurnRun(ctx, db.BeginTurnRunParams{
-		OrgGrn: org, BotGrn: bot.String(), Kind: string(botrun.KindChat), TurnID: turn,
-	})
+	return beginTurn(ctx, tx, db.BeginTurnRunParams{
+		OrgGrn: org, BotGrn: bot.String(), Kind: string(botrun.KindAutomation), TurnID: turn, Outside: outside,
+	}, maker, botrun.EndedNotBegun)
+}
+
+// beginTurn makes the run p that asker asked for, where the run its turn
+// was handed out with before, if it is open, ended as before says.
+func beginTurn(ctx context.Context, tx pgx.Tx, p db.BeginTurnRunParams, asker string, before botrun.Ending) (string, error) {
+	q := db.New(tx)
+	if err := EndChat(ctx, tx, p.TurnID, before); err != nil {
+		return "", err
+	}
+	run, err := q.BeginTurnRun(ctx, p)
 	if err != nil {
 		return "", pgxerr.Classify(err, "begin the run of a chat turn", botrun.ErrNotFound, nil)
 	}

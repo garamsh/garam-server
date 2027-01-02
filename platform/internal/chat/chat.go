@@ -89,6 +89,9 @@ type Message struct {
 	SentAt time.Time
 	// Card is the card this message answers, empty for none.
 	Card string
+	// Automation is the one garam wrote this message for as it came due,
+	// empty for a message that was typed.
+	Automation string
 	// RequestID is the name its sender sent it with, set only where the
 	// sender is the one reading it.
 	RequestID string
