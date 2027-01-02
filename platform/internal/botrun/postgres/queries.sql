@@ -608,3 +608,27 @@ WHERE mine.run_id = @run_id AND NOT EXISTS (
 
 -- name: UnstartRunRows :exec
 UPDATE inbox_rows SET started = false WHERE id IN (SELECT row_id FROM bot_run_rows WHERE run_id = @run_id);
+
+-- name: TaskRunStarts :many
+-- The runs that stand on the tasks and that nobody typed. One handed to
+-- a bot of a cluster is starting until its process begins on the turn.
+SELECT r.task_id, (r.turn_id IS NOT NULL AND t.begun_at IS NULL)::boolean AS starting,
+    coalesce(t.begun_at, r.begun_at)::timestamptz AS since
+FROM bot_runs r LEFT JOIN bot_chat_turns t ON t.id = r.turn_id
+WHERE r.org_grn = @org_grn AND r.task_id = ANY(@tasks::uuid[]) AND r.ended_at IS NULL
+    AND r.kind IN ('given', 'automation', 'wait');
+
+-- name: TaskRowStarts :many
+-- What waits to start a bot of the organization on the tasks: since
+-- when, until when a limit holds it, and whether a bot of a cluster,
+-- which takes one turn at a time, is at other work.
+SELECT i.task_id, i.owner_grn, min(i.at)::timestamptz AS since,
+    (max(i.limit_until) FILTER (WHERE i.limit_until > now()))::timestamptz AS until,
+    EXISTS (SELECT 1 FROM bot_runs r
+        WHERE r.bot_grn = i.owner_grn AND r.instance_grn IS NOT NULL AND r.ended_at IS NULL)::boolean AS busy
+FROM inbox_rows i
+WHERE i.org_grn = @org_grn::text AND i.task_id = ANY(@tasks::uuid[]) AND i.kind = 'task'
+    AND NOT i.started AND i.gone_at IS NULL AND i.done_at IS NULL
+    AND (EXISTS (SELECT 1 FROM placed_bots p WHERE p.org_grn = i.org_grn AND p.grn = i.owner_grn)
+        OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.owner_grn))
+GROUP BY i.task_id, i.owner_grn;

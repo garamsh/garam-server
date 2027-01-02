@@ -1968,6 +1968,102 @@ func (q *Queries) TaskMovedOn(ctx context.Context, id pgtype.UUID) (bool, error)
 	return column_1, err
 }
 
+const taskRowStarts = `-- name: TaskRowStarts :many
+SELECT i.task_id, i.owner_grn, min(i.at)::timestamptz AS since,
+    (max(i.limit_until) FILTER (WHERE i.limit_until > now()))::timestamptz AS until,
+    EXISTS (SELECT 1 FROM bot_runs r
+        WHERE r.bot_grn = i.owner_grn AND r.instance_grn IS NOT NULL AND r.ended_at IS NULL)::boolean AS busy
+FROM inbox_rows i
+WHERE i.org_grn = $1::text AND i.task_id = ANY($2::uuid[]) AND i.kind = 'task'
+    AND NOT i.started AND i.gone_at IS NULL AND i.done_at IS NULL
+    AND (EXISTS (SELECT 1 FROM placed_bots p WHERE p.org_grn = i.org_grn AND p.grn = i.owner_grn)
+        OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.owner_grn))
+GROUP BY i.task_id, i.owner_grn
+`
+
+type TaskRowStartsParams struct {
+	OrgGrn string
+	Tasks  []pgtype.UUID
+}
+
+type TaskRowStartsRow struct {
+	TaskID   pgtype.UUID
+	OwnerGrn string
+	Since    pgtype.Timestamptz
+	Until    pgtype.Timestamptz
+	Busy     bool
+}
+
+// What waits to start a bot of the organization on the tasks: since
+// when, until when a limit holds it, and whether a bot of a cluster,
+// which takes one turn at a time, is at other work.
+func (q *Queries) TaskRowStarts(ctx context.Context, arg TaskRowStartsParams) ([]TaskRowStartsRow, error) {
+	rows, err := q.db.Query(ctx, taskRowStarts, arg.OrgGrn, arg.Tasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskRowStartsRow
+	for rows.Next() {
+		var i TaskRowStartsRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.OwnerGrn,
+			&i.Since,
+			&i.Until,
+			&i.Busy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const taskRunStarts = `-- name: TaskRunStarts :many
+SELECT r.task_id, (r.turn_id IS NOT NULL AND t.begun_at IS NULL)::boolean AS starting,
+    coalesce(t.begun_at, r.begun_at)::timestamptz AS since
+FROM bot_runs r LEFT JOIN bot_chat_turns t ON t.id = r.turn_id
+WHERE r.org_grn = $1 AND r.task_id = ANY($2::uuid[]) AND r.ended_at IS NULL
+    AND r.kind IN ('given', 'automation', 'wait')
+`
+
+type TaskRunStartsParams struct {
+	OrgGrn string
+	Tasks  []pgtype.UUID
+}
+
+type TaskRunStartsRow struct {
+	TaskID   pgtype.UUID
+	Starting bool
+	Since    pgtype.Timestamptz
+}
+
+// The runs that stand on the tasks and that nobody typed. One handed to
+// a bot of a cluster is starting until its process begins on the turn.
+func (q *Queries) TaskRunStarts(ctx context.Context, arg TaskRunStartsParams) ([]TaskRunStartsRow, error) {
+	rows, err := q.db.Query(ctx, taskRunStarts, arg.OrgGrn, arg.Tasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskRunStartsRow
+	for rows.Next() {
+		var i TaskRunStartsRow
+		if err := rows.Scan(&i.TaskID, &i.Starting, &i.Since); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tellRunToStop = `-- name: TellRunToStop :exec
 UPDATE bot_runs SET stop_at = now() WHERE id = $1 AND ended_at IS NULL AND stop_at IS NULL
 `

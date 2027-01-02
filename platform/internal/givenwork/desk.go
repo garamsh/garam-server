@@ -77,6 +77,7 @@ func (d *Desk) start(ctx context.Context, work DeskWork, b botrun.Beginning, may
 		return err
 	}
 	_, err = work.StartAt(ctx, b, c, d.rule.limits)
+	d.rule.noteLimit(ctx, d.rule.work, c.Rows, err)
 	// Another took the rows while who asked was being asked.
 	if errors.Is(err, botrun.ErrState) {
 		if _, now := work.Named(ctx, b.Org, b.Bot, b.Rows); errors.Is(now, botrun.ErrStarted) {

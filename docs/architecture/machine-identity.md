@@ -705,6 +705,13 @@ them.
 - **A bot's Inbox says what may still start it** (`listBotInbox`): each
   row says `started` and `outside`, and `started=false` is read before
   the list is paged. A row whose words garam cannot read is `outside`.
+- **A task says how a bot's start on it stands** (`Task.start`), to
+  whoever reads the task. It is a run nobody typed that stands on it,
+  and else what waits in the Inbox of the bot the task is with. Of why it
+  waits, a reader is told `starting`, `turn` and `limit` with when; what
+  holds it for another reason is answered to nobody by this value. A
+  refusal at a limit is kept on the row it refused. It says nothing of
+  who asked or of what a run does.
 - **A person sees and stops a bot's runs** (ADR-0475 decision 11):
   `listBotRuns`, `getBotRun` and `stopBotRun` take a session alone. Who
   asked for a run, and who may configure the bot of one nobody's turn
