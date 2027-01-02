@@ -8,6 +8,32 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Email struct {
+	ID                 pgtype.UUID
+	OrgGrn             string
+	BotGrn             string
+	ThreadID           pgtype.UUID
+	AddressID          pgtype.UUID
+	SourceID           string
+	ReceivedAt         pgtype.Timestamptz
+	Size               int64
+	Attachments        int32
+	Spam               bool
+	Virus              bool
+	SenderKnown        bool
+	Automatic          bool
+	Cut                bool
+	AttachmentsDropped bool
+	Repeated           bool
+	Held               bool
+	KeptAt             pgtype.Timestamptz
+	VirusChecked       bool
+	SubjectSigned      bool
+	MessageDigest      []byte
+	ContentSealed      []byte
+	KeyVersion         int32
+}
+
 type EmailDomain struct {
 	ID              pgtype.UUID
 	OrgGrn          string

@@ -270,6 +270,7 @@ type Server struct {
 	// emailOutbound takes what bots send, nil where the deployment
 	// sends none.
 	emailOutbound *agentemail.Outbound
+	emailReading  agentemail.Reading
 	emailDomains  *agentemail.Service
 	// devices keeps device sign-ins (ADR-0120); nil answers the device
 	// grant unavailable.
