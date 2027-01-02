@@ -25,16 +25,18 @@ type botCalls struct {
 	bot  grn.GRN
 	rows []connection.Asking
 	more bool
+	// ofBot is of a bot's own Inbox.
+	ofBot bool
 }
 
 // listedCalls are the rows of calls c's reader has, as a asks for them.
 func (s *Server) listedCalls(r *http.Request, c *caller, a inboxAsk, after *task.Place) ([]botCalls, error) {
-	// What is asked is read by a person by hand, as getConnectionCall has
-	// it.
-	if s.connectionAsks == nil || !s.callsShown(r, c.user) {
+	// A bot's own rows say that it was answered. What is asked is read by
+	// a person by hand, as getConnectionCall has it.
+	if s.connectionAsks == nil || !a.ofBot && !s.callsShown(r, c.user) {
 		return nil, nil
 	}
-	l := connection.InboxListing{Done: a.done, Unread: a.unread, Max: a.size + 1, PerBot: inboxPerLink + 1}
+	l := connection.InboxListing{Done: a.done, Unread: a.unread, Started: a.started, Max: a.size + 1, PerBot: inboxPerLink + 1}
 	if a.link != "" {
 		g, err := grn.Parse(a.link)
 		if err != nil || g != grn.New(c.org.Identifier, "bot", g.Identifier) {
@@ -58,7 +60,7 @@ func (s *Server) listedCalls(r *http.Request, c *caller, a inboxAsk, after *task
 	var out []botCalls
 	for _, row := range rows {
 		if !l.Bot.IsZero() {
-			out = append(out, botCalls{bot: row.Bot, rows: []connection.Asking{{InboxRow: row}}})
+			out = append(out, botCalls{bot: row.Bot, ofBot: a.ofBot, rows: []connection.Asking{{InboxRow: row}}})
 			continue
 		}
 		if of[row.Bot] == nil {
@@ -67,11 +69,15 @@ func (s *Server) listedCalls(r *http.Request, c *caller, a inboxAsk, after *task
 		of[row.Bot] = append(of[row.Bot], row)
 	}
 	for _, bot := range bots {
-		g := botCalls{bot: bot, more: len(of[bot]) > inboxPerLink}
+		g := botCalls{bot: bot, ofBot: a.ofBot, more: len(of[bot]) > inboxPerLink}
 		for _, row := range of[bot][:min(len(of[bot]), inboxPerLink)] {
 			g.rows = append(g.rows, connection.Asking{InboxRow: row})
 		}
 		out = append(out, g)
+	}
+	// A bot is told nothing of what was asked by its rows.
+	if a.ofBot {
+		return out, nil
 	}
 	for i := range out {
 		read := make([]connection.InboxRow, len(out[i].rows))
@@ -150,7 +156,14 @@ func (v inboxViewing) calls(g botCalls) (inboxEntry, error) {
 		if err != nil {
 			return entry, err
 		}
-		entry.rows = append(entry.rows, inboxDrawn{InboxRow: row, untold: true})
+		drawn := inboxDrawn{InboxRow: row, untold: true}
+		if g.ofBot && asking.Notice == "" {
+			// The row holds no word of anybody: what it bears is the mark
+			// of the run that asked.
+			drawn.unstarted, drawn.untold, drawn.outside = !asking.Started, false, asking.AskedOutside
+			drawn.Kind, drawn.From = apigen.InboxEvent, v.sender(asking.Bot.String())
+		}
+		entry.rows = append(entry.rows, drawn)
 	}
 	return entry, nil
 }

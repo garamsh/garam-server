@@ -4,7 +4,8 @@
 -- What this adds:
 --   direct_message_mail: the request id a sender gave a piece of mail,
 --   which makes it once. It holds no words and goes with the mail.
---   A trigger that sets the outside mark of what a bot sends a person.
+--   A trigger that deletes the Inbox line of a message with it, as a
+--   bot's messages are deleted when it goes.
 --
 -- What this does to stored rows: nothing.
 SET LOCAL lock_timeout = '5s';
@@ -20,15 +21,14 @@ CREATE TABLE direct_message_mail (
 );
 CREATE INDEX direct_message_mail_mail_idx ON direct_message_mail (mail_id);
 
--- A person's words to a person are read by nobody else, so a bot's
--- alone are marked. What garam cannot tell is outside.
-CREATE FUNCTION direct_messages_mark() RETURNS trigger
+CREATE FUNCTION direct_messages_clear_inbox() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    NEW.outside := coalesce(words_mark(NEW.org_grn), true);
-    RETURN NEW;
+    DELETE FROM inbox_rows
+    WHERE owner_grn = OLD.recipient_grn AND org_grn = OLD.org_grn AND of_id = OLD.id
+      AND kind = 'mail' AND of_type = 'direct';
+    RETURN NULL;
 END
 $$;
-CREATE TRIGGER direct_messages_mark BEFORE INSERT ON direct_messages
-    FOR EACH ROW WHEN (split_part(NEW.sender_grn, '/', 3) <> 'user')
-    EXECUTE FUNCTION direct_messages_mark();
+CREATE TRIGGER direct_messages_clear_inbox AFTER DELETE ON direct_messages
+    FOR EACH ROW EXECUTE FUNCTION direct_messages_clear_inbox();

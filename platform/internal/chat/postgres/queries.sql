@@ -207,6 +207,32 @@ SELECT EXISTS (
     WHERE bot_grn = @bot_grn AND kind = 'automation' AND completed_at IS NULL AND begun_at IS NULL
 )::boolean;
 
+-- name: ClaimWaitTurn :one
+-- Hands the turn of the wait that came due first, since before, and did
+-- not begin, but none of passed, spending one of its attempts.
+-- sender_grn is '' where the wait was made in no chat.
+WITH claimed AS (
+    UPDATE bot_chat_turns t SET
+        claim_id = @claim_id, claim_holder = @holder, claim_expires_at = now() + @lease::interval, attempts = t.attempts + 1
+    WHERE t.id = (
+        SELECT r.id FROM bot_chat_turns r JOIN bot_waits d ON d.turn_id = r.id
+        WHERE r.bot_grn = @bot_grn AND r.kind = 'wait' AND r.id <> ALL (@passed::uuid[]) AND r.completed_at IS NULL AND r.stopped_at IS NULL
+          AND r.begun_at IS NULL AND r.attempts < @max_attempts
+          AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
+          AND d.at <= now() - @waited::interval
+          AND EXISTS (SELECT 1 FROM placed_bots p
+              WHERE p.org_grn = r.org_grn AND p.grn = r.bot_grn AND p.id = grn_id(r.bot_grn))
+        ORDER BY d.at, r.id
+        LIMIT 1
+        FOR UPDATE OF r SKIP LOCKED
+    )
+    RETURNING t.id, t.org_grn, t.attempts, t.message_id, t.message_seq
+)
+SELECT c.id, c.org_grn, c.attempts, c.message_id, c.message_seq, w.at, w.created_at,
+    coalesce(m.sender_grn, '')::text AS sender_grn
+FROM claimed c JOIN bot_waits w ON w.turn_id = c.id
+LEFT JOIN org_messages m ON m.id = c.message_id;
+
 -- name: ChatMarked :one
 -- Whether outside words came into a run of the person's conversation
 -- with the bot.
@@ -646,7 +672,8 @@ SELECT true FROM bot_chat_gone_turns WHERE turn_id = @turn_id AND bot_grn = @bot
 DELETE FROM bot_chat_gone_turns WHERE gone_at < now() - @kept::interval;
 
 -- name: ViewWorks :many
--- The works of the turns a person gave the bots, the latest first: the
+-- The works of the turns a person gave the bots, and of the automations of
+-- theirs, the latest first, and of no wait, which their bot made: the
 -- open ones, and of those that ended the ones a report or a stop left
 -- something of. A work is that of the turn's present hand-out.
 SELECT c.id AS turn_id, c.message_id, c.message_seq, c.bot_grn, m.sent_at,
@@ -667,7 +694,7 @@ FROM bot_chat_turns c
 JOIN org_messages m ON m.id = c.message_id
 LEFT JOIN bot_chat_works w ON w.turn_id = c.id AND w.claim_id = c.claim_id
 LEFT JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn
-WHERE c.org_grn = @org_grn AND m.org_grn = c.org_grn AND m.sender_grn = @person_grn
+WHERE c.kind <> 'wait' AND c.org_grn = @org_grn AND m.org_grn = c.org_grn AND m.sender_grn = @person_grn
   AND c.bot_grn = ANY(@bot_grns::text[])
   AND (c.completed_at IS NULL OR w.turn_id IS NOT NULL OR c.stopped_at IS NOT NULL)
   AND (NOT @recent::boolean OR c.completed_at IS NULL OR c.completed_at > now() - @recent_for::interval)
@@ -680,7 +707,7 @@ LIMIT @max;
 -- The turn of a message the person wrote, with the bot that has it.
 SELECT c.id, c.bot_grn FROM bot_chat_turns c
 JOIN org_messages m ON m.id = c.message_id
-WHERE c.message_id = @message_id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn;
+WHERE c.kind <> 'wait' AND c.message_id = @message_id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn;
 
 -- name: StampSteps :many
 -- The stamps of the steps of the turn's present hand-out.
@@ -692,14 +719,14 @@ WHERE s.turn_id = @turn_id AND NOT s.dropped ORDER BY s.seq;
 -- name: WatchChatTurn :exec
 UPDATE bot_chat_turns c SET watched_until = now() + @watched::interval
 FROM org_messages m
-WHERE m.id = c.message_id AND c.message_id = @message_id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn
+WHERE c.kind <> 'wait' AND m.id = c.message_id AND c.message_id = @message_id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn
   AND c.completed_at IS NULL AND c.stopped_at IS NULL;
 
 -- name: LockStopTurn :one
 SELECT c.id, (c.completed_at IS NOT NULL)::boolean AS completed, (c.claim_id IS NULL)::boolean AS waiting
 FROM bot_chat_turns c
 JOIN org_messages m ON m.id = c.message_id
-WHERE c.message_id = @message_id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn
+WHERE c.kind <> 'wait' AND c.message_id = @message_id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn
 FOR NO KEY UPDATE OF c;
 
 -- name: StopChatTurn :exec
@@ -725,13 +752,13 @@ UPDATE bot_chat_turns SET completed_at = now() WHERE id IN (
 -- The chat turns the bot holds and has not answered: the ones a card may
 -- be asked under, of which there is meant to be one. A turn is in hand
 -- once handed out, past its lease too, as a report and a reply take it:
--- nothing renews the lease while the bot works. An automation's that no
--- process began is in nobody's hands.
+-- nothing renews the lease while the bot works. One that nobody typed
+-- and no process began is in nobody's hands.
 SELECT t.id, t.org_grn, t.message_id, m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
 WHERE t.bot_grn = @bot_grn AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
-  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
+  AND (t.kind = 'chat' OR t.begun_at IS NOT NULL)
 LIMIT 2;
 
 -- name: TurnAskers :many
@@ -741,7 +768,7 @@ SELECT DISTINCT m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
 WHERE t.bot_grn = @bot_grn AND t.org_grn = @org_grn AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
-  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
+  AND (t.kind = 'chat' OR t.begun_at IS NOT NULL)
 LIMIT 2;
 
 -- name: LockCardTurn :one
@@ -750,7 +777,7 @@ LIMIT 2;
 SELECT t.id FROM bot_chat_turns t
 WHERE t.bot_grn = @bot_grn AND t.id = @id AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
-  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
+  AND (t.kind = 'chat' OR t.begun_at IS NOT NULL)
 FOR UPDATE OF t;
 
 -- name: TurnHasCard :one

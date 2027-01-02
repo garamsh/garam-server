@@ -361,7 +361,7 @@ board, are kept the same way, as
 One member of an organization writes to another, one message at a time,
 and only the two read it (garam ADR-0498). Implemented by
 `platform/internal/directmessage`. It is not the queue above: nothing
-claims it, signs it or sweeps it. The Inbox rows are unbuilt.
+claims it, signs it or sweeps it.
 
 - **Sending asks `iam:message.send` on the organization**, which a
   person is allowed by themself
@@ -372,10 +372,16 @@ claims it, signs it or sweeps it. The Inbox rows are unbuilt.
 - **The body is sealed under the organization's key**, bound to both
   ends, and no record, log, event or download of the organization holds
   it.
+- **A message bears the mark of outside words** as other words do, set
+  by the database from who writes, and it is not taken back. One whose
+  writer is not known is read as outside words.
 - **A send is made once** under its sender's `requestId`, and a person
   sends 120 an hour.
 - **The messages stay** with whoever stays when the other leaves, is
   suspended or deletes their account, and go with the organization.
+  A suspended member neither sends nor reads
+  ([ADR-0366](./adr/0366-a-suspended-members-access-is-a-fact-of-the-policy-engine-that-a-system-forbid-denies-and-nothing-given-to-them-is-removed.md)
+  decision 2).
 - **A send to a bot is the bot's mail**: a row of
   `registered_bot_mail` with the rights, refusals, body bound and mark
   of any mail to it, which wakes nobody. `direct_message_mail` keeps
@@ -392,8 +398,20 @@ claims it, signs it or sweeps it. The Inbox rows are unbuilt.
   nothing.
 - **The recipients are one list over the caller's organizations**: the
   people and the bots a send to is accepted now, the latest written
-  with first and then by name. An organization that cannot be read is
-  answered as such beside the others.
+  with first and then by name, one with no name to show last. An
+  organization that cannot be read is answered as such beside the
+  others. One that keeps its members from the caller lists its bots and
+  none of its people, though a send to one of them is still accepted.
+- **A search of that list** compares names with width, composition, case
+  and unseen characters set aside, and is bounded a minute as a search of
+  the contacts is.
+- **A conversation is one line of its recipient's Inbox**
+  (`inbox_rows`, kind `mail`), titled by the first sentence of the latest
+  message to them, which is opened as the list is read and kept nowhere
+  else. An answer marks the line done, and the line goes with its
+  message. A bot that writes is named by its contact. The row says where
+  its sender stands now, and one whose message does not open says
+  nothing of it. No notice to a phone or a desktop carries a message.
 
 ## A bot's mailbox
 
@@ -634,6 +652,13 @@ waits, the switches and a desktop's bot are not built.
   and after both of the others. Its answer goes into the chat, which
   garam answers where the bot does not. While a switch is off or past a
   limit it waits.
+- **The end of a wait is a turn of the chat it was made in**, and of no
+  chat where it was made in given work. Nothing is written in the chat as
+  though the person had: the turn says in garam's words that the time has
+  come, and stands at the message that the bot was answering. It is no
+  work that the person gave, so neither the list of their turns nor a
+  stop of that message has it, and garam says nothing in the chat where
+  the bot does not answer.
 
 ## A bot's cards
 

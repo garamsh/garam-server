@@ -64,6 +64,11 @@ func (s *Store) Send(ctx context.Context, org grn.GRN, d directmessage.Draft) (d
 			if err != nil {
 				return err
 			}
+			// No kept body is empty, so this one did not open, and
+			// what it said cannot be compared.
+			if opened[0].Body == "" {
+				return errorx.New(errorx.KindInternal, "a stored direct message does not open")
+			}
 			if out = opened[0]; out.To != to || out.Body != d.Body {
 				return directmessage.ErrRequestReused
 			}
@@ -92,15 +97,26 @@ func (s *Store) Send(ctx context.Context, org grn.GRN, d directmessage.Draft) (d
 		if err != nil {
 			return err
 		}
-		row, err := q.Insert(ctx, db.InsertParams{
+		stored, err := q.Insert(ctx, db.InsertParams{
 			ID: pgtype.UUID{Bytes: id, Valid: true}, OrgGrn: org.String(), SenderGrn: from, RecipientGrn: to,
 			RequestID: d.RequestID, BodySealed: body.Sealed, KeyVersion: body.Version,
 		})
 		if err != nil {
 			return pgxerr.Classify(err, op, directmessage.ErrNotFound, nil)
 		}
-		out = directmessage.Message{ID: id.String(), From: from, To: to, Body: d.Body, Outside: row.Outside, CreatedAt: row.CreatedAt.Time}
-		return auditpg.RecordSend(ctx, tx, audit.Authorized(d.From, d.To, id.String(), row.CreatedAt.Time).Within(org))
+		out = directmessage.Message{ID: id.String(), From: from, To: to, Body: d.Body,
+			Outside: outsideOf(stored.Outside), CreatedAt: stored.CreatedAt.Time}
+		if err := q.AddInboxRow(ctx, db.AddInboxRowParams{
+			OwnerGrn: to, OrgGrn: org.String(), Link: directmessage.Link(org, d.From), OfID: pgtype.UUID{Bytes: id, Valid: true},
+		}); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		if err := q.SettleInboxRows(ctx, db.SettleInboxRowsParams{
+			OwnerGrn: from, OrgGrn: org.String(), Link: directmessage.Link(org, d.To),
+		}); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		return auditpg.RecordSend(ctx, tx, audit.Authorized(d.From, d.To, id.String(), stored.CreatedAt.Time).Within(org))
 	})
 	if err != nil {
 		return directmessage.Message{}, err
@@ -179,6 +195,12 @@ func (s *Store) SendToBot(ctx context.Context, org grn.GRN, d directmessage.Draf
 			return err
 		}
 		answer(m)
+		// A person's mail answers their conversation's line of the Inbox.
+		if err := q.SettleInboxRows(ctx, db.SettleInboxRowsParams{
+			OwnerGrn: from, OrgGrn: org.String(), Link: directmessage.Link(org, d.To),
+		}); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
 		return pgxerr.Classify(q.InsertMail(ctx, db.InsertMailParams{
 			OrgGrn: org.String(), SenderGrn: from, RequestID: d.RequestID, RecipientGrn: to, MailID: m.ID,
 		}), op, nil, nil)
@@ -198,6 +220,46 @@ func (s *Store) Latest(ctx context.Context, org, me grn.GRN) (map[string]time.Ti
 	out := make(map[string]time.Time, len(rows))
 	for _, r := range rows {
 		out[r.OtherGrn] = r.At.Time.UTC()
+	}
+	return out, nil
+}
+
+// Received implements directmessage.Store.
+func (s *Store) Received(ctx context.Context, org, me grn.GRN, ids []string) (map[string]directmessage.Received, error) {
+	const op = "read messages of the Inbox"
+	of := make([]pgtype.UUID, 0, len(ids))
+	for _, raw := range ids {
+		if id, err := uuid.Parse(raw); err == nil {
+			of = append(of, pgtype.UUID{Bytes: id, Valid: true})
+		}
+	}
+	var messages []directmessage.Message
+	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		rows, err := s.q.WithTx(tx).Received(ctx, db.ReceivedParams{OrgGrn: org.String(), Me: me.String(), Ids: of})
+		if err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		messages, err = open(ctx, keys, rows)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]directmessage.Received, len(messages))
+	senders := map[string]directmessage.Other{}
+	for _, m := range messages {
+		sender, known := senders[m.From]
+		if !known {
+			who, err := grn.Parse(m.From)
+			if err != nil {
+				return nil, errorx.Wrap(err, "stored sender", errorx.KindInternal)
+			}
+			if sender, err = other(ctx, s.q, org, me, who); err != nil {
+				return nil, err
+			}
+			senders[m.From] = sender
+		}
+		out[m.ID] = directmessage.Received{Message: m, Sender: sender}
 	}
 	return out, nil
 }
@@ -269,8 +331,11 @@ func open(ctx context.Context, keys seal.Keys, rows []db.DirectMessage) ([]direc
 	for i, r := range rows {
 		out[i] = directmessage.Message{
 			ID: uuid.UUID(r.ID.Bytes).String(), From: r.SenderGrn, To: r.RecipientGrn,
-			Body: opened[i].Text, Outside: r.Outside, CreatedAt: r.CreatedAt.Time,
+			Body: opened[i].Text, Outside: outsideOf(r.Outside), CreatedAt: r.CreatedAt.Time,
 		}
 	}
 	return out, nil
 }
+
+// outsideOf reads a stored mark: one that is not known is outside words.
+func outsideOf(mark pgtype.Bool) bool { return !mark.Valid || mark.Bool }

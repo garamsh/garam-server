@@ -116,7 +116,8 @@ func (s *Server) ListBotConnectionTools(w http.ResponseWriter, r *http.Request, 
 
 func (s *Server) botConnectionTools(r *http.Request, orgSlug apigen.Org, botSlug apigen.BotSlug,
 	params apigen.ListBotConnectionToolsParams) (apigen.BotConnectionToolList, error) {
-	out := apigen.BotConnectionToolList{Tools: []apigen.BotConnectionTool{}}
+	refuses := true
+	out := apigen.BotConnectionToolList{Tools: []apigen.BotConnectionTool{}, RefusesAsked: &refuses}
 	of, err := s.connectionRun(r, orgSlug, botSlug)
 	if err != nil {
 		return out, err
@@ -154,6 +155,9 @@ func (s *Server) botConnectionTools(r *http.Request, orgSlug apigen.Org, botSlug
 			Description: optional(t.Tool.Description)}
 		if t.Tool.Reads {
 			tool.Reads = &t.Tool.Reads
+		}
+		if t.PersonOnly {
+			tool.PersonOnly = &t.PersonOnly
 		}
 		// Its numbers are given with the digits the service wrote.
 		var schema map[string]any
@@ -200,6 +204,7 @@ func (s *Server) callBotConnectionTool(w http.ResponseWriter, r *http.Request, o
 	call, err := s.connectionCalls.Make(r.Context(), connection.Request{
 		Org: of.org, Bot: of.bot, Run: of.id, Connection: body.Connection, Tool: body.Tool,
 		Arguments: body.Arguments, Why: why, ID: body.RequestId,
+		RefuseAsked: body.RefuseAsked != nil && *body.RefuseAsked,
 	})
 	var past *operator.Exceeded
 	if errors.As(err, &past) {

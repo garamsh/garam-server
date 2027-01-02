@@ -8,6 +8,7 @@ import (
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/directmessage"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -51,6 +52,9 @@ type inboxAsk struct {
 	// and empty for every link.
 	link string
 	size int
+	// ofBot is a list of a bot's own Inbox, whose rows of calls say that
+	// it was answered.
+	ofBot bool
 }
 
 func inboxAskOf(done, unread *bool, link *apigen.ResourceLink, size *apigen.PageSize) (inboxAsk, error) {
@@ -64,7 +68,8 @@ func inboxAskOf(done, unread *bool, link *apigen.ResourceLink, size *apigen.Page
 		// An https address is a link too, one no row has yet, and so is the
 		// name of a company's file, whose type no manifest declares.
 		_, err := grn.Parse(out.link)
-		if err != nil && !errors.Is(err, grn.ErrUndeclared) && !strings.HasPrefix(out.link, "https://") {
+		if err != nil && !errors.Is(err, grn.ErrUndeclared) && !strings.HasPrefix(out.link, "https://") &&
+			!directmessage.IsLink(out.link) {
 			return inboxAsk{}, errorx.New(errorx.KindInvalidArgument, "link is a GRN, with a locator or without")
 		}
 	}
@@ -133,7 +138,8 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 		part.yours = page.Waiting
 	}
 	var calls []botCalls
-	if !a.unstarted() {
+	// A person's rows of calls start nothing. A bot's may.
+	if !a.unstarted() || a.ofBot {
 		if calls, err = s.listedCalls(r, c, a, after); err != nil {
 			return part, err
 		}
@@ -192,6 +198,9 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 		return part, err
 	}
 	view := inboxViewing{taskViewing: v, org: c.org.Identifier, orgName: orgName, members: members}
+	if view.receivedMessages, err = s.receivedIn(r, c, page.Groups); err != nil {
+		return part, err
+	}
 	part.entries = view.entries(a, page.Groups, words)
 	if len(calls) == 0 {
 		return part, nil
@@ -258,8 +267,11 @@ func (v inboxViewing) entries(a inboxAsk, groups []task.InboxGroup, words eventW
 	var out []inboxEntry
 	for _, g := range groups {
 		link, draw := g.Link, func(row task.InboxRow) inboxDrawn {
-			if row.Company != nil {
+			switch {
+			case row.Company != nil:
 				return inboxDrawn{InboxRow: v.company(g, row)}
+			case row.OfType == task.OfDirect:
+				return v.received(g, row)
 			}
 			return v.event(g, row, words)
 		}
@@ -289,6 +301,7 @@ type inboxViewing struct {
 	taskViewing
 	org, orgName string
 	members      []string
+	receivedMessages
 }
 
 func (v inboxViewing) sender(id string) *apigen.InboxSender {
@@ -624,7 +637,7 @@ func (s *Server) botInbox(r *http.Request, orgSlug apigen.Org, slug apigen.BotSl
 	if err != nil {
 		return out, err
 	}
-	ask.started = params.Started
+	ask.started, ask.ofBot = params.Started, true
 	part, err := s.inboxIn(r, c, o.Name, ask, after)
 	if err != nil {
 		return out, err

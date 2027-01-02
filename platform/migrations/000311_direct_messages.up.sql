@@ -10,7 +10,26 @@
 --   (ADR-0498 decisions 9 and 10).
 --
 -- What this does to stored rows: nothing.
+--
+-- The tables it changes are locked first. A lock that is not had in 5
+-- seconds is given up, and asked for again, 12 times in all, as
+-- migration 000276 does.
 SET LOCAL lock_timeout = '5s';
+DO $$
+BEGIN
+    FOR v_try IN 1..12 LOOP
+        BEGIN
+            LOCK TABLE orgs, registered_bots, bot_seats, bot_declarations IN SHARE ROW EXCLUSIVE MODE;
+            RETURN;
+        EXCEPTION WHEN lock_not_available THEN
+            IF v_try = 12 THEN
+                RAISE;
+            END IF;
+        END;
+        PERFORM pg_sleep(1);
+    END LOOP;
+END
+$$;
 
 CREATE TABLE direct_messages (
     id            uuid        PRIMARY KEY,
@@ -23,7 +42,8 @@ CREATE TABLE direct_messages (
     request_id    text        NOT NULL CHECK (char_length(request_id) BETWEEN 1 AND 128),
     body_sealed   bytea       NOT NULL,
     key_version   integer     NOT NULL,
-    outside       boolean     NOT NULL DEFAULT false,
+    -- Set by words_marked, as every mark is: null is not known.
+    outside       boolean,
     created_at    timestamptz NOT NULL DEFAULT clock_timestamp(),
     CHECK (sender_grn <> recipient_grn),
     CONSTRAINT direct_messages_sealed_check CHECK (
@@ -37,6 +57,11 @@ CREATE INDEX direct_messages_conversation_idx ON direct_messages
 -- What one sent of late, which is counted against the limit.
 CREATE INDEX direct_messages_sender_idx ON direct_messages (sender_grn, created_at);
 CREATE INDEX direct_messages_recipient_idx ON direct_messages (recipient_grn);
+
+CREATE TRIGGER direct_messages_marked BEFORE INSERT OR UPDATE OF body_sealed ON direct_messages
+    FOR EACH ROW EXECUTE FUNCTION words_marked('org_grn');
+CREATE TRIGGER direct_messages_mark_rises BEFORE UPDATE OF outside ON direct_messages
+    FOR EACH ROW WHEN (NOT NEW.outside AND OLD.outside IS DISTINCT FROM false) EXECUTE FUNCTION words_mark_rises();
 
 CREATE FUNCTION direct_messages_clear(p_who text) RETURNS void
 LANGUAGE sql VOLATILE AS $$
@@ -55,10 +80,11 @@ BEGIN
                 PERFORM direct_messages_clear(v_bot);
             END IF;
         END IF;
+    ELSIF TG_TABLE_NAME = 'registered_bots' THEN
+        -- A member's bot is at its seat's address, whoever opened it.
+        PERFORM direct_messages_clear(OLD.seat_grn);
     ELSE
         PERFORM direct_messages_clear(OLD.grn);
-        -- A member's bot is at its seat's address.
-        PERFORM direct_messages_clear(replace(OLD.grn, '/iam/bot/reg-', '/iam/seat/'));
     END IF;
     RETURN NULL;
 END

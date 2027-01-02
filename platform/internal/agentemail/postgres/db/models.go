@@ -56,7 +56,8 @@ type EmailSend struct {
 	Again         pgtype.UUID
 	ServiceID     pgtype.Text
 	ContentSealed []byte
-	KeyVersion    int32
+	KeyVersion    pgtype.Int4
+	ClearedAt     pgtype.Timestamptz
 }
 
 type EmailSendAttachment struct {

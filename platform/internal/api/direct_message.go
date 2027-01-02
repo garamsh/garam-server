@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -45,6 +46,37 @@ func (s *Server) directConfigured() error {
 	}
 	return nil
 }
+
+// directCall is a person who reads their own messages.
+func (s *Server) directCall(r *http.Request, orgSlug apigen.Org) (*caller, error) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.directConfigured(); err != nil {
+		return nil, err
+	}
+	c, err := s.reachingCaller(r, orgSlug, u)
+	if err != nil {
+		return nil, err
+	}
+	return c, s.notSuspended(r.Context(), c)
+}
+
+// notSuspended refuses a member whose access is suspended, who reads
+// nothing of the organization either (ADR-0366 decision 2).
+func (s *Server) notSuspended(ctx context.Context, c *caller) error {
+	m, err := s.orgs.GetMember(ctx, c.org, c.user.GRN)
+	if err != nil {
+		return err
+	}
+	if m.SuspendedAt != nil {
+		return errSuspendedReader
+	}
+	return nil
+}
+
+var errSuspendedReader = errorx.New(errorx.KindPermissionDenied, "your access to this organization is suspended")
 
 // recipientAt is the person or bot address at address in org, and
 // ErrNotFound where it can be none: one answer for whoever cannot be
@@ -94,6 +126,12 @@ func (s *Server) sendDirect(r *http.Request, orgSlug apigen.Org) (directmessage.
 	}
 	if err := s.directConfigured(); err != nil {
 		return none, err
+	}
+	// A bot is no member and is suspended by its own switch.
+	if c.user.GRN.ServiceType == user.ServiceType {
+		if err := s.notSuspended(r.Context(), c); err != nil {
+			return none, err
+		}
 	}
 	var req apigen.DirectMessageDraft
 	if err := decodeJSON(r, &req); err != nil {
@@ -220,14 +258,7 @@ func (s *Server) ListDirectMessages(w http.ResponseWriter, r *http.Request, orgS
 
 func (s *Server) listDirect(r *http.Request, orgSlug apigen.Org, params apigen.ListDirectMessagesParams) (apigen.DirectMessageList, error) {
 	var none apigen.DirectMessageList
-	u, err := s.currentUser(r)
-	if err != nil {
-		return none, err
-	}
-	if err := s.directConfigured(); err != nil {
-		return none, err
-	}
-	c, err := s.reachingCaller(r, orgSlug, u)
+	c, err := s.directCall(r, orgSlug)
 	if err != nil {
 		return none, err
 	}
@@ -400,6 +431,13 @@ func (s *Server) myRecipients(r *http.Request, params apigen.ListMyDirectMessage
 	if err != nil {
 		return out, err
 	}
+	// A search by name is bounded as one of the contacts is, once for
+	// however many organizations it reads.
+	if named != "" && s.contactSearches != nil {
+		if err := s.contactSearches.Check(u.GRN.String()); err != nil {
+			return out, err
+		}
+	}
 	for _, c := range at.held {
 		if _, err := recipientPlaceOf(c); err != nil {
 			return out, err
@@ -410,7 +448,7 @@ func (s *Server) myRecipients(r *http.Request, params apigen.ListMyDirectMessage
 		return out, err
 	}
 	defer cancel()
-	read, err := eachOrg(s, r, orgs, params.OnlyOrg != nil, func(r *http.Request, o ownOrg) ([]apigen.DirectMessageRecipient, error) {
+	read, err := eachOrg(s, r, orgs, params.OnlyOrg != nil, func(r *http.Request, o ownOrg) ([]listedRecipient, error) {
 		q := contact.Recipients{Named: named, Limit: page.Size + 1}
 		if from := at.after(o.grn.String()); !from.IsZero() {
 			after, err := recipientPlaceOf(from)
@@ -419,20 +457,29 @@ func (s *Server) myRecipients(r *http.Request, params apigen.ListMyDirectMessage
 			}
 			q.After = &after
 		}
-		return s.recipientsIn(r, &caller{org: o.grn, user: u}, o.name, q)
+		return s.recipientsIn(r, &caller{org: o.grn, user: u}, o, q)
 	}, nil)
 	if err != nil {
 		return out, err
 	}
 	out.Orgs = *read.orgs
-	out.Recipients, out.NextPageToken = mergeParts(read.values, page.Size, at,
-		func(a, b apigen.DirectMessageRecipient) int { return recipientPlace(a).Compare(recipientPlace(b)) },
-		func(e apigen.DirectMessageRecipient) listfilter.Cursor { return recipientCursor(recipientPlace(e)) })
+	taken, next := mergeParts(read.values, page.Size, at,
+		func(a, b listedRecipient) int { return a.found.Place().Compare(b.found.Place()) },
+		func(e listedRecipient) listfilter.Cursor { return recipientCursor(e.found.Place()) })
+	out.Recipients, out.NextPageToken = directRecipientsToAPI(r.Context(), taken), next
 	return out, nil
 }
 
+// listedRecipient is one read of an organization, before what else may
+// be told of it is read.
+type listedRecipient struct {
+	org   ownOrg
+	from  *contact.Reachable
+	found contact.Recipient
+}
+
 // recipientsIn reads whom c may write to in one organization.
-func (s *Server) recipientsIn(r *http.Request, c *caller, orgName string, q contact.Recipients) ([]apigen.DirectMessageRecipient, error) {
+func (s *Server) recipientsIn(r *http.Request, c *caller, org ownOrg, q contact.Recipients) ([]listedRecipient, error) {
 	ctx := r.Context()
 	latest, err := s.directMessages.Latest(ctx, c.org, c.user.GRN)
 	if err != nil {
@@ -454,14 +501,44 @@ func (s *Server) recipientsIn(r *http.Request, c *caller, orgName string, q cont
 	if err != nil {
 		return nil, err
 	}
-	out := make([]apigen.DirectMessageRecipient, len(found))
-	for i, f := range found {
+	out := make([]listedRecipient, len(found.Recipients))
+	for i, f := range found.Recipients {
+		out[i] = listedRecipient{org: org, from: &found, found: f}
+	}
+	return out, nil
+}
+
+// directRecipientsToAPI answers the recipients of a page, with their teams
+// where two of an organization look alike. One organization whose teams
+// cannot be read is answered without them.
+func directRecipientsToAPI(ctx context.Context, page []listedRecipient) []apigen.DirectMessageRecipient {
+	of := map[*contact.Reachable][]int{}
+	for i, one := range page {
+		of[one.from] = append(of[one.from], i)
+	}
+	for from, at := range of {
+		some := make([]contact.Recipient, len(at))
+		for i, j := range at {
+			some[i] = page[j].found
+		}
+		if err := from.Detail(ctx, some); err != nil {
+			slog.WarnContext(ctx, "recipients answered without their teams",
+				slog.String("org", page[at[0]].org.grn.Identifier), slog.Any("err", err))
+			continue
+		}
+		for i, j := range at {
+			page[j].found = some[i]
+		}
+	}
+	out := make([]apigen.DirectMessageRecipient, len(page))
+	for i, one := range page {
+		f := one.found
 		e := apigen.DirectMessageRecipient{
-			Org: c.org.Identifier, OrgName: orgName, Id: f.ID, Name: given(f.Name),
+			Org: one.org.grn.Identifier, OrgName: one.org.name, Id: f.ID, Name: given(f.Name),
 			Kind: apigen.DirectMessageRecipientKind(f.Kind), Look: lookToAPI(f.Look),
 		}
 		if !f.LastAt.IsZero() {
-			e.LastAt = &found[i].LastAt
+			e.LastAt = &page[i].found.LastAt
 		}
 		if f.Alike && len(f.Teams) > 0 {
 			teams := make([]apigen.ContactGroup, len(f.Teams))
@@ -472,40 +549,34 @@ func (s *Server) recipientsIn(r *http.Request, c *caller, orgName string, q cont
 		}
 		out[i] = e
 	}
-	return out, nil
+	return out
 }
 
-// recipientPlace is where e stands in the list.
-func recipientPlace(e apigen.DirectMessageRecipient) contact.Place {
-	p := contact.Place{ID: e.Id}
-	if e.Name != nil {
-		p.Name = *e.Name
-	}
-	if e.LastAt != nil {
-		p.At = *e.LastAt
-	}
-	return p
-}
+// personPrefix begins the address of a person, which a page token leaves
+// off so that it stays short.
+const personPrefix = "grn:root/iam/user/"
 
-// recipientCursor is p as a page token keeps it: the time, then the
-// name.
+// recipientCursor is p as a page token keeps it: the time and the
+// address. The name is read again from the entry.
 func recipientCursor(p contact.Place) listfilter.Cursor {
 	at := ""
 	if !p.At.IsZero() {
 		at = p.At.UTC().Format(time.RFC3339Nano)
 	}
-	return listfilter.Cursor{Key: at + " " + p.Name, ID: p.ID}
+	return listfilter.Cursor{Key: at, ID: strings.TrimPrefix(p.ID, personPrefix)}
 }
 
 func recipientPlaceOf(c listfilter.Cursor) (contact.Place, error) {
-	at, name, found := strings.Cut(c.Key, " ")
-	if !found || c.ID == "" {
+	if c.ID == "" {
 		return contact.Place{}, listfilter.ErrToken
 	}
-	p := contact.Place{Name: name, ID: c.ID}
-	if at != "" {
+	p := contact.Place{ID: c.ID}
+	if !strings.HasPrefix(p.ID, "grn:") {
+		p.ID = personPrefix + p.ID
+	}
+	if c.Key != "" {
 		var err error
-		if p.At, err = time.Parse(time.RFC3339Nano, at); err != nil {
+		if p.At, err = time.Parse(time.RFC3339Nano, c.Key); err != nil {
 			return contact.Place{}, listfilter.ErrToken
 		}
 	}

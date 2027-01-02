@@ -7,6 +7,7 @@ package directmessage
 import (
 	"context"
 	"regexp"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -91,10 +92,30 @@ type Other struct {
 // Reachable reports whether a send to them is accepted as far as they go.
 func (o Other) Reachable() bool { return o.Member && !o.Suspended && !o.Deleted }
 
+// Link is what the rows of a reader's Inbox open: their conversation
+// with who, in org.
+func Link(org, who grn.GRN) string {
+	return "grn:" + org.Identifier + "/iam/direct-message/" + who.ServiceType + "/" + who.Identifier
+}
+
+// IsLink reports whether link is a conversation's, which is no GRN of
+// one thing.
+func IsLink(link string) bool {
+	part := strings.Split(link, "/")
+	return len(part) == 5 && strings.HasPrefix(part[0], "grn:") && part[1] == "iam" && part[2] == "direct-message"
+}
+
+// Received is a message as its recipient's Inbox draws it.
+type Received struct {
+	Message
+	Sender Other
+}
+
 // Store keeps the messages.
 type Store interface {
 	// Send keeps d in org and answers it, or the message already kept
-	// under its request id.
+	// under its request id. The recipient's Inbox gains a row, and the
+	// sender's rows of the conversation are done.
 	Send(ctx context.Context, org grn.GRN, d Draft) (Message, error)
 	// SendToBot keeps d as mail of bot, which is at the address d.To,
 	// and answers it likewise.
@@ -107,6 +128,9 @@ type Store interface {
 	// Conversation answers the messages between me and other, the latest
 	// first, from before on.
 	Conversation(ctx context.Context, org, me, other grn.GRN, f listfilter.Filter) ([]Message, error)
+	// Received answers, by their id, those of ids that were sent to me.
+	// One that does not open has no body.
+	Received(ctx context.Context, org, me grn.GRN, ids []string) (map[string]Received, error)
 }
 
 // BodyAt is where the body of the message id of an organization is kept.
