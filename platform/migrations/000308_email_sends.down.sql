@@ -13,7 +13,7 @@ ALTER TABLE inbox_rows ADD CONSTRAINT inbox_rows_of_check CHECK (
              AND notice IS NOT NULL
          OR kind = 'event' AND of_type = 'event' AND task_id IS NULL AND company IS NULL
              AND notice IS NULL AND subject IS NULL
-         -- What tells a bot that what it asked was answered (000306).
+         -- What tells a bot that what it asked was answered.
          OR kind = 'event' AND of_type = 'call' AND task_id IS NULL AND company IS NULL
              AND notice IS NULL AND subject IS NULL
          OR kind = 'mail' AND of_type IN ('email', 'unread') AND task_id IS NULL AND company IS NULL)
