@@ -15,10 +15,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	smtpoutbox "github.com/garamsh/garam-server/platform/internal/agentemail/outbox/smtp"
 	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/source/ses"
 	"github.com/garamsh/garam-server/platform/internal/blob/s3"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	mailsmtp "github.com/garamsh/garam-server/platform/internal/mail/smtp"
 	"github.com/garamsh/garam-server/platform/internal/mail/sns"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -120,6 +122,148 @@ func incomingEmailSettings() (incomingEmail, error) {
 		Unfit: out.unfit.Inc,
 	})
 	return out, err
+}
+
+// outgoingEmailEnv is what is read of sending beside the host, so one
+// set without it is refused rather than ignored.
+var outgoingEmailEnv = []envName{
+	envEmailOutSMTPPort, envEmailOutSMTPUsername, envEmailOutSMTPPasswordFile, envEmailOutHeaders,
+	envEmailOutTagHeader, envEmailOutDivisionHeader, envEmailSendBotDaily, envEmailSendOrgDaily, envEmailSendDaily,
+	envEmailOutEventTopics, envEmailStopReturns, envEmailStopReports,
+}
+
+type outgoingEmail struct {
+	// outbox is nil where this garam sends no email of bots'.
+	outbox agentemail.Outbox
+	limits agentemail.SendLimits
+	// eventTopics are those the mail service tells what came back on, and
+	// stopAt the counts an organization is stopped at.
+	eventTopics []string
+	stopAt      agentemail.StopThresholds
+}
+
+// outgoingEmailSettings reads where what bots send is submitted, apart
+// from garam's own mail, and the limits (ADR-0476 decisions 16 and 17).
+func outgoingEmailSettings() (outgoingEmail, error) {
+	var out outgoingEmail
+	host := envOr(envEmailOutSMTPHost, "")
+	if host == "" {
+		for _, e := range outgoingEmailEnv {
+			if envOr(e, "") != "" {
+				return out, errorx.New(errorx.KindInvalidArgument,
+					string(e)+" is set without "+string(envEmailOutSMTPHost))
+			}
+		}
+		return out, nil
+	}
+	port, err := positive(envEmailOutSMTPPort, 587)
+	if err != nil {
+		return out, err
+	}
+	if out.limits.Bot, err = positive(envEmailSendBotDaily, agentemail.DefaultBotSendLimit); err != nil {
+		return out, err
+	}
+	if out.limits.Org, err = positive(envEmailSendOrgDaily, agentemail.DefaultOrgSendLimit); err != nil {
+		return out, err
+	}
+	// What the mail service allows the deployment is not assumed.
+	if envOr(envEmailSendDaily, "") == "" {
+		return out, errorx.New(errorx.KindInvalidArgument,
+			string(envEmailSendDaily)+" is required with "+string(envEmailOutSMTPHost))
+	}
+	if out.limits.Deployment, err = positive(envEmailSendDaily, 0); err != nil {
+		return out, err
+	}
+	if out.stopAt.Returns, err = positive(envEmailStopReturns, agentemail.DefaultStopReturns); err != nil {
+		return out, err
+	}
+	if out.stopAt.Reports, err = positive(envEmailStopReports, agentemail.DefaultStopReports); err != nil {
+		return out, err
+	}
+	for _, t := range strings.Split(envOr(envEmailOutEventTopics, ""), ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			out.eventTopics = append(out.eventTopics, t)
+		}
+	}
+	var password string
+	if envOr(envEmailOutSMTPPasswordFile, "") != "" {
+		if password, err = credentialFile(envEmailOutSMTPPasswordFile); err != nil {
+			return out, err
+		}
+	}
+	cfg := smtpoutbox.Config{
+		Server: mailsmtp.Server{
+			Host: host, Port: port, Username: envOr(envEmailOutSMTPUsername, ""), Password: password,
+		},
+		TagHeader: envOr(envEmailOutTagHeader, ""), DivisionHeader: envOr(envEmailOutDivisionHeader, ""),
+	}
+	for _, h := range strings.Split(envOr(envEmailOutHeaders, ""), "\n") {
+		if h = strings.TrimSpace(h); h != "" {
+			cfg.Headers = append(cfg.Headers, h)
+		}
+	}
+	out.outbox, err = smtpoutbox.New(cfg)
+	return out, err
+}
+
+// countReturns counts what came back of bots' email, by kind and by
+// whether it named anything sent.
+func countReturns(registry prometheus.Registerer) (func(agentemail.ReturnKind, bool), error) {
+	returns := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "garam_email_returns_total",
+		Help: "Bounces and complaints of bots' email, by kind and by whether one named anything sent.",
+	}, []string{"kind", "taken"})
+	if err := registry.Register(returns); err != nil {
+		return nil, errorx.Wrap(err, "register the email returns counter", errorx.KindInternal)
+	}
+	return func(kind agentemail.ReturnKind, taken bool) {
+		returns.WithLabelValues(string(kind), strconv.FormatBool(taken)).Inc()
+	}, nil
+}
+
+// sendStates are those a send is not settled in, so that a state none is
+// in is scraped as zero rather than as a series that went away. The
+// settled ones are not counted: that would read every send ever kept.
+var sendStates = []agentemail.SendState{
+	agentemail.SendWaiting, agentemail.SendDelayed, agentemail.SendSending, agentemail.SendUnclear,
+}
+
+const sendsScrapeTimeout = 5 * time.Second
+
+type sendCounts interface {
+	CountByState(context.Context) (map[agentemail.SendState]int64, error)
+}
+
+type sendsByState struct {
+	sends sendCounts
+	desc  *prometheus.Desc
+}
+
+func countSends(registry prometheus.Registerer, sends sendCounts) error {
+	collector := sendsByState{sends: sends, desc: prometheus.NewDesc("garam_email_sends",
+		"Bots' sends that are not settled, by the state each stands in.", []string{"state"}, nil)}
+	if err := registry.Register(collector); err != nil {
+		return errorx.Wrap(err, "register the email sends collector", errorx.KindInternal)
+	}
+	return nil
+}
+
+// Describe implements prometheus.Collector.
+func (c sendsByState) Describe(ch chan<- *prometheus.Desc) { ch <- c.desc }
+
+// Collect implements prometheus.Collector. A read that fails is sent as
+// the scrape's error, so it does not read as no sends.
+func (c sendsByState) Collect(ch chan<- prometheus.Metric) {
+	ctx, cancel := context.WithTimeout(context.Background(), sendsScrapeTimeout)
+	defer cancel()
+	counts, err := c.sends.CountByState(ctx)
+	if err != nil {
+		ch <- prometheus.NewInvalidMetric(c.desc, err)
+		return
+	}
+	for _, state := range sendStates {
+		ch <- prometheus.MustNewConstMetric(c.desc, prometheus.GaugeValue, float64(counts[state]), string(state))
+	}
 }
 
 func positive(name envName, fallback int) (int, error) {
@@ -226,5 +370,52 @@ func newEmailCommand() *cobra.Command {
 			return nil
 		},
 	})
+	cmd.AddCommand(
+		sendingCommand("status", "Say whether an organization is stopped from sending",
+			func(cmd *cobra.Command, sends agentemail.Standing, org grn.GRN) error {
+				got, err := sends.Status(cmd.Context(), org)
+				if err != nil {
+					return err
+				}
+				state := "sending"
+				if got.Stopped {
+					state = "stopped since " + got.StoppedAt.UTC().Format(time.RFC3339)
+				}
+				cmd.Printf("%s; of what it last sent, %d came back and %d reported\n", state, got.Returns, got.Reports)
+				return nil
+			}),
+		sendingCommand("stop", "Stop an organization's bots from sending",
+			func(cmd *cobra.Command, sends agentemail.Standing, org grn.GRN) error {
+				return sends.Stop(cmd.Context(), org)
+			}),
+		sendingCommand("resume", "Let a stopped organization send again",
+			func(cmd *cobra.Command, sends agentemail.Standing, org grn.GRN) error {
+				return sends.Resume(cmd.Context(), org)
+			}),
+	)
 	return cmd
+}
+
+// sendingCommand is a command about one organization's sending, named by
+// its slug.
+func sendingCommand(name, short string,
+	run func(*cobra.Command, agentemail.Standing, grn.GRN) error,
+) *cobra.Command {
+	return &cobra.Command{
+		Use: name + " <organization>", Short: short, Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			org, err := grn.Parse("grn:root/iam/org/" + args[0])
+			if err != nil {
+				return err
+			}
+			pool, err := openPool(cmd.Context())
+			if err != nil {
+				return err
+			}
+			defer pool.Close()
+			// None of these sends or reads sealed text.
+			return run(cmd, agentemailpg.NewSends(pool, nil, agentemail.SendLimits{},
+				agentemail.StopThresholds{}, time.Now), org)
+		},
+	}
 }

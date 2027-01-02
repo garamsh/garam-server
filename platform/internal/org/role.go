@@ -266,6 +266,9 @@ const (
 	// organization's email domains, and naming who is responsible for
 	// email nobody is (garam's ADR-0482).
 	ActionEmailDomainManage = "iam:email-domain.manage"
+	// ActionEmailSend is sending an email from one of a bot's addresses
+	// (ADR-0476 decision 20).
+	ActionEmailSend = "iam:email.send"
 	// ActionBotRecover is asking a delegated operator to replace a
 	// bot's credential lineage, which fences every certificate it
 	// held before (ADR-0078). Membership alone does not grant it.
@@ -346,7 +349,7 @@ var actions = []string{
 	ActionBotWatch, ActionBotPcHost, ActionBotRename, ActionBotCreate,
 	ActionBotConfigure, ActionBotRecover, ActionBotReplace,
 	ActionBotTemplateRead, ActionBotTemplatePublish,
-	ActionEmailDomainManage,
+	ActionEmailDomainManage, ActionEmailSend,
 	ActionExecutionProfileRead, ActionBotExecutionRead,
 }
 
@@ -438,6 +441,7 @@ var machineActions = []struct {
 	{ActionBotExecutionRead, false},
 	{ActionBotReplace, false},
 	{ActionEmailDomainManage, false},
+	{ActionEmailSend, true},
 }
 
 // machineActionsHeld returns the machine actions an owner or admin

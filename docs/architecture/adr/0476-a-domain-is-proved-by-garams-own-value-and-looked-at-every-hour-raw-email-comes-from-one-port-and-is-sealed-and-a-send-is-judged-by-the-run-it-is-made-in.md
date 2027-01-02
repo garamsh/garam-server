@@ -579,3 +579,9 @@ together before a deployment turns email on, and 6 and 7 each by itself.
   not `connected` is `held`. garam's ADR-0482 decision 3 holds it only
   once the domain is `stopped`, and a domain that is `doubted` receives
   as usual.
+- 2027-01-02 — decision 15 says that the function runs again at a press
+  but for its two answers of wait. That was wrong of who asked in the
+  run: what is kept is their names, not the run, and the press asks the
+  policy of the bot and its owner only. The responsible person reads the
+  whole email and decides it, and the card is to say who asked (garam's
+  ADR-0482, Errata).

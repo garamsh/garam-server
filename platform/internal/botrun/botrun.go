@@ -151,6 +151,14 @@ type Standing struct {
 	Conversation string
 }
 
+// ByAPerson reports whether a person's own words began the run: a chat
+// turn, or a turn of a computer's that the desktop says its owner sent.
+// An owner's turn with no such word may be an automation, a wait or a
+// notice of the Inbox.
+func (s Standing) ByAPerson() bool {
+	return s.Kind == KindChat || s.Kind == KindOwner && s.ByPerson
+}
+
 // Beginning is a desktop's request for a run of its owner's bot.
 type Beginning struct {
 	Org     grn.GRN
@@ -164,6 +172,10 @@ type Beginning struct {
 	// where it was cut off, and empty for a new turn of the owner's own.
 	// Its mark and its ByPerson are taken.
 	After string
+	// SplitFrom is the run of given work of the session that this one is
+	// split from, whose askers, mark, depth and conversation it takes
+	// (garam ADR-0505 decision 22).
+	SplitFrom string
 	// Outside is that the desktop knows of outside words in it. False
 	// says nothing.
 	Outside bool

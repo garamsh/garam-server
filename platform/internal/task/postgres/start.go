@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -212,6 +213,24 @@ func (s *Store) PutOff(ctx context.Context, rows []string) error {
 		ids = append(ids, uid(parsed))
 	}
 	return s.putOff(ctx, ids)
+}
+
+// NoteLimit keeps that the limits on starts hold rows for after.
+func (s *Store) NoteLimit(ctx context.Context, rows []string, after time.Duration) error {
+	ids := make([]pgtype.UUID, 0, len(rows))
+	for _, row := range rows {
+		parsed, err := uuid.Parse(row)
+		if err != nil {
+			return botrun.ErrNotFound
+		}
+		ids = append(ids, uid(parsed))
+	}
+	return s.keys.WithPages(ctx, "keep that a limit holds rows", func(tx pgx.Tx, _ seal.PageKeys) error {
+		err := db.New(tx).NoteRowsLimit(ctx, db.NoteRowsLimitParams{
+			After: pgtype.Interval{Microseconds: after.Microseconds(), Valid: true}, Ids: ids,
+		})
+		return pgxerr.Classify(err, "keep that a limit holds rows", nil, nil)
+	})
 }
 
 func (s *Store) putOff(ctx context.Context, ids []pgtype.UUID) error {

@@ -133,6 +133,7 @@ var unrecordedOperations = map[string]string{
 	"changeBotCoworkSharedPageComment":  "the organization's pages and tasks, which keep their own history",
 	"deleteBotCoworkSharedPageComment":  "the organization's pages and tasks, which keep their own history",
 	"beginBotRun":                       "a bot's work, which its own row of bot_runs keeps",
+	"sendBotEmail":                      "a bot's work, which its own row of email_sends keeps",
 	"renewBotRun":                       "a bot's work, which its own row of bot_runs keeps",
 	"endBotRun":                         "a bot's work, which its own row of bot_runs keeps",
 	"stopBotRun":                        "a bot's work, which its own row of bot_runs keeps",

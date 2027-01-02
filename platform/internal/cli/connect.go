@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -23,17 +24,32 @@ import (
 // (ADR-0178 §The lock a lost Node leaves behind).
 const IdleInTransactionTimeout = 60 * time.Second
 
+// A server connection keeps the plan of each statement prepared on it,
+// and of the tables and triggers it has met, until it closes. These
+// bound what that comes to: how many statements pgx leaves prepared on
+// one, and how long one lives, spread so that they do not all reopen
+// at once.
+const (
+	StatementCacheCapacity = 128
+	MaxConnLifetime        = 10 * time.Minute
+	MaxConnLifetimeJitter  = 5 * time.Minute
+)
+
 // idleInTransactionParam is the server setting IdleInTransactionTimeout
 // sets, which Postgres reads in milliseconds.
 const idleInTransactionParam = "idle_in_transaction_session_timeout"
 
 // PoolConfig is the configuration of the pool databaseURL names, with
 // IdleInTransactionTimeout set as a runtime parameter, which pgx sends
-// in the startup message of every connection the pool opens. A value
-// the URL itself names for the setting is the deployment's and is kept.
+// in the startup message of every connection the pool opens, and with
+// the bounds on what a connection keeps. A value the URL itself names
+// for any of them is the deployment's and is kept.
 func PoolConfig(databaseURL string) (*pgxpool.Config, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
+		return nil, err
+	}
+	if err := boundConnections(cfg, databaseURL); err != nil {
 		return nil, err
 	}
 	if _, set := cfg.ConnConfig.RuntimeParams[idleInTransactionParam]; !set {
@@ -50,6 +66,30 @@ func PoolConfig(databaseURL string) (*pgxpool.Config, error) {
 	// used (ADR-0473).
 	cfg.PrepareConn = orgchange.Prepare
 	return cfg, nil
+}
+
+// boundConnections sets on cfg each bound databaseURL does not name.
+func boundConnections(cfg *pgxpool.Config, databaseURL string) error {
+	// pgconn leaves the parameters that pgx and its pool read among the
+	// runtime ones, which tells a named one from a default.
+	named, err := pgconn.ParseConfig(databaseURL)
+	if err != nil {
+		return err
+	}
+	unnamed := func(param string) bool {
+		_, set := named.RuntimeParams[param]
+		return !set
+	}
+	if unnamed("statement_cache_capacity") {
+		cfg.ConnConfig.StatementCacheCapacity = StatementCacheCapacity
+	}
+	if unnamed("pool_max_conn_lifetime") {
+		cfg.MaxConnLifetime = MaxConnLifetime
+	}
+	if unnamed("pool_max_conn_lifetime_jitter") {
+		cfg.MaxConnLifetimeJitter = MaxConnLifetimeJitter
+	}
+	return nil
 }
 
 // readInUTC makes conn read each time with a zone in UTC.

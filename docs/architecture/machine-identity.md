@@ -718,9 +718,29 @@ them.
   leaves its row waiting anew. It goes on in the conversation where its
   askers may, and otherwise begins a new one. One ended `not_chosen` or
   `not_begun` leaves the rows to start again.
+- **A run of given work is split from another for a worker**
+  (`beginBotRun` with `splitFrom`, garam ADR-0505 decision 22). Who
+  asked, the mark, the depth and the conversation are those kept of the
+  run named, and a mark on any run of that conversation marks it. The run
+  named is of the same bot and session, was not split itself, and stands
+  or ended as `done`, `failed` or `stopped`. A write of the task reaches
+  such an ended run for the hour of given work: who wrote is among its
+  askers, and one told to stop is split from no more. A stop of it, ended
+  or not, stops every run split from it, and a stop of a split run stops
+  that one. A split run takes no row, counts in no limit of starts and in
+  the open runs of its session, and counts the hour from the first run.
+  A transaction that stops several holds the run before those split from
+  it.
 - **A bot's Inbox says what may still start it** (`listBotInbox`): each
   row says `started` and `outside`, and `started=false` is read before
   the list is paged. A row whose words garam cannot read is `outside`.
+- **A task says how a bot's start on it stands** (`Task.start`), to
+  whoever reads the task. It is a run nobody typed that stands on it,
+  and else what waits in the Inbox of the bot the task is with. Of why it
+  waits, a reader is told `starting`, `turn` and `limit` with when; what
+  holds it for another reason is answered to nobody by this value. A
+  refusal at a limit is kept on the row it refused. It says nothing of
+  who asked or of what a run does.
 - **A person sees and stops a bot's runs** (ADR-0475 decision 11):
   `listBotRuns`, `getBotRun` and `stopBotRun` take a session alone. Who
   asked for a run, and who may configure the bot of one nobody's turn

@@ -372,9 +372,15 @@ func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]
 	if v.errands.titles, v.errands.shut, err = s.askedTitles(r, c, tasks); err != nil {
 		return nil, err
 	}
+	starts, err := s.startsViewed(r, c, tasks)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]apigen.Task, 0, len(tasks))
 	for _, t := range tasks {
-		out = append(out, v.task(t, c.org.Identifier, o.Name, mayWrite))
+		one := v.task(t, c.org.Identifier, o.Name, mayWrite)
+		one.Start = startOf(t, starts[t.ID])
+		out = append(out, one)
 	}
 	return out, nil
 }

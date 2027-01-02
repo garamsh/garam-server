@@ -73,6 +73,11 @@ type User struct {
 	// BotRun is the ID of the run that delegated token is for (ADR-0475
 	// decision 3), empty where it names none and for everyone else.
 	BotRun string
+	// BotRunByPerson says that a person's own words began that run, and
+	// BotRunOutside that words from outside the organization are in it,
+	// both as read on this request. False and false where there is none.
+	BotRunByPerson bool
+	BotRunOutside  bool
 	// Errand is the errand the request is made under, and nil for
 	// everyone else. GRN is then the errand's owner, whose rights are
 	// the most the request may do, and the request is no person's: a

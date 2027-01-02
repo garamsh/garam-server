@@ -87,7 +87,7 @@ SELECT a.who_grn FROM bot_run_askers a JOIN bot_runs r ON r.id = a.run_id
 WHERE r.id = @run_id AND r.bot_grn = @bot_grn;
 
 -- name: RunOfRequest :one
-SELECT id, kind, after_id, outside, by_person, task_id, conversation FROM bot_runs
+SELECT id, kind, after_id, split_from, outside, by_person, task_id, conversation FROM bot_runs
 WHERE session_id = @session_id::uuid AND bot_grn = @bot_grn AND request_id = @request_id::uuid;
 
 -- name: AddAsker :exec
@@ -111,7 +111,7 @@ FOR SHARE OF t;
 -- stop and that none took the place of. It is locked, so that a renewal
 -- does not bring it back beside the other.
 SELECT r.kind, r.outside, r.by_person, r.task_id, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - @renew_within::interval)
-    AND r.stop_at IS NULL AND r.restarted_at IS NULL
+    AND r.stop_at IS NULL AND r.restarted_at IS NULL AND r.split_from IS NULL
     AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may,
     coalesce(r.conversation, '')::text AS conversation, r.depth
 FROM bot_runs r
@@ -186,6 +186,13 @@ INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id, outside)
 SELECT p.org_grn, p.grn, @kind, p.instance_grn, @turn_id::uuid, @outside::boolean
 FROM placed_bots p WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND p.id = grn_id(@bot_grn)
 RETURNING id;
+
+-- The run a write is made in, held so that its mark does not change
+-- before that write is committed.
+-- name: HeldRun :one
+SELECT kind, outside, by_person FROM bot_runs
+WHERE id = @id AND bot_grn = @bot_grn AND ended_at IS NULL
+FOR SHARE;
 
 -- name: StopTurnsByThemselves :exec
 -- Writes the stop on the turn of each run StopRunsByThemselves would
@@ -262,7 +269,21 @@ WHERE id = (SELECT r.turn_id FROM bot_runs r WHERE r.id = @id AND r.ended_at IS 
     AND stopped_at IS NULL AND completed_at IS NULL;
 
 -- name: TellRunToStop :exec
-UPDATE bot_runs SET stop_at = now() WHERE id = @id AND ended_at IS NULL AND stop_at IS NULL;
+-- And the runs split from it. One that ended and could be split from is
+-- told too, so that no more is split from it.
+UPDATE bot_runs SET stop_at = now()
+WHERE (id = @id::uuid OR split_from = @id::uuid) AND stop_at IS NULL
+    AND (ended_at IS NULL OR id = @id::uuid AND kind = 'given' AND session_id IS NOT NULL
+        AND split_from IS NULL AND ended IN ('done', 'failed', 'stopped'));
+
+-- name: HoldRun :one
+-- A run that is about to be stopped, before what is split from it, as
+-- every transaction that holds both takes them.
+SELECT id FROM bot_runs WHERE id = @id FOR NO KEY UPDATE;
+
+-- name: HoldSplitRuns :many
+-- Read after HoldRun, so that one split while that waited is among them.
+SELECT id FROM bot_runs WHERE split_from = @id::uuid ORDER BY id FOR NO KEY UPDATE;
 
 -- name: CopyAskers :exec
 -- Who asked in one run asked in the one that goes on in its place.
@@ -273,18 +294,24 @@ ON CONFLICT DO NOTHING;
 -- name: RunsOnTask :many
 -- The runs in hand on a task. One told to stop still stands for a while,
 -- so it is among them, and so is one cut off that another may yet go on
--- in place of.
+-- in place of, and one that ended and may still be split from. Those
+-- split from another come after it.
 SELECT id, bot_grn FROM bot_runs r
 WHERE r.org_grn = @org_grn AND r.task_id = @task_id::uuid
     AND (r.ended_at IS NULL OR r.ended = 'cut_off' AND r.stop_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))
-ORDER BY r.id;
+        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id)
+        OR r.kind = 'given' AND r.split_from IS NULL AND r.stop_at IS NULL AND r.session_id IS NOT NULL
+        AND r.ended IN ('done', 'failed', 'stopped') AND r.begun_at > now() - @given_for::interval)
+ORDER BY r.split_from IS NOT NULL, r.id;
 
 -- name: StopRun :exec
--- Tells the run to stop as of since, unless it was told before then. One
--- cut off is told too, so that nothing goes on in its place.
+-- Tells the run, and those split from it, to stop as of since, unless it
+-- was told before then. One cut off is told too, so that nothing goes on
+-- in its place.
 UPDATE bot_runs SET stop_at = least(coalesce(stop_at, now() - @since::interval), now() - @since::interval)
-WHERE id = @id AND (ended_at IS NULL OR ended = 'cut_off');
+WHERE (id = @id::uuid OR split_from = @id::uuid)
+    AND (ended_at IS NULL OR ended = 'cut_off' OR id = @id::uuid AND kind = 'given' AND session_id IS NOT NULL
+        AND split_from IS NULL AND ended IN ('done', 'failed', 'stopped'));
 
 -- name: RunForRestart :one
 -- The run, locked, so that two presses start it once.
@@ -357,6 +384,7 @@ SELECT pg_advisory_xact_lock(hashtextextended('bot_starts ' || @org_grn::text, 0
 -- one was read from, and counts.
 SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
 WHERE bot_runs.org_grn = @org_grn AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
+  AND split_from IS NULL
   AND (ended IS DISTINCT FROM 'not_chosen' OR outside)
   AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
       WHERE w.run_id = bot_runs.id AND i.of_type = 'call');
@@ -364,6 +392,7 @@ WHERE bot_runs.org_grn = @org_grn AND kind IN ('given', 'automation', 'wait') AN
 -- name: StartsOfBot :one
 SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
 WHERE bot_grn = @bot_grn AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
+  AND split_from IS NULL
   AND (ended IS DISTINCT FROM 'not_chosen' OR outside)
   AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
       WHERE w.run_id = bot_runs.id AND i.of_type = 'call');
@@ -373,6 +402,7 @@ SELECT count(*) AS many, coalesce(min(r.begun_at), now())::timestamptz AS oldest
 FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
 WHERE r.bot_grn = @bot_grn AND a.who_grn = @who_grn
   AND r.kind IN ('given', 'automation', 'wait') AND r.begun_at > now() - interval '1 hour'
+  AND r.split_from IS NULL
   AND NOT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
       WHERE w.run_id = r.id AND i.of_type = 'call');
 
@@ -539,7 +569,7 @@ LIMIT @most;
 -- told to stop, but an owner's own.
 SELECT r.id FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
 WHERE r.org_grn = @org_grn AND a.who_grn = @who_grn AND r.ended_at IS NULL AND r.stop_at IS NULL AND r.kind <> 'owner'
-ORDER BY r.id;
+ORDER BY r.split_from IS NOT NULL, r.id;
 
 -- name: TurnToStop :one
 SELECT turn_id FROM bot_runs WHERE id = @id AND ended_at IS NULL AND stop_at IS NULL;
@@ -570,11 +600,12 @@ FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @task_id::uuid
 RETURNING id;
 
 -- name: ChainBegunAt :one
--- When the first of the runs that id goes on in place of began.
+-- When the first of the runs that id goes on in place of, or is split
+-- from, began.
 WITH RECURSIVE chain AS (
-    SELECT s.begun_at, s.after_id FROM bot_runs s WHERE s.id = @id
+    SELECT s.begun_at, coalesce(s.after_id, s.split_from) AS before_id FROM bot_runs s WHERE s.id = @id
     UNION ALL
-    SELECT r.begun_at, r.after_id FROM bot_runs r JOIN chain c ON r.id = c.after_id
+    SELECT r.begun_at, coalesce(r.after_id, r.split_from) FROM bot_runs r JOIN chain c ON r.id = c.before_id
 )
 SELECT min(begun_at)::timestamptz FROM chain;
 
@@ -583,12 +614,13 @@ SELECT 1 FROM orgs WHERE grn = @org_grn FOR SHARE;
 
 -- name: StopLongDeskRuns :exec
 -- Given work at a desktop lasts as long as a turn of it does, from the
--- first of the runs that went on in each other's place.
+-- first of the runs that went on in each other's place or were split
+-- off.
 WITH RECURSIVE chain AS (
-    SELECT s.id, s.begun_at, s.after_id FROM bot_runs s
+    SELECT s.id, s.begun_at, coalesce(s.after_id, s.split_from) AS before_id FROM bot_runs s
     WHERE s.kind = 'given' AND s.session_id IS NOT NULL AND s.ended_at IS NULL AND s.stop_at IS NULL
     UNION ALL
-    SELECT c.id, r.begun_at, r.after_id FROM bot_runs r JOIN chain c ON r.id = c.after_id
+    SELECT c.id, r.begun_at, coalesce(r.after_id, r.split_from) FROM bot_runs r JOIN chain c ON r.id = c.before_id
 )
 UPDATE bot_runs SET stop_at = now()
 WHERE id IN (
@@ -709,3 +741,51 @@ JOIN connection_calls c ON c.id = i.of_id
 JOIN bot_runs a ON a.id = c.run_id
 WHERE r.id = @run_id
 LIMIT 1;
+
+-- name: SplitSource :one
+-- A run of the session, for another to be split from, and whether it
+-- may: one of given work that was not split itself, that stands or whose
+-- work went on, and that was not told to stop. It is locked, so that a
+-- stop of it reaches what is split from it.
+SELECT r.task_id, (r.kind = 'given' AND r.split_from IS NULL AND r.stop_at IS NULL
+    AND (r.ended_at IS NULL AND r.renewed_at > now() - @renew_within::interval
+        OR r.ended IS NOT NULL AND r.ended IN ('done', 'failed', 'stopped')))::boolean AS may
+FROM bot_runs r
+WHERE r.id = @id AND r.bot_grn = @bot_grn AND r.session_id = @session_id::uuid
+FOR UPDATE;
+
+-- name: NewSplitRun :one
+-- A run split from source: everything of who it is for is what is kept of
+-- source. It is marked where any run of the conversation is.
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, split_from, outside, task_id, conversation, depth,
+    task_version, renewed_at)
+SELECT s.org_grn, s.bot_grn, s.kind, s.session_id, @request_id::uuid, s.id, s.outside OR @outside::boolean
+        OR EXISTS (SELECT 1 FROM bot_runs c WHERE c.bot_grn = s.bot_grn AND c.conversation = s.conversation AND c.outside),
+    s.task_id,
+    s.conversation, s.depth, s.task_version, now()
+FROM bot_runs s WHERE s.id = @source::uuid
+RETURNING id;
+
+-- name: TaskRunStarts :many
+-- The runs that stand on the tasks and that nobody typed. One handed to
+-- a bot of a cluster is starting until its process begins on the turn.
+SELECT r.task_id, (r.turn_id IS NOT NULL AND t.begun_at IS NULL)::boolean AS starting,
+    coalesce(t.begun_at, r.begun_at)::timestamptz AS since
+FROM bot_runs r LEFT JOIN bot_chat_turns t ON t.id = r.turn_id
+WHERE r.org_grn = @org_grn AND r.task_id = ANY(@tasks::uuid[]) AND r.ended_at IS NULL
+    AND r.kind IN ('given', 'automation', 'wait');
+
+-- name: TaskRowStarts :many
+-- What waits to start a bot of the organization on the tasks: since
+-- when, until when a limit holds it, and whether a bot of a cluster,
+-- which takes one turn at a time, is at other work.
+SELECT i.task_id, i.owner_grn, min(i.at)::timestamptz AS since,
+    (max(i.limit_until) FILTER (WHERE i.limit_until > now()))::timestamptz AS until,
+    EXISTS (SELECT 1 FROM bot_runs r
+        WHERE r.bot_grn = i.owner_grn AND r.instance_grn IS NOT NULL AND r.ended_at IS NULL)::boolean AS busy
+FROM inbox_rows i
+WHERE i.org_grn = @org_grn::text AND i.task_id = ANY(@tasks::uuid[]) AND i.kind = 'task'
+    AND NOT i.started AND i.gone_at IS NULL AND i.done_at IS NULL
+    AND (EXISTS (SELECT 1 FROM placed_bots p WHERE p.org_grn = i.org_grn AND p.grn = i.owner_grn)
+        OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.owner_grn))
+GROUP BY i.task_id, i.owner_grn;

@@ -68,6 +68,31 @@ func standing(ctx context.Context, q *db.Queries, id string, bot grn.GRN, at bot
 	return out, nil
 }
 
+// Held reads the bot's run that has not ended and holds it in tx, so that
+// no mark is raised on it until tx ends: a write that reads the mark reads
+// it as it stands when the write is committed.
+func Held(ctx context.Context, tx pgx.Tx, id string, bot grn.GRN) (botrun.Standing, error) {
+	run, ok := parse(id)
+	if !ok {
+		return botrun.Standing{}, botrun.ErrOver
+	}
+	row, err := db.New(tx).HeldRun(ctx, db.HeldRunParams{ID: run, BotGrn: bot.String()})
+	if err != nil {
+		return botrun.Standing{}, pgxerr.Classify(err, "read bot run", botrun.ErrOver, nil)
+	}
+	return botrun.Standing{ID: id, Kind: botrun.Kind(row.Kind), Outside: row.Outside, ByPerson: row.ByPerson}, nil
+}
+
+// AskersOf answers who asked in the run, as tx reads it.
+func AskersOf(ctx context.Context, tx pgx.Tx, id string) ([]string, error) {
+	run, ok := parse(id)
+	if !ok {
+		return nil, nil
+	}
+	who, err := db.New(tx).RunAskers(ctx, run)
+	return who, pgxerr.Classify(err, "read who asked in a bot run", nil, nil)
+}
+
 // Names implements botrun.Runs.
 func (s *Store) Names(ctx context.Context, at botrun.Place) (bool, error) {
 	instance, session, err := place(at)

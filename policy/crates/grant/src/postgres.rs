@@ -140,6 +140,7 @@ impl PolicyStore {
                 actor: None,
                 askers: Vec::new(),
                 part_of_change: None,
+                undoes: None,
             },
             unrecorded: Arc::default(),
             parsed: Arc::default(),
