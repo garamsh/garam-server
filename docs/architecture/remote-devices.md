@@ -132,6 +132,16 @@ garam-server holds.
   asked meanwhile is sent when they have passed, where it still waits.
   Apple and Google are each off until the deployment configures them
   ([ADR-0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)).
+- A signed-in app that is in no list asks one PC to show its approval
+  code. The request and its answer are notifications that no table keeps;
+  `remote_asks` holds that a PC with remote use off has its stream for
+  requests open, and when a PC was asked within the hour. A listed PC is
+  asked on its device's stream, and with remote use off on the stream for
+  requests of the session that claimed it. The answer is taken from the
+  stream asked alone, and an approval begun for the asking session takes
+  the new device's parts from it alone. `internal/device` is
+  authoritative for the numbers
+  ([ADR-0503](./adr/0503-garam-server-keeps-no-request-to-a-pc-and-hands-it-to-an-open-stream-with-one-row-for-presence-and-the-hours-count.md)).
 ## Rationale
 
 garam decides the channel

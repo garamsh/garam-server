@@ -3636,3 +3636,7 @@ ADRs:
 - [0502](./adr/0502-which-guardrail-says-who-may-give-a-bot-work-is-read-from-its-text.md)
   — no GRN of a bot's guardrail is kept: which one says who may give it
   work is read from its text; supersedes 0475 in part; accepted, built
+- [0503](./adr/0503-garam-server-keeps-no-request-to-a-pc-and-hands-it-to-an-open-stream-with-one-row-for-presence-and-the-hours-count.md)
+  — a request that a PC show its approval code travels as a notification
+  and is kept nowhere; one table holds that a PC with remote use off is
+  there and when a PC was asked within the hour; accepted, built

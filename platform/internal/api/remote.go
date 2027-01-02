@@ -81,6 +81,11 @@ func (d *remoteDevices) opensToLeaving(leaving remote.Signed) bool {
 // RemoteStreams is what a device's stream is served from.
 type RemoteStreams struct {
 	Changes device.Changes
+	// Asks tells the requests to a PC and their answers.
+	Asks device.Asks
+	// AskWait is how long a request waits for its answer, and AskBeat how
+	// often the stream for requests writes.
+	AskWait, AskBeat time.Duration
 	// Beat is how often a stream writes a line with nothing in it and
 	// reads what an announcement may have missed.
 	Beat time.Duration

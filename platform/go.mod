@@ -14,14 +14,14 @@ require (
 	github.com/emersion/go-message v0.18.2
 	github.com/emersion/go-msgauth v0.7.3
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20270102031610-d1146eb2d479
+	github.com/garamsh/garam/api v0.0.0-20270102121134-8b36b9acb1ba
 	github.com/garamsh/garam/bot/api v0.24.1-0.20270101114224-89e7f2aa0550
 	github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939
 	github.com/garamsh/garam/lib/cowork v0.0.0-20261226162050-8048398090eb
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/grn v0.0.0-20261231155603-eb8e8763da1b
-	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20270101233418-7df580cb0c95
+	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20270102121134-8b36b9acb1ba
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/remote v0.0.0-20261227185136-9c9ffff2c7cd
 	github.com/garamsh/garam/lib/session v0.0.0-20270101233418-7df580cb0c95
@@ -128,7 +128,7 @@ require (
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.1 // indirect
-	github.com/garamsh/garam/garam-cli v0.0.0-20270101233418-7df580cb0c95 // indirect
+	github.com/garamsh/garam/garam-cli v0.0.0-20270102121134-8b36b9acb1ba // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect
 	github.com/go-gremlins/gremlins v0.10.2 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect

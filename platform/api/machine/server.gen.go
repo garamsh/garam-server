@@ -110,6 +110,7 @@ const (
 	BotChatTurnAutomation BotChatTurnKind = "automation"
 	BotChatTurnChat       BotChatTurnKind = "chat"
 	BotChatTurnGiven      BotChatTurnKind = "given"
+	BotChatTurnSlack      BotChatTurnKind = "slack"
 	BotChatTurnWait       BotChatTurnKind = "wait"
 )
 
@@ -121,6 +122,8 @@ func (e BotChatTurnKind) Valid() bool {
 	case BotChatTurnChat:
 		return true
 	case BotChatTurnGiven:
+		return true
+	case BotChatTurnSlack:
 		return true
 	case BotChatTurnWait:
 		return true
@@ -774,7 +777,7 @@ type BotChatDelivery struct {
 	// Cursor What the next chat poll names to acknowledge this turn.
 	Cursor string `json:"cursor"`
 
-	// Turn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction. One whose `kind` is `given` or `wait` is no person's: its `body` is garam's own line and says what came, how many and on what by its ID, and nothing anybody wrote. `conversation`, `sender` and `message` are on every turn but a `given` one, and but a `wait` made in given work.
+	// Turn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction. One whose `kind` is `given`, `slack` or `wait` is no person's: its `body` is garam's own line and says what came, how many and on what by its ID, and nothing anybody wrote. `conversation`, `sender` and `message` are on every turn but a `given` and a `slack` one, and but a `wait` made in given work.
 	Turn BotChatTurn `json:"turn"`
 }
 
@@ -822,7 +825,7 @@ type BotChatReply struct {
 
 // BotChatReplySubmission defines model for BotChatReplySubmission.
 type BotChatReplySubmission struct {
-	// Body The bot's answer, UTF-8 of at most 32 KiB, and empty for a `given` turn alone.
+	// Body The bot's answer, UTF-8 of at most 32 KiB, and empty for a `given` or a `slack` turn alone.
 	Body string `json:"body"`
 
 	// ClaimId The `claim_id` the turn was handed out with.
@@ -886,7 +889,7 @@ type BotChatStep struct {
 // BotChatStepState defines model for BotChatStep.State.
 type BotChatStepState string
 
-// BotChatTurn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction. One whose `kind` is `given` or `wait` is no person's: its `body` is garam's own line and says what came, how many and on what by its ID, and nothing anybody wrote. `conversation`, `sender` and `message` are on every turn but a `given` one, and but a `wait` made in given work.
+// BotChatTurn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction. One whose `kind` is `given`, `slack` or `wait` is no person's: its `body` is garam's own line and says what came, how many and on what by its ID, and nothing anybody wrote. `conversation`, `sender` and `message` are on every turn but a `given` and a `slack` one, and but a `wait` made in given work.
 type BotChatTurn struct {
 	// Body What the person wrote.
 	Body string `json:"body"`
@@ -903,13 +906,13 @@ type BotChatTurn struct {
 	// Id The turn's identifier, which `replyBotChat` names and which stays the same across its hand-outs.
 	Id string `json:"id"`
 
-	// Kind What started it (ADR-0481). Absent is `chat`. `automation` is the instruction of who made the automation, in their chat.
+	// Kind What started it (ADR-0481). Absent is `chat`. `automation` is the instruction of who made the automation, in their chat. `slack` is one member's call of the bot from Slack (ADR-0485 decision 4). Its words are in the row that `on` names, which `listBotInbox` answers to the token of `run`, and what `replyBotChat` is given for it is posted in the thread, where everybody in the channel reads it.
 	Kind *BotChatTurnKind `json:"kind,omitempty"`
 
 	// Message The identifier of the chat message the turn is, which the answer replies to.
 	Message *string `json:"message,omitempty"`
 
-	// On The GRN of what a `given` turn is on, with a locator, as `ResourceLink` of the browser API has it.
+	// On The GRN of what a `given` or a `slack` turn is on, with a locator, as `ResourceLink` of the browser API has it.
 	On *string `json:"on,omitempty"`
 
 	// Outside Whether the run began with the mark of outside words, which what it writes then bears. Absent, false on a `chat` turn. Absent on a turn of any other kind, it is read as true.
@@ -932,7 +935,7 @@ type BotChatTurn struct {
 	Traceparent *string `json:"traceparent,omitempty"`
 }
 
-// BotChatTurnKind What started it (ADR-0481). Absent is `chat`. `automation` is the instruction of who made the automation, in their chat.
+// BotChatTurnKind What started it (ADR-0481). Absent is `chat`. `automation` is the instruction of who made the automation, in their chat. `slack` is one member's call of the bot from Slack (ADR-0485 decision 4). Its words are in the row that `on` names, which `listBotInbox` answers to the token of `run`, and what `replyBotChat` is given for it is posted in the thread, where everybody in the channel reads it.
 type BotChatTurnKind string
 
 // BotChatTurnBeginning defines model for BotChatTurnBeginning.
@@ -1654,7 +1657,7 @@ type PollBotChatParams struct {
 	// Cursor The `cursor` the previous poll for this bot answered, which acknowledges its turn. Absent acknowledges nothing.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 
-	// Takes The kinds the process takes beside a person's turn: `given`, `automation` and `wait`. A garam of before does not read it, and one it does not know is passed over: no turn of that kind is handed out.
+	// Takes The kinds the process takes beside a person's turn: `given`, `slack`, `automation` and `wait`. A garam of before does not read it, and one it does not know is passed over: no turn of that kind is handed out. With `slack` the process says too that it has every conversation forgotten that `listBotChatForgets` names, which those of calls from Slack are among within three days (ADR-0485 decision 12).
 	Takes *[]string `form:"takes,omitempty" json:"takes,omitempty"`
 }
 

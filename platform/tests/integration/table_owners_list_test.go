@@ -146,6 +146,7 @@ var tableOwners = map[string]map[string]companyData{
 	},
 	"device": {
 		"remote_approvals":     out(outDevice),
+		"remote_asks":          out(outDevice),
 		"remote_claims":        out(outDevice),
 		"remote_devices":       out(outDevice),
 		"remote_envelopes":     out(outDevice),

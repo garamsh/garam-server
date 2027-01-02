@@ -164,16 +164,16 @@ func TestDeviceApproval_BegunAgainKeepsItsParts(t *testing.T) {
 	ctx := t.Context()
 	service := device.NewService(store, time.Now)
 	id := remote.RandomID{1}
-	begun, err := service.BeginApproval(ctx, ada, id, remote.WayQR, "")
+	begun, err := service.BeginApproval(ctx, ada, id, remote.WayQR, "", "")
 	require.NoError(t, err)
-	_, err = service.GivePart(ctx, ada, id, device.PartProof, partValue(1))
+	_, err = service.GivePart(ctx, ada, id, device.PartProof, partValue(1), "")
 	require.NoError(t, err)
 
-	again, err := service.BeginApproval(ctx, ada, id, remote.WayQR, "")
+	again, err := service.BeginApproval(ctx, ada, id, remote.WayQR, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, partValue(1).Value, again.Proof)
 	assert.Equal(t, begun.Ends, again.Ends, "its 2 minutes are not begun anew")
-	_, err = service.BeginApproval(ctx, ada, id, remote.WayNumbers, "")
+	_, err = service.BeginApproval(ctx, ada, id, remote.WayNumbers, "", "")
 	assert.ErrorIs(t, err, device.ErrPartGiven)
 	open, err := service.OpenApproval(ctx, ada)
 	require.NoError(t, err)
@@ -188,14 +188,14 @@ func TestDeviceApproval_OfTwoWhoGiveAPartAtOnceOneDoes(t *testing.T) {
 	ctx := t.Context()
 	service := device.NewService(store, time.Now)
 	id := remote.RandomID{1}
-	_, err := service.BeginApproval(ctx, ada, id, remote.WayQR, "")
+	_, err := service.BeginApproval(ctx, ada, id, remote.WayQR, "", "")
 	require.NoError(t, err)
 	holder, release := held(t, p, `LOCK TABLE remote_approvals IN SHARE MODE`)
 
 	given := make(chan error, 2)
 	for _, value := range []byte{1, 2} {
 		go func() {
-			_, err := service.GivePart(ctx, ada, id, device.PartProof, partValue(value))
+			_, err := service.GivePart(ctx, ada, id, device.PartProof, partValue(value), "")
 			given <- err
 		}()
 	}
@@ -297,7 +297,7 @@ func TestDeviceSweep_PassesOverWhatAnotherWriteHolds(t *testing.T) {
 	require.NoError(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassKept, 1)))
 	require.NoError(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassLive, 1)))
 	require.NoError(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassLive, 2)))
-	_, err := w.service.BeginApproval(t.Context(), w.ada, remote.RandomID{1}, remote.WayQR, "")
+	_, err := w.service.BeginApproval(t.Context(), w.ada, remote.RandomID{1}, remote.WayQR, "", "")
 	require.NoError(t, err)
 	execSQL(t, w.pool, `UPDATE remote_envelopes SET ends_at = now()`)
 	execSQL(t, w.pool, `UPDATE remote_approvals SET expires_at = now()`)

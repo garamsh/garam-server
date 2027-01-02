@@ -20,4 +20,5 @@ type RemoteApproval struct {
 	NewSignature    []byte
 	Proof           []byte
 	Adds            pgtype.Text
+	ForSession      pgtype.UUID
 }
